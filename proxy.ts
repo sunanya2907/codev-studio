@@ -65,7 +65,9 @@ export function proxy(req: NextRequest) {
   // and search/social crawlers can still load the site.
   if (pathname.startsWith("/api/")) {
     const fetchSite = req.headers.get("sec-fetch-site");
-    if (fetchSite && fetchSite !== "same-origin") return deny(403, "Forbidden");
+    // Admin health pages are opened by typing the URL (sec-fetch-site: "none"); the routes check the admin session themselves.
+    const typedUrlOk = fetchSite === "none" && req.method === "GET" && pathname.startsWith("/api/health/");
+    if (fetchSite && fetchSite !== "same-origin" && !typedUrlOk) return deny(403, "Forbidden");
     if (!fetchSite && !req.headers.get("accept-language")) return deny(403, "Forbidden");
   }
 

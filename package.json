@@ -33,6 +33,7 @@
     "tailwind-merge": "^2.5.4"
   },
   "devDependencies": {
+    "@next/swc-wasm-nodejs": "^16.4.2",
     "@types/file-saver": "^2.0.7",
     "@types/node": "^20.17.6",
     "@types/nodemailer": "^6.4.17",

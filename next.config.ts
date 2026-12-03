@@ -4,6 +4,11 @@ const nextConfig: NextConfig = {
   // Tell Next.js not to bundle Prisma
   serverExternalPackages: ['@prisma/client'],
 
+  // Use the WebAssembly compiler (the native SWC binary is blocked by Windows Application Control)
+  experimental: {
+    useWasmBinary: true,
+  },
+
   // --- Anti reverse-engineering -------------------------------------------
   // Never ship source maps to browsers: they hand out your original TS/TSX.
   productionBrowserSourceMaps: false,
