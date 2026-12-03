@@ -4,10 +4,10 @@ const nextConfig: NextConfig = {
   // Tell Next.js not to bundle Prisma
   serverExternalPackages: ['@prisma/client'],
 
-  // Use the WebAssembly compiler (the native SWC binary is blocked by Windows Application Control)
-  experimental: {
-    useWasmBinary: true,
-  },
+  // Use the WebAssembly compiler only on your local machine
+  // (the native SWC binary is blocked there by Windows Application Control).
+  // On Vercel this is skipped, so the normal fast compiler is used.
+  ...(process.env.VERCEL ? {} : { experimental: { useWasmBinary: true } }),
 
   // --- Anti reverse-engineering -------------------------------------------
   // Never ship source maps to browsers: they hand out your original TS/TSX.
