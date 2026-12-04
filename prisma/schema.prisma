@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -100,9 +100,9 @@ model Project {
   userId       String
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name         String   @default("Untitled App")
-  spec         String?  @db.LongText
-  frontendCode String?  @db.LongText
-  backendCode  String?  @db.LongText
+  spec         String?  @db.Text
+  frontendCode String?  @db.Text
+  backendCode  String?  @db.Text
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -114,12 +114,12 @@ model GenerationHistory {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   prompt    String   @db.Text
-  spec      String   @db.LongText
-  frontend  String   @db.LongText
-  backend   String   @db.LongText
-  database  String   @db.LongText
-  qa        String   @db.LongText
-  flow      String?  @db.LongText // Agent 6: pseudocode + flowcharts (Markdown with mermaid blocks)
+  spec      String   @db.Text
+  frontend  String   @db.Text
+  backend   String   @db.Text
+  database  String   @db.Text
+  qa        String   @db.Text
+  flow      String?  @db.Text // Agent 6: pseudocode + flowcharts (Markdown with mermaid blocks)
   status    String   @default("DONE") // BUILDING | DONE | FAILED
   error     String?  @db.Text
   cost      Int      @default(1) // tokens charged for this build (1 normal, 3 advanced); refunded if it fails
