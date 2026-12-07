@@ -1713,16 +1713,20 @@ export default function EditorClient({
         <div className="flex-1 min-h-[70vh] lg:min-h-0 p-3 sm:p-6 overflow-hidden flex flex-col">
           <div className="flex-1 rounded-2xl bg-[#111827] border border-slate-800/90 shadow-2xl flex flex-col overflow-hidden relative">
             <div className="px-3 sm:px-5 py-3.5 gap-2 flex-wrap bg-[#0D1322] border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span
-                  className={`px-3 py-1 rounded-lg text-xs font-extrabold uppercase tracking-wider text-white bg-gradient-to-r ${currentAgent.badgeColor} shadow`}
-                >
-                  {currentAgent.name}
-                </span>
-                <h3 className="text-sm font-bold text-white">
-                  {currentAgent.role} {isCurrentAgentLocked ? "(Locked on Free Plan)" : "(Editable)"}
-                </h3>
-              </div>
+              {activeTab === "preview" ? (
+                <div />
+              ) : (
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`px-3 py-1 rounded-lg text-xs font-extrabold uppercase tracking-wider text-white bg-gradient-to-r ${currentAgent.badgeColor} shadow`}
+                  >
+                    {currentAgent.name}
+                  </span>
+                  <h3 className="text-sm font-bold text-white">
+                    {currentAgent.role} {isCurrentAgentLocked ? "(Locked on Free Plan)" : "(Editable)"}
+                  </h3>
+                </div>
+              )}
 
               <div className="flex items-center gap-2">
                 {activeTab === "preview" ? (
