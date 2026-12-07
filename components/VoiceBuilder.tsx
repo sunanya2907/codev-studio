@@ -15,6 +15,7 @@ export type ApplyResult = { ok: boolean; message: string };
 type Phase = "idle" | "starting" | "listening" | "thinking" | "speaking" | "ended";
 
 const TICK_MS = 10_000; // billing heartbeat; the server enforces a 45 s maximum silence
+const PAUSE_MS = 5_000; // how long the person may stay quiet (to think) before what they said is sent
 const LANGS = [
   { code: "en-IN", label: "English (India)" },
   { code: "en-US", label: "English (US)" },
@@ -59,6 +60,8 @@ export default function VoiceBuilder({
   const phaseRef = useRef<Phase>("idle");
   const messagesRef = useRef<Msg[]>([]);
   const recRef = useRef<any>(null);
+  const pendingRef = useRef(""); // what the person said so far in this turn (kept while they pause)
+  const pauseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const clockRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const langRef = useRef(lang);
@@ -86,6 +89,9 @@ export default function VoiceBuilder({
   }, []);
 
   const stopRecognition = () => {
+    if (pauseRef.current) clearTimeout(pauseRef.current);
+    pauseRef.current = null;
+    pendingRef.current = "";
     try {
       recRef.current?.abort?.();
     } catch {}
@@ -158,18 +164,36 @@ export default function VoiceBuilder({
     const rec = new SR();
     rec.lang = langRef.current;
     rec.interimResults = true;
-    rec.continuous = false;
-    let finalText = "";
+    rec.continuous = true; // do not cut the person off when they stop to think
     recRef.current = rec;
+
+    // Called when the person has been quiet for PAUSE_MS: send everything they said.
+    const sendNow = () => {
+      pauseRef.current = null;
+      const text = pendingRef.current.trim();
+      pendingRef.current = "";
+      const current = recRef.current;
+      recRef.current = null; // so onend below ignores this stop
+      try {
+        current?.abort?.();
+      } catch {}
+      setInterim("");
+      if (!sessionRef.current) return;
+      if (text) void sendTurn(text);
+      else if (phaseRef.current === "listening") listen();
+    };
 
     rec.onresult = (e: any) => {
       let interimText = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
-        if (r.isFinal) finalText += r[0].transcript + " ";
+        if (r.isFinal) pendingRef.current += r[0].transcript + " ";
         else interimText += r[0].transcript;
       }
-      setInterim(interimText);
+      setInterim((pendingRef.current + interimText).trim());
+      // Every new word restarts the countdown; only a real pause sends the message.
+      if (pauseRef.current) clearTimeout(pauseRef.current);
+      pauseRef.current = setTimeout(sendNow, PAUSE_MS);
     };
     rec.onerror = (e: any) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
@@ -178,12 +202,16 @@ export default function VoiceBuilder({
       // "no-speech" / "aborted": handled by onend
     };
     rec.onend = () => {
-      setInterim("");
-      if (recRef.current !== rec) return; // we aborted it on purpose
+      if (recRef.current !== rec) return; // we stopped it on purpose
+      // The browser ended the recognition by itself (they were silent for a while, or a long
+      // sentence). Do not send yet: start listening again and keep what was said so far.
       recRef.current = null;
       if (!sessionRef.current) return;
-      if (finalText.trim()) void sendTurn(finalText.trim());
-      else if (phaseRef.current === "listening") setTimeout(listen, 250); // keep listening
+      if (phaseRef.current === "listening") {
+        setTimeout(() => {
+          if (sessionRef.current && phaseRef.current === "listening" && !recRef.current) listen();
+        }, 250);
+      }
     };
 
     setPhaseBoth("listening");
