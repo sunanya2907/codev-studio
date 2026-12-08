@@ -12,6 +12,7 @@ import { parseAttachments } from "@/lib/attachments";
 import { validateBackend, validateFrontend, validateSchema, validateSrs } from "@/lib/validate";
 import { contractSections, mergeContract, validateContract } from "@/lib/contract";
 import { isHealthcareIdea } from "@/lib/healthcare";
+import { addDemoFile, applyQualityBackend, applyQualityFrontend, demoDataPrompt, isCommerceText, mergeRepair, parseDemoData, qualityIssues, repairPrompt } from "@/lib/quality";
 import { addTrackingBackendFiles, addTrackingFrontendFiles, isTrackingIdea } from "@/lib/tracking";
 import { AiNotConfiguredError, AiUnavailableError, aiConfigured, generateText, type GenerateOptions } from "@/lib/ai";
 import {
@@ -233,6 +234,9 @@ export async function POST(req: Request) {
         let updatedCode = result.code;
         await logActivity(session.user.id, "CUSTOMIZE", `[${agent}] ${instruction}`, CUSTOMIZE_COST);
         if (isFileModule) updatedCode = normalizeFiles(updatedCode, defaultPath);
+        // Keep the guaranteed files (AuthShell, cart, secure session) in place after every change.
+        if (agent === "frontend") updatedCode = applyQualityFrontend(updatedCode, isCommerceText(`${idea}\n${contract}`));
+        if (agent === "backend") updatedCode = applyQualityBackend(updatedCode);
 
         // Persist the edit so it survives a refresh / closing the tab.
         if (historyId) {
@@ -305,6 +309,7 @@ export async function POST(req: Request) {
     const isFree = user.tier === "FREE";
     const healthcare = isHealthcareIdea(prompt); // doctor / patient apps get privacy + role rules
     const tracking = isTrackingIdea(prompt); // GPS / live-tracking apps get extra rules + a ready-made map
+    const commerce = isCommerceText(prompt); // shops get the cart rules + the shared cart store
     const enc = new TextEncoder();
     let clientConnected = true;
 
@@ -453,12 +458,30 @@ export async function POST(req: Request) {
             }
           };
 
+          // The temporary DEMO DATABASE of the Live Preview (realistic rows, settings, demo accounts). One small AI call,
+          // run at the same time as the code. If it fails the preview still works (demo logins, empty lists).
+          const demoRun = async (): Promise<string | null> => {
+            try {
+              if (deadline - Date.now() < 60_000) return null;
+              const text = await callAI(demoDataPrompt(contract), { thinkingBudget: 0, maxOutputTokens: 12000 });
+              const parsed = parseDemoData(text);
+              if (!parsed) warnings.push("Demo database: the sample data could not be read this time, so the preview shows empty lists. Demo logins still work.");
+              return parsed;
+            } catch (e) {
+              console.error("DEMO DATA FAILED:", e instanceof AiUnavailableError ? e.reason : e);
+              return null;
+            }
+          };
+
           let spec = contract;
           if (isFree) {
             // Free builds only need the UI for the Live Preview (the SRS is locked), so the contract is enough.
             event("spec", "done");
-            frontend = await frontendRun();
+            const [freeFrontend, freeDemo] = await Promise.all([frontendRun(), demoRun()]);
+            frontend = freeFrontend;
             if (tracking) frontend = addTrackingFrontendFiles(frontend);
+            frontend = applyQualityFrontend(frontend, commerce || isCommerceText(contract));
+            frontend = addDemoFile(frontend, freeDemo);
           } else {
             // Agents 2, 3, 4 and the full SRS all run at the same time, from the same contract
             const jobs: (() => Promise<string>)[] = [
@@ -469,6 +492,7 @@ export async function POST(req: Request) {
             ];
             // Several AI calls at once can hit a rate limit / overload on ONE of them. Re-run only the
             // ones that failed (once, while there is time left) instead of throwing the build away.
+            const demoPromise = demoRun(); // runs at the same time as the four jobs
             const results: PromiseSettledResult<string>[] = await Promise.allSettled(jobs.map((j) => j()));
             for (let n = 0; n < jobs.length; n++) {
               if (results[n].status === "rejected" && deadline - Date.now() > 90_000) {
@@ -483,6 +507,41 @@ export async function POST(req: Request) {
               frontend = addTrackingFrontendFiles(frontend);
               backend = addTrackingBackendFiles(backend);
             }
+            // Files written by code, not by the AI: Back/Close on auth pages, the shared cart, the secure session.
+            const isShop = commerce || isCommerceText(contract);
+            frontend = applyQualityFrontend(frontend, isShop);
+            backend = applyQualityBackend(backend);
+
+            // Automatic inspection (plain code). Anything it finds is fixed by ONE focused repair call per module,
+            // only for the affected files, while there is time left. The result is kept only if it is not worse.
+            const found = qualityIssues(frontend, backend, isShop);
+            const repairs = (["frontend", "backend"] as const)
+              .filter((k) => found[k].length > 0)
+              .map(async (k) => {
+                const blob = k === "frontend" ? frontend : backend;
+                const defaultPath = k === "frontend" ? "app/page.tsx" : "app/api/route.ts";
+                if (deadline - Date.now() < 110_000) {
+                  warnings.push(`Quality check: ${found[k].length} ${k} finding(s) were not auto-fixed (not enough time). See the QA report.`);
+                  return;
+                }
+                try {
+                  const answer = await callAI(repairPrompt(k, blob, found[k], contractSections(contract) || contract), { thinkingBudget: 2048 });
+                  let fixed = mergeRepair(blob, answer, defaultPath);
+                  fixed = k === "frontend" ? applyQualityFrontend(fixed, isShop) : applyQualityBackend(fixed);
+                  const before = qualityIssues(frontend, backend, isShop)[k].length;
+                  const after = qualityIssues(k === "frontend" ? fixed : frontend, k === "backend" ? fixed : backend, isShop)[k].length;
+                  const valid = (k === "frontend" ? validateFrontend(fixed) : validateBackend(fixed)).length <= (k === "frontend" ? validateFrontend(blob) : validateBackend(blob)).length;
+                  if (after < before && valid) {
+                    if (k === "frontend") frontend = fixed;
+                    else backend = fixed;
+                  }
+                } catch (e) {
+                  console.error("QUALITY REPAIR FAILED:", k, e instanceof AiUnavailableError ? e.reason : e);
+                  warnings.push(`Quality check: the automatic fix of the ${k} could not run this time. See the QA report.`);
+                }
+              });
+            await Promise.all(repairs);
+            frontend = addDemoFile(frontend, await demoPromise);
             // Agent 5 (QA & security review) is NOT run here any more. It runs as its own request
             // (/api/orchestrate/qa) right after this build is saved, so it gets a fresh time budget
             // and can never make a finished build fail. The placeholder carries the small warnings.

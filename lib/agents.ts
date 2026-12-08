@@ -14,6 +14,18 @@ import {
   QA_HEALTH_ADDENDUM,
 } from "@/lib/healthcare";
 
+import {
+  UX_RULES,
+  ADMIN_CONTENT_RULES,
+  SHOP_RULES,
+  COMMERCE_CONTRACT,
+  SECURITY_FRONTEND_RULES,
+  SECURITY_BACKEND_RULES,
+  BACKEND_PROVIDED,
+  QA_QUALITY,
+  isCommerceText,
+} from "@/lib/quality";
+
 // Prompts for the 5 agents. Agent 1's SRS contains two BINDING contracts (data model and
 // API contract). Agents 2, 3 and 4 all read them, so the frontend, the API and the
 // database agree on names and shapes even though they run in parallel.
@@ -46,6 +58,8 @@ COMPLETE SITE REQUIREMENT (most important rule): the result must be a FINISHED, 
 - Roles: the User entity has role (USER or ADMIN). Admin pages and /api/admin/** check role === "ADMIN" on the server, never only in the browser. The first user who registers with the email in process.env.ADMIN_EMAIL becomes ADMIN, and the seed script creates that admin too.
 - Shared: navbar that changes when logged in (and shows an Admin link to admins), footer, loading/empty/error states and a clear error message for every failed request.
 - Nothing is hardcoded: lists, counts, charts and profile data all come from the API and database.
+${ADMIN_CONTENT_RULES}
+- Usability and security are part of "finished": login/register pages can always be left (Back and Close buttons), every modal closes, every button and link works, the cart (for shops) is correct, and every route is protected, validated and rate limited where needed.
 `;
 
 // Step 1 of Agent 1 (about 15 to 20 seconds): ONLY the three binding sections. Agents 2, 3 and 4 start from this
@@ -56,9 +70,9 @@ write ONLY the binding contract of its Software Requirements Specification, as M
 # Contract: <app name>
 ## 5. Data Model  (BINDING CONTRACT. For every entity a table: field | type | constraints. Use camelCase fields and PascalCase entity names. Include id, createdAt, updatedAt and relations. If users must log in, the User entity includes email (unique) and passwordHash.)
 ## 6. API Contract  (BINDING CONTRACT. A table per resource: method | path | auth required | request JSON | success JSON | error cases. Paths under /api/..., consistent names that match section 5.)
-## 7. Pages & UI Flows  (BINDING CONTRACT. For every page: route | purpose | main components | API endpoints it calls. List EVERY page in the PAGE ORDER given below (home "/" first, then /login, /register, /forgot-password, /reset-password, /admin/login, /dashboard, /profile, /settings, every feature page, admin pages, support pages). The User entity always has email (unique), passwordHash, name, role (USER/ADMIN) and a PasswordReset entity (token, userId, expiresAt). Section 6 always includes /api/auth/register, /api/auth/login, /api/auth/admin-login, /api/auth/logout, /api/auth/me, /api/auth/forgot-password, /api/auth/reset-password, /api/profile and admin endpoints.)
+## 7. Pages & UI Flows  (BINDING CONTRACT. For every page: route | purpose | main components | API endpoints it calls. List EVERY page in the PAGE ORDER given below (home "/" first, then /login, /register, /forgot-password, /reset-password, /admin/login, /dashboard, /profile, /settings, every feature page, admin pages, support pages). The User entity always has email (unique), passwordHash, name, role (USER/ADMIN) and a PasswordReset entity (token, userId, expiresAt). Section 5 also always has the SiteSetting entity (key unique, value). Section 6 also always includes GET /api/settings, PUT /api/admin/settings and POST /api/upload. Section 7 also always lists /admin/content. Section 6 always includes /api/auth/register, /api/auth/login, /api/auth/admin-login, /api/auth/logout, /api/auth/me, /api/auth/forgot-password, /api/auth/reset-password, /api/profile and admin endpoints.)
 
-Rules: be specific and realistic for THIS idea, no placeholders, no filler, no other sections. Think carefully and cover every screen and data field. Keep it under about 1,800 words. Return only the Markdown.${COMPLETE_SITE}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}`;
+Rules: be specific and realistic for THIS idea, no placeholders, no filler, no other sections. Think carefully and cover every screen and data field. Keep it under about 1,800 words. Return only the Markdown.${COMPLETE_SITE}${isCommerceText(idea) ? COMMERCE_CONTRACT : ""}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}`;
 
 export const srsPrompt = (idea: string, tracking = false, healthcare = false, contract = "") => `You are Agent 1, a senior business analyst. Write a complete Software Requirements Specification (SRS) in Markdown, in the style of IEEE 830, for this web app idea:
 "${idea}"
@@ -85,7 +99,8 @@ export const FRONTEND_PARTS = 3;
 const SHARED_FILES = `SHARED FILES (written by engineer 1 with EXACTLY this shape; engineers 2 and 3 import them and must not rewrite them):
 - lib/api.ts exports ONLY: export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T>  (fetch with credentials "include" and JSON headers; parses JSON; on a non-OK response throws new Error(data.error || "Request failed")).
 - components/Navbar.tsx : default export Navbar with NO props (it loads /api/auth/me itself; shows Login/Register, or Dashboard/Logout, and an Admin link when role is ADMIN).
-- components/Footer.tsx : default export Footer with NO props.`;
+- components/Footer.tsx : default export Footer with NO props.
+PROVIDED BY CODE (never write these; just import them): components/AuthShell.tsx (default export AuthShell, wraps auth pages, gives Back + Close buttons) and, for shops, lib/cart.ts (useCart, cart).`;
 const FRONTEND_PART_SCOPE = [
   `YOUR SCOPE (engineer 1 of 3, foundation + public + auth). Two other engineers write the rest at the same time, do NOT write their files:
 ${SHARED_FILES}
@@ -122,6 +137,7 @@ Rules:
 - The code must compile without TypeScript or JSX errors.
 
 ${COMPLETE_SITE}
+${UX_RULES}${isCommerceText(srs) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}
 ${FILE_FORMAT}${tracking ? FRONTEND_TRACKING_ADDENDUM : ""}${healthcare ? FRONTEND_HEALTH_ADDENDUM(tracking) : ""}
 
 SRS:
@@ -132,12 +148,11 @@ export const backendPrompt = (srs: string, tracking = false, healthcare = false)
 Deliver:
 - app/api/<resource>/route.ts (GET list and POST create) and app/api/<resource>/[id]/route.ts (GET one, PATCH, DELETE) for every resource in SRS section 6, with EXACTLY the paths, methods, request and response JSON from the contract.
 - lib/validators.ts : zod schemas for every request body.
-- Auth is ALWAYS included: app/api/auth/register/route.ts, login, admin-login (same cookie as login, but only accepts users whose role is ADMIN and returns a generic 401 otherwise), logout, me (GET current user), forgot-password (creates a PasswordReset token and logs the reset link to the server console when no email provider is configured), reset-password, app/api/profile/route.ts (GET, PATCH name, change password) and lib/session.ts. Add requireAdmin(req) in lib/session.ts and admin routes under app/api/admin/**. Use the "jose" package for a signed JWT stored in an httpOnly, sameSite=lax cookie (secret from process.env.SESSION_SECRET) and "bcryptjs" for password hashing. lib/session.ts exports getCurrentUser(req: Request): Promise<{ id: string; email: string } | null>.
-
+- Auth is ALWAYS included: app/api/auth/register/route.ts, login, admin-login (same cookie as login, but only accepts users whose role is ADMIN and returns the same generic 401 as login otherwise), logout (POST), me (GET current user), forgot-password (creates a PasswordReset token and prints the reset link to the server console only when no email provider is configured and NODE_ENV is not production), reset-password, app/api/profile/route.ts (GET, PATCH name, change password with the current password required) and admin routes under app/api/admin/**. Sessions, hashing and rate limiting come from the PROVIDED FILES below.
 Rules:
 - Import Prisma ONLY as: import { db } from "@/lib/db";  (it exports a ready PrismaClient called db; do not create lib/db.ts).
 - Prisma model and field names must match SRS section 5 exactly (another agent writes the schema from that same section).
-- Allowed packages ONLY: next, zod, @prisma/client, jose, bcryptjs.
+- Allowed packages ONLY: next, zod, @prisma/client, jose, bcryptjs (jose and bcryptjs are already used by the provided files).
 - Validate every input with zod and return clear JSON errors { "error": "..." } with correct status codes (400, 401, 403, 404, 409, 500).
 - Protect routes that the SRS marks as requiring auth, and scope data to the logged-in user so one user can never read or change another user's records.
 - Never expose passwordHash. Wrap handlers in try/catch. Use the Next.js 15 signature for dynamic routes: { params }: { params: Promise<{ id: string }> } and await params.
@@ -146,6 +161,8 @@ Rules:
 - Every route returns real database data (no mock responses). On register, if the email equals process.env.ADMIN_EMAIL set role "ADMIN". Use SESSION_SECRET from process.env and throw a clear error if it is missing.
 
 ${COMPLETE_SITE}
+${BACKEND_PROVIDED}
+${SECURITY_BACKEND_RULES}
 ${FILE_FORMAT}${tracking ? BACKEND_TRACKING_ADDENDUM : ""}${healthcare ? BACKEND_HEALTH_ADDENDUM(tracking) : ""}
 
 SRS:
@@ -158,7 +175,7 @@ Rules:
 - Model and field names EXACTLY as in the SRS (the backend code uses them).
 - Every model: id String @id @default(cuid()), createdAt DateTime @default(now()), updatedAt DateTime @updatedAt (unless the SRS says otherwise).
 - Proper relations with onDelete behaviour, @@index on foreign keys and common filters, @unique where the SRS requires it, and enums for fixed value sets.
-- Always include User (email unique, passwordHash, name, role enum USER/ADMIN default USER, blockedAt optional) and PasswordReset (token unique, userId, expiresAt, usedAt) even if the SRS data model is short.
+- Always include User (email unique, passwordHash, name, role enum USER/ADMIN default USER, blockedAt optional), PasswordReset (token unique, userId, expiresAt, usedAt) and SiteSetting (key String @unique, value String @db.Text) even if the SRS data model is short.
 - Return ONLY the schema code, no fences, no explanation.${tracking ? DATABASE_TRACKING_ADDENDUM : ""}${healthcare ? DATABASE_HEALTH_ADDENDUM : ""}
 
 SRS:
@@ -175,7 +192,7 @@ Sections:
 ## 5. Fixes to apply first  (prioritised checklist)
 ## 6. Deployment checklist for Vercel  (env vars such as DATABASE_URL and SESSION_SECRET, prisma db push, build command, post-deploy smoke tests)
 
-Be specific and honest: only report what is actually in the code, and say so if something is fine. Do not invent files.${tracking ? QA_TRACKING_ADDENDUM : ""}${healthcare ? QA_HEALTH_ADDENDUM : ""}
+Be specific and honest: only report what is actually in the code, and say so if something is fine. Do not invent files.${QA_QUALITY}${tracking ? QA_TRACKING_ADDENDUM : ""}${healthcare ? QA_HEALTH_ADDENDUM : ""}
 
 SRS:
 ${srs}
@@ -246,6 +263,7 @@ const CUSTOMIZE_RULES: Record<string, string> = {
 - Responsive, mobile-first dark Tailwind UI (works from 320px phones to desktops, no horizontal scrolling, tap targets of at least 44px, inputs with text-base), with loading, empty and error states and forms with validation. Wrap every localStorage/sessionStorage access in try/catch.
 - Load and save real data through lib/api.ts (credentials: "include") using EXACTLY the paths, methods and JSON shapes of the CONTRACT (section 6). Never hardcode data that an API returns.
 - Every page you add must be reachable (add a link in the Navbar, dashboard or admin sidebar), have a default export and compile without TypeScript or JSX errors. Protected pages redirect to /login, admin pages to /admin/login or /dashboard.
+- Keep the UX rules: auth pages stay wrapped in <AuthShell> from "@/components/AuthShell" (do not write it), every modal has an X, Esc and backdrop close, no dead buttons or links, the cart always uses useCart from "@/lib/cart" (do not write it). No dangerouslySetInnerHTML, no tokens in localStorage.
 - If the request needs an API route or data field that the CONTRACT or the BACKEND ROUTES below do not have yet, still call the sensible path and list "backend" (and "database") in the ALSO UPDATE line.`,
   backend: `RULES (same as the original build):
 - Next.js App Router route handlers with TypeScript and Prisma. Import Prisma ONLY as: import { db } from "@/lib/db";
@@ -253,7 +271,8 @@ const CUSTOMIZE_RULES: Record<string, string> = {
 - Validate every input with zod (schemas live in lib/validators.ts: if you add one, return that file in full) and return JSON errors { "error": "..." } with correct status codes.
 - Protect routes that need auth, check role === "ADMIN" on the server for /api/admin/**, scope data to the logged-in user, never expose passwordHash, wrap handlers in try/catch, and use { params }: { params: Promise<{ id: string }> } with await params for dynamic routes.
 - Model and field names must match the DATABASE SCHEMA below. If the request needs a model or field that does not exist yet, still use the sensible names and list "database" in the ALSO UPDATE line.
-- Every route returns real database data (no mock responses). The code must compile without TypeScript errors.`,
+- Every route returns real database data (no mock responses). The code must compile without TypeScript errors.
+- Security stays on: import getCurrentUser, requireAdmin, setSessionCookie, rateLimit, passwordProblem, hashPassword, verifyPassword, newToken, hashToken from "@/lib/session" and "@/lib/security" (provided, never rewrite them). Scope every record query to the owner, validate with zod .strict(), never pass the request body to prisma, never trust client prices, never return error.message.`,
   database: `RULES (same as the original build):
 - Return the COMPLETE Prisma schema (generator and datasource blocks included, copied from the current one), keeping every existing model, field and relation unless the instruction asks to remove it.
 - Every new model: id String @id @default(cuid()), createdAt DateTime @default(now()), updatedAt DateTime @updatedAt, proper relations with onDelete, @@index on foreign keys and common filters, @unique where needed, enums for fixed value sets.

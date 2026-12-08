@@ -15,6 +15,7 @@
  */
 
 import { parseFiles } from "@/lib/files";
+import { DEMO_BACKEND } from "@/lib/preview-demo";
 
 const REACT_URL = "https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js";
 const REACT_DOM_URL = "https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js";
@@ -111,29 +112,18 @@ const RUNTIME = String.raw`
     return React.createElement.apply(React, arguments);
   };
 
-  // The preview has no backend (network access is blocked on purpose). Write requests (login, register, save...)
-  // are answered with a simulated success so those buttons respond. Read requests still fail like offline.
-  window.fetch = function (input, init) {
-    var method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
-    if (method === "GET" || method === "HEAD") {
-      return Promise.reject(new TypeError("Preview has no backend"));
-    }
-    var body = JSON.stringify({
-      ok: true, success: true, message: "Simulated in preview",
-      user: { id: "preview-user", name: "Preview User", email: "preview@example.com" }, token: "preview-token"
-    });
-    return Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": "application/json" } }));
-  };
   var files = window.__PREVIEW_FILES__ || {};
   var hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
 
   // ---- in-preview navigation (next/link, useRouter, usePathname) ------------
   var currentPath = "/";
   var currentParams = {};
+  var currentSearch = "";
   var navSubs = [];
   function navigate(href) {
     if (href && typeof href === "object") href = href.pathname;
     if (typeof href !== "string") return;
+    currentSearch = href.split("#")[0].split("?")[1] || "";
     var p = href.split("#")[0].split("?")[0];
     if (p === "" || /^[a-z][a-z0-9+.-]*:/i.test(p)) return;
     if (p.charAt(0) !== "/") p = "/" + p;
@@ -273,7 +263,7 @@ const RUNTIME = String.raw`
     "next/navigation": {
       useRouter: function () { return router; },
       usePathname: function () { return currentPath; },
-      useSearchParams: function () { return new URLSearchParams(); },
+      useSearchParams: function () { return new URLSearchParams(currentSearch); },
       useParams: function () { return currentParams; },
       redirect: noop, notFound: noop
     },
@@ -444,7 +434,7 @@ const RUNTIME = String.raw`
     currentParams = m.params;
     var Component = pickComponent(loadFile(m.file));
     if (!Component) throw new Error(m.file + " does not export a React component (expected: export default function Page() { ... }).");
-    return React.createElement(Component, { key: currentPath, params: m.params, searchParams: {} });
+    return React.createElement(Component, { key: currentPath, params: m.params, searchParams: Object.fromEntries(new URLSearchParams(currentSearch)) });
   }
 
   if (!Object.keys(files).length) {
@@ -473,6 +463,11 @@ const RUNTIME = String.raw`
   window.addEventListener("error", function (e) {
     if (e && e.message && !/ResizeObserver/.test(e.message)) console.error(e.message);
   });
+
+  // Temporary demo backend + demo logins (see lib/preview-demo.ts). The demo data is a hidden file of the build.
+  var demoData = null;
+  try { demoData = files["__preview__/demo.json"] ? JSON.parse(files["__preview__/demo.json"]) : null; } catch (e) { demoData = null; }
+  if (window.__installDemoBackend) window.__installDemoBackend(demoData, navigate, function () { return currentPath; });
 
   window.ReactDOM.createRoot(root).render(
     React.createElement(Boundary, null, React.createElement(PreviewApp))
@@ -524,6 +519,7 @@ export function buildPreviewHtml(frontendCode: string): string {
     <script src="${LUCIDE_URL}"></script>
     <script>if(!window.lucide){document.write('<scr'+'ipt src="${LUCIDE_FALLBACK_URL}"></scr'+'ipt>')}</script>
     <script>window.__PREVIEW_FILES__ = ${toScriptJson(fileMap)};</script>
+    <script>${DEMO_BACKEND}</script>
     <script>${RUNTIME}</script>
   </body>
 </html>`;

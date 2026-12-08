@@ -3,6 +3,7 @@ import "server-only";
 // These run in plain code (not AI), so their findings are facts. They are appended to the
 // QA report that Agent 5 writes.
 import { parseFiles } from "@/lib/files";
+import { isCommerceText, qualityMarkdown } from "@/lib/quality";
 
 const norm = (p: string) =>
   "/" +
@@ -76,6 +77,11 @@ export function runStaticChecks(spec: string, frontend: string, backend: string,
     bad(`Routes that change data without checking the user: ${unprotected.map((f) => f.path).join(", ")}`);
   } else if (unprotected.length) lines.push(`- ⚠️ ${unprotected.length} write route(s) have no login check. Fine only if the app is meant to be public.`);
   else ok("Every route that changes data checks who is logged in.");
+
+  // 5) UX + security rules of Build_Core (Back/Close on auth pages, dead links, cart, session, rate limits, ownership ...)
+  const q = qualityMarkdown(frontend, backend, isCommerceText(spec));
+  problems += q.problems;
+  lines.push(q.markdown);
 
   const markdown =
     `\n\n---\n## Automated checks (run by Build_Core in code, not by AI)\n` +

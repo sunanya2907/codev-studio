@@ -1159,7 +1159,7 @@ export default function EditorClient({
     for (const blob of [buffers.frontend, buffers.backend]) {
       for (const f of parseFiles(blob, blob === buffers.frontend ? "app/page.tsx" : "app/api/route.ts")) {
         const path = cleanPath(f.path);
-        if (path) out.push({ path, content: f.content });
+        if (path && !path.startsWith("__preview__/")) out.push({ path, content: f.content });
       }
     }
     out.push({ path: "prisma/schema.prisma", content: buffers.database });
@@ -1196,7 +1196,7 @@ export default function EditorClient({
     // 3) generated code (written last, so it can override a scaffold file if it must)
     for (const f of parseFiles(buffers.frontend, "app/page.tsx")) {
       const path = cleanPath(f.path);
-      if (path) zip.file(path, f.content);
+      if (path && !path.startsWith("__preview__/")) zip.file(path, f.content); // __preview__/ = demo database, preview only
     }
     for (const f of parseFiles(buffers.backend, "app/api/route.ts")) {
       const path = cleanPath(f.path);

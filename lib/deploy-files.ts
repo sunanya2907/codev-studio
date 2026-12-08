@@ -42,7 +42,7 @@ services:
       DATABASE_URL: postgresql://app:app@db:5432/app
       SESSION_SECRET: \${SESSION_SECRET:?Set SESSION_SECRET in .env}
       ADMIN_EMAIL: \${ADMIN_EMAIL:-admin@example.com}
-      ADMIN_PASSWORD: \${ADMIN_PASSWORD:-ChangeMe123!}
+      ADMIN_PASSWORD: \${ADMIN_PASSWORD:-}
       NEXT_PUBLIC_APP_URL: \${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
     depends_on:
       db:
@@ -101,7 +101,7 @@ Every host below needs the same 3 settings (environment variables):
 - DATABASE_URL  : address of a PostgreSQL database (free ones: Neon, Supabase, or the host's own database)
 - SESSION_SECRET: any long random text (32+ characters)
 - ADMIN_EMAIL   : your email. The administrator account is created for this email.
-  (Optional ADMIN_PASSWORD sets its first password; the default is ChangeMe123! - change it after your first login.)
+  (ADMIN_PASSWORD sets its first password. There is no default password; if you leave it empty a random one is printed once in the logs.)
 
 After it runs, open /admin/login and sign in with ADMIN_EMAIL.
 
