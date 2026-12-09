@@ -12,7 +12,7 @@ import { parseAttachments } from "@/lib/attachments";
 import { validateBackend, validateFrontend, validateSchema, validateSrs } from "@/lib/validate";
 import { contractSections, mergeContract, validateContract } from "@/lib/contract";
 import { isHealthcareIdea } from "@/lib/healthcare";
-import { addDemoFile, applyQualityBackend, applyQualityFrontend, demoDataPrompt, isCommerceText, mergeRepair, parseDemoData, qualityIssues, repairPrompt } from "@/lib/quality";
+import { addDemoFile, applyQualityBackend, applyQualityFrontend, demoDataPrompt, isCommerceText, mergeRepair, missingPages, parseDemoData, qualityIssues, repairPrompt } from "@/lib/quality";
 import { addTrackingBackendFiles, addTrackingFrontendFiles, isTrackingIdea } from "@/lib/tracking";
 import { AiNotConfiguredError, AiUnavailableError, aiConfigured, generateText, type GenerateOptions } from "@/lib/ai";
 import {
@@ -558,6 +558,7 @@ export async function POST(req: Request) {
             type: "done",
             qaPending: !isFree,
             flowPending: !isFree,
+            pagesPending: missingPages(contractSections(contract) || contract, frontend, commerce || isCommerceText(contract)).length > 0,
             spec: isFree ? LOCKED : spec,
             frontend,
             backend,

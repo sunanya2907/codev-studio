@@ -603,6 +603,35 @@ export default function EditorClient({
     }
   };
 
+  // Completeness: writes every page of the contract that the first build did not produce, then saves it.
+  const [pagesNotice, setPagesNotice] = useState("");
+  const runCompletePages = async (id: string) => {
+    setPagesNotice("Adding the remaining pages of your website...");
+    try {
+      const res = await fetch("/api/orchestrate/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ historyId: id }),
+      });
+      const d = await res.json().catch(() => null);
+      if (res.ok && typeof d?.frontend === "string") {
+        if (currentHistoryIdRef.current === id || currentHistoryIdRef.current === null) {
+          setBuffers((prev) => ({ ...prev, frontend: d.frontend }));
+        }
+        const left: string[] = Array.isArray(d.missing) ? d.missing : [];
+        setPagesNotice(
+          left.length
+            ? `Added ${d.added || 0} page(s). ${left.length} still missing: ${left.slice(0, 5).join(", ")}. Use Customize UI to add them.`
+            : `All pages are ready${d.added ? ` (${d.added} added)` : ""}.`
+        );
+      } else {
+        setPagesNotice("Some pages could not be added this time. Use Customize UI to add them.");
+      }
+    } catch {
+      setPagesNotice("Some pages could not be added this time. Use Customize UI to add them.");
+    }
+  };
+
   // Pseudocode & Flowchart also runs as its own request after the code is saved.
   const flowRunning = React.useRef(false);
   const runFlowReview = async (id: string, regenerate = false) => {
@@ -1006,6 +1035,7 @@ export default function EditorClient({
 
       // Agent 5 runs as its own request now (fresh time budget); the code is already saved.
       // Agents 5 and 6 run side by side.
+      if (typeof data.historyId === "string" && data.pagesPending) await runCompletePages(data.historyId);
       if (typeof data.historyId === "string") {
         await Promise.all([
           data.qaPending ? runQaReview(data.historyId) : Promise.resolve(),
@@ -1729,6 +1759,11 @@ export default function EditorClient({
               )}
 
               <div className="flex items-center gap-2">
+                {pagesNotice ? (
+                  <span className="hidden max-w-[320px] truncate text-xs text-emerald-300 md:inline" title={pagesNotice} role="status">
+                    {pagesNotice}
+                  </span>
+                ) : null}
                 {activeTab === "preview" ? (
                   <button
                     onClick={enterPreviewFull}

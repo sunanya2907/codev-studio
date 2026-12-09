@@ -843,3 +843,77 @@ export function addDemoFile(frontend: string, demoJson: string | null): string {
   next.push({ path: DEMO_FILE, content: demoJson });
   return serializeFiles(next);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// 6. COMPLETENESS: every page of the contract (and the standard pages) must exist
+// ---------------------------------------------------------------------------------------------------------------
+
+export type MissingPage = { route: string; file: string };
+
+const STANDARD_ROUTES = [
+  "/", "/login", "/register", "/forgot-password", "/reset-password", "/admin/login", "/dashboard", "/profile", "/settings",
+  "/admin", "/admin/users", "/admin/content", "/about", "/contact", "/privacy", "/terms",
+];
+const SHOP_ROUTES = ["/products", "/products/[id]", "/cart", "/checkout", "/orders", "/orders/[id]", "/admin/products", "/admin/orders"];
+
+const cleanRoute = (raw: string): string | null => {
+  let r = raw.trim().replace(/[`'"*]/g, "").split(/[?#\s]/)[0];
+  if (!r.startsWith("/") || r.startsWith("/api") || r.includes("//") || r.length > 80) return null;
+  r = r.replace(/\/\{([^}]+)\}/g, "/[$1]").replace(/\/:([A-Za-z0-9_]+)/g, "/[$1]").replace(/\/+$/, "");
+  if (!/^\/[A-Za-z0-9_\-\/\[\]]*$/.test(r)) return null;
+  return r === "" ? "/" : r;
+};
+
+/** Every page route that SRS section 7 lists, plus the standard pages (and the shop pages for shops). */
+export function expectedRoutes(contract: string, commerce: boolean): string[] {
+  const out = new Set<string>([...STANDARD_ROUTES, ...(commerce ? SHOP_ROUTES : [])]);
+  const start = contract.search(/^#{1,3}\s*7[.\s]/m);
+  if (start >= 0) {
+    const rest = contract.slice(start);
+    const end = rest.slice(5).search(/^#{1,3}\s*8[.\s]/m);
+    const section = end >= 0 ? rest.slice(0, end + 5) : rest;
+    for (const line of section.split("\n").slice(1)) {
+      const t = line.trim();
+      let cell = "";
+      if (t.startsWith("|")) cell = (t.split("|")[1] || "").trim();
+      else if (/^([-*]|\d+\.)\s/.test(t)) cell = (t.match(/`(\/[^`]*)`/)?.[1] || t.replace(/^([-*]|\d+\.)\s+/, "").split(/\s/)[0]);
+      if (!cell) continue;
+      const r = cleanRoute(cell);
+      if (r) out.add(r);
+    }
+  }
+  return [...out].slice(0, 90);
+}
+
+/** Pages that the contract promises but the frontend does not have yet (also app/not-found.tsx). */
+export function missingPages(contract: string, frontend: string, commerce: boolean): MissingPage[] {
+  const files = parseFiles(frontend, "app/page.tsx");
+  if (!files.length) return [];
+  const routes = pageRoutes(files);
+  const has = (r: string) => routes.some((re) => re.test(r.replace(/\[[^\]]+\]/g, "x")));
+  const missing: MissingPage[] = [];
+  for (const route of expectedRoutes(contract, commerce)) {
+    if (!has(route)) missing.push({ route, file: route === "/" ? "app/page.tsx" : `app${route}/page.tsx` });
+  }
+  if (!files.some((f) => /(^|\/)app\/not-found\.(tsx|jsx)$/.test(f.path))) missing.push({ route: "(404 page)", file: "app/not-found.tsx" });
+  return missing;
+}
+
+/** Keeps only what a completion answer may add: the requested pages and NEW helper files (never rewrites existing files). */
+export function mergeCompletion(blob: string, answer: string, wanted: MissingPage[]): string {
+  if (!/^=== FILE: /m.test(answer)) return blob;
+  const existing = parseFiles(blob, "app/page.tsx");
+  const have = new Set(existing.map((f) => f.path));
+  const want = new Set(wanted.map((m) => m.file));
+  const next = [...existing];
+  for (const f of parseFiles(answer, "app/page.tsx")) {
+    if (f.path.startsWith("__preview__/") || f.path === "lib/cart.ts" || f.path === "components/AuthShell.tsx") continue;
+    if (want.has(f.path) || !have.has(f.path)) {
+      const i = next.findIndex((x) => x.path === f.path);
+      if (i >= 0) next[i] = f;
+      else next.push(f);
+      have.add(f.path);
+    }
+  }
+  return serializeFiles(next);
+}

@@ -1,0 +1,96 @@
+import { NextResponse } from "next/server";
+import { auth } from "@/auth";
+import { db } from "@/lib/db";
+import { reportError } from "@/lib/debug-agent";
+import { AiUnavailableError, generateText } from "@/lib/ai";
+import { completePagesPrompt } from "@/lib/agents";
+import { contractSections } from "@/lib/contract";
+import { parseFiles } from "@/lib/files";
+import { validateFrontend } from "@/lib/validate";
+import { applyQualityFrontend, isCommerceText, mergeCompletion, missingPages, type MissingPage } from "@/lib/quality";
+
+// Completeness pass: after a build is saved, every page that the contract promises (and the standard pages) must exist.
+// Missing pages are written in small batches in parallel, up to 3 rounds. Own request = own time budget. No token cost.
+export const maxDuration = 300;
+export const dynamic = "force-dynamic";
+
+const BATCH = 4;
+const ROUNDS = 3;
+
+const strip = (t: string) =>
+  (t.match(/```/g) || []).length === 2 && t.startsWith("```") ? t.replace(/^```[a-zA-Z0-9_-]*[ \t]*\r?\n?/, "").replace(/\r?\n?```$/, "").trim() : t;
+
+export async function POST(req: Request) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+    const userId = session.user.id;
+
+    let body: { historyId?: unknown };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+    }
+    const historyId = typeof body.historyId === "string" ? body.historyId : "";
+    if (!historyId) return NextResponse.json({ error: "Missing build id." }, { status: 400 });
+
+    const row = await db.generationHistory.findFirst({
+      where: { id: historyId, userId }, // ownership check
+      select: { id: true, prompt: true, spec: true, frontend: true, status: true },
+    });
+    if (!row) return NextResponse.json({ error: "Build not found." }, { status: 404 });
+    if (row.status !== "DONE") return NextResponse.json({ error: "This build is not finished." }, { status: 409 });
+
+    const contract = contractSections(row.spec) || row.spec;
+    const commerce = isCommerceText(row.prompt) || isCommerceText(contract);
+    const deadline = Date.now() + (maxDuration - 25) * 1000;
+    let frontend = row.frontend;
+    let missing = missingPages(contract, frontend, commerce);
+    const startCount = missing.length;
+    const sharedNames = /(^|\/)(components\/(Navbar|Footer)\.tsx|components\/admin\/AdminShell\.tsx|lib\/api\.ts|lib\/types[A-Za-z-]*\.ts)$/;
+
+    for (let round = 0; round < ROUNDS && missing.length && deadline - Date.now() > 70_000; round++) {
+      const files = parseFiles(frontend, "app/page.tsx");
+      const shared = files.filter((f) => sharedNames.test(f.path)).map((f) => `=== FILE: ${f.path} ===\n${f.content.slice(0, 6000)}`).join("\n\n");
+      const paths = files.map((f) => f.path);
+      const batches: MissingPage[][] = [];
+      for (let i = 0; i < missing.length; i += BATCH) batches.push(missing.slice(i, i + BATCH));
+
+      const results = await Promise.allSettled(
+        batches.map((b) =>
+          generateText(completePagesPrompt(contract, b, paths, shared), {
+            deadline,
+            attemptTimeoutMs: 170_000,
+            thinkingBudget: 1024,
+            maxOutputTokens: 24000,
+            meta: { userId, purpose: "complete-pages" },
+          }).then((r) => ({ b, text: strip(r.text.trim()) }))
+        )
+      );
+      let merged = frontend;
+      for (const r of results) {
+        if (r.status === "rejected") {
+          console.error("COMPLETE PAGES BATCH FAILED:", r.reason instanceof AiUnavailableError ? r.reason.reason : r.reason);
+          continue;
+        }
+        const next = mergeCompletion(merged, r.text, r.b);
+        if (validateFrontend(next).length <= validateFrontend(merged).length) merged = next;
+      }
+      frontend = applyQualityFrontend(merged, commerce);
+      const after = missingPages(contract, frontend, commerce);
+      const progressed = after.length < missing.length;
+      missing = after;
+      if (!progressed) break;
+    }
+
+    if (frontend !== row.frontend) {
+      await db.generationHistory.updateMany({ where: { id: row.id, userId, frontend: row.frontend }, data: { frontend } });
+    }
+    return NextResponse.json({ frontend, added: startCount - missing.length, missing: missing.map((m) => m.route) });
+  } catch (error) {
+    console.error("COMPLETE PAGES ROUTE ERROR:", error);
+    void reportError(error, { source: "server", route: "/api/orchestrate/complete", method: "POST" });
+    return NextResponse.json({ error: "Could not complete the pages." }, { status: 500 });
+  }
+}

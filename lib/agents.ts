@@ -24,6 +24,7 @@ import {
   BACKEND_PROVIDED,
   QA_QUALITY,
   isCommerceText,
+  type MissingPage,
 } from "@/lib/quality";
 
 // Prompts for the 5 agents. Agent 1's SRS contains two BINDING contracts (data model and
@@ -300,3 +301,25 @@ USER INSTRUCTION: ${c.instruction}${c.attachmentsText || ""}
 
 ${output}`;
 };
+
+// Completeness pass: writes the pages of the contract that the first build did not produce (every page must exist).
+export const completePagesPrompt = (contract: string, pages: MissingPage[], existingPaths: string[], shared: string) => `You are a senior frontend engineer finishing an EXISTING Next.js App Router + TypeScript + Tailwind website. The first build is missing the pages listed below. Write EVERY one of them, complete and working (never a stub, never "coming soon"), consistent with the CONTRACT (SRS sections 5, 6, 7) and with the files that already exist.
+
+PAGES TO WRITE (one file each, exactly these paths):
+${pages.map((p) => `- ${p.route}  ->  ${p.file}`).join("\n")}
+
+RULES:
+- Write ONLY the files above plus, if you really need them, NEW small components under components/ whose names are not in the existing file list. Never rewrite an existing file. Import the existing shared files (Navbar, Footer, lib/api, lib/types, AdminShell ...) exactly as they are shown below.
+- Every file using hooks, state or events starts with "use client";. Allowed imports ONLY: react, next/link, next/navigation, lucide-react and your own files via "@/...". Responsive mobile-first dark Tailwind UI, loading/empty/error states, working forms with validation, real data through the API paths of CONTRACT section 6 (credentials: "include"). A page for a dynamic route reads its id with useParams from next/navigation.
+- A "(404 page)" entry means app/not-found.tsx: a friendly page with a link back to home.
+- Admin pages use the existing admin shell component (AdminShell) when it exists, and require role ADMIN.
+${UX_RULES}${isCommerceText(contract) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}${ADMIN_CONTENT_RULES}
+${FILE_FORMAT}
+
+EXISTING FILE PATHS: ${existingPaths.join(", ")}
+
+SHARED FILES (read-only, current contents):
+${shared}
+
+CONTRACT:
+${contract.slice(0, 40000)}`;
