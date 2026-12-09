@@ -416,6 +416,24 @@ const RUNTIME = String.raw`
     return this.props.children;
   };
 
+  // A page written as "export default async function Page()" (a server component) cannot be drawn by React in the browser:
+  // it returns a Promise. This wrapper waits for the Promise and draws the result, so such pages still show up here.
+  function AsyncPage(props) {
+    var st = React.useState({ done: false, el: null, err: null });
+    var setSt = st[1];
+    React.useEffect(function () {
+      var dead = false;
+      Promise.resolve()
+        .then(function () { return props.Component(props.pageProps); })
+        .then(function (el) { if (!dead) setSt({ done: true, el: el, err: null }); })
+        .catch(function (e) { if (!dead) setSt({ done: true, el: null, err: e }); });
+      return function () { dead = true; };
+    }, []);
+    if (st[0].err) throw st[0].err;
+    if (!st[0].done) return React.createElement("div", { style: { padding: 24, color: "#94a3b8", font: "14px system-ui,sans-serif" } }, "Loading...");
+    return st[0].el;
+  }
+
   function PreviewApp() {
     var st = React.useState(0);
     var setTick = st[1];
@@ -434,7 +452,11 @@ const RUNTIME = String.raw`
     currentParams = m.params;
     var Component = pickComponent(loadFile(m.file));
     if (!Component) throw new Error(m.file + " does not export a React component (expected: export default function Page() { ... }).");
-    return React.createElement(Component, { key: currentPath, params: m.params, searchParams: Object.fromEntries(new URLSearchParams(currentSearch)) });
+    var pageProps = { params: m.params, searchParams: Object.fromEntries(new URLSearchParams(currentSearch)) };
+    if (Object.prototype.toString.call(Component) === "[object AsyncFunction]") {
+      return React.createElement(AsyncPage, { key: currentPath, Component: Component, pageProps: pageProps });
+    }
+    return React.createElement(Component, { key: currentPath, params: pageProps.params, searchParams: pageProps.searchParams });
   }
 
   if (!Object.keys(files).length) {

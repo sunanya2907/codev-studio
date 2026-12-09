@@ -40,6 +40,7 @@ UX QUALITY RULES (mandatory, each one is checked by code after the build):
 - EVERY PAGE except home has a clear way back: breadcrumb or "Back" link. Detail pages have "Back to <list>". Dashboards and admin pages have the sidebar/navbar with a Home link and Log out.
 - NO DEAD UI: every button has a working onClick or type="submit" inside a form; every link has a real href to a page that EXISTS in this build (never href="#" or empty); every navbar/footer/sidebar item opens a page you built; every list renders from data with a stable key; every list has an empty state; every request has loading and error states. Do not leave "coming soon" placeholders.
 - Forms validate on the client with the same rules as the server, show the server's error message, and give success feedback. Inputs are at least 16px (text-base) so phones do not zoom.
+- EVERY PAGE AND COMPONENT IS A CLIENT COMPONENT: it starts with "use client"; and is a normal function (export default function Page()). NEVER write "export default async function", never use next/headers, cookies(), headers(), server actions or "use server", and never await data in the component body. Load data inside useEffect with the api() helper (or fetch with credentials: "include") and keep loading, error and empty states. Async server components break the Live Preview and cannot call the site's own /api with a relative address.
 - The page must never crash on bad data: guard against null/undefined API fields, and wrap localStorage/sessionStorage access in try/catch.`;
 
 export const SHOP_RULES = `
@@ -763,6 +764,9 @@ export function qualityIssues(frontend: string, backend: string, commerce: boole
       f(file.path, 'Auth page is not wrapped in <AuthShell> (import AuthShell from "@/components/AuthShell"), so it has no Back / Close buttons.');
     }
     if (!isTsx) continue;
+    if (/export\s+default\s+async\s+function|from\s+["']next\/headers["']|["']use server["']/.test(code)) {
+      f(file.path, 'Async server component / next/headers / "use server". Make it a client component: "use client", a normal function, data loaded in useEffect.');
+    }
     if (/dangerouslySetInnerHTML|\.innerHTML\s*=|document\.write\(|\beval\(|new Function\(/.test(code)) {
       f(file.path, "Uses dangerouslySetInnerHTML / innerHTML / eval (XSS risk). Render the value as normal React text.");
     }
