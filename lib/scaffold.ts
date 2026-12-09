@@ -165,7 +165,7 @@ function baseScaffoldFiles(appName: string): GenFile[] {
     {
       path: ".env.example",
       content:
-        'DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DBNAME"\n# Any long random text (32+ chars), used to sign login cookies\nSESSION_SECRET="change-me-to-a-long-random-string"\n# The person who registers with this email becomes the admin\nADMIN_EMAIL="you@example.com"\n# First admin password (10+ characters). If empty, a random one is printed once by the seed.\nADMIN_PASSWORD=""\n# Public address of the site (used in password-reset links)\nNEXT_PUBLIC_APP_URL="http://localhost:3000"\n',
+        'DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DBNAME"\n# Any long random text (32+ chars), used to sign login cookies\nSESSION_SECRET="change-me-to-a-long-random-string"\n# The person who registers with this email becomes the admin\nADMIN_EMAIL="you@example.com"\n# First admin password (10+ characters). If empty, a random one is printed once by the seed.\nADMIN_PASSWORD=""\n# Optional: your own provider keys for production (when set they are used instead of the Build_Core trial gateway)\n# RESEND_API_KEY=""\n# MAIL_FROM="Shop <no-reply@yourdomain.com>"\n# STRIPE_SECRET_KEY=""\n# GEMINI_API_KEY=""\n# Trial services from Build_Core (the exported ZIP comes with a .env that has these, valid for a few days)\n# BUILD_CORE_GATEWAY_URL=""\n# BUILD_CORE_GATEWAY_TOKEN=""\n# Public address of the site (used in password-reset links)\nNEXT_PUBLIC_APP_URL="http://localhost:3000"\n',
     },
     {
       path: "prisma/seed.mjs",

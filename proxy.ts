@@ -22,6 +22,7 @@ const EXEMPT_PREFIXES = [
   "/api/razorpay/webhook",
   "/api/auth", // NextAuth callbacks (Google OAuth)
   "/api/debug/run", // protected by its own secret (CI agent)
+  "/api/gateway/v1", // called by exported sites' servers with a bearer token (own quota + burst limit)
 ];
 
 const FORBIDDEN_PATH = /(\.map$|\/\.(git|env|svn|hg|devin|cursor|claude|agents|github)(\/|$)|\.env)/i;

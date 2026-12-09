@@ -20,6 +20,9 @@ const COMMERCE_RE =
 /** True when the idea / SRS is a shop-like app (cart, checkout, orders). */
 export const isCommerceText = (s: string) => COMMERCE_RE.test(s);
 
+export const PAYMENT_RULES = `
+ONLINE PAYMENT (this idea takes card payments): POST /api/orders creates the order with status PENDING (prices computed on the server), then calls createCheckoutSession({ items from the order lines, currency, successUrl: <site origin from the request> + "/orders/<orderId>?session_id={CHECKOUT_SESSION_ID}", cancelUrl: <site origin> + "/checkout", reference: orderId }) and returns { order, paymentUrl: url }; the checkout page then sends the browser to paymentUrl. If createCheckoutSession returns null the order stays PENDING and the API answers with the order and "paymentUrl": null (the page shows "Online payment is not set up yet, you can pay on delivery"). POST /api/orders/[id]/confirm (signed-in owner of the order only, body { sessionId }) calls isCheckoutPaid(sessionId) and, only when true, sets the order to PAID once (idempotent); the order page calls it when it opens with ?session_id=. Never mark an order PAID from the browser's word alone. The checkout page shows a "Test mode: use card 4242 4242 4242 4242" note when the API says testMode.`;
+
 export const COMMERCE_CONTRACT = `
 COMMERCE (this idea sells things): the data model includes Product (name, slug, description, price as integer minor units or Decimal, currency, imageUrl, stock Int, active Boolean, category), Order (userId, status PENDING|PAID|SHIPPED|DELIVERED|CANCELLED, total, shipping address fields) and OrderItem (orderId, productId, name, unitPrice SNAPSHOT, qty). The cart lives in the browser (shared store), so there is NO cart table. Section 6 includes GET /api/products, GET /api/products/[id], POST /api/orders whose request body is ONLY { items: [{ productId, qty }], shipping } (never prices or totals: the server computes them), GET /api/orders and GET /api/orders/[id] (own orders only), plus admin product and order management. Section 7 includes /products, /products/[id], /cart, /checkout, /orders, /orders/[id], /admin/products, /admin/orders.`;
 
@@ -66,6 +69,10 @@ PROVIDED FILES (written by code, always present; do NOT write lib/session.ts or 
   clearSessionCookie(res: NextResponse): NextResponse  (logout)
   unauthorized() -> 401 JSON, forbidden() -> 403 JSON
 - app/api/upload/route.ts (POST multipart "file", admin only, returns { url }) is provided too: do not write it.
+- import { sendEmail, askAI, createCheckoutSession, isCheckoutPaid, gatewayConfigured } from "@/lib/gateway";  (do NOT write lib/gateway.ts)
+  await sendEmail({ to, subject, text }): Promise<{ delivered, via, reason? }>  never throws. Use it for the password-reset link, order confirmations and contact-form notices. In the trial the email reaches only the account owner, so ALWAYS keep the same generic API answer whether it was delivered or not.
+  await askAI(prompt, system?): Promise<string | null>  short AI answers for sites that need a chat assistant, summaries or suggestions. null = not available: show a friendly fallback.
+  await createCheckoutSession({ items: [{ name, unitAmount, quantity }], currency, successUrl, cancelUrl, reference }): Promise<{ id, url, testMode } | null>  card payment page (unitAmount is an integer in the smallest currency unit, built from prices LOADED FROM THE DATABASE, never from the browser). await isCheckoutPaid(sessionId): Promise<boolean>.
 - import { rateLimit, clientIp, tooMany, sameOrigin, passwordProblem, hashPassword, verifyPassword, newToken, hashToken, safeRedirect } from "@/lib/security";
   rateLimit(key, max, windowMs): { ok, retryAfter }  and tooMany(retryAfter) -> 429 JSON
   clientIp(req), sameOrigin(req): boolean
@@ -84,7 +91,7 @@ SECURITY RULES FOR THE BACKEND (mandatory, each one is checked by code after the
 7. MONEY AND STOCK: never trust a price, total, discount or stock from the client. Load products from the database, compute everything on the server, check stock and create the order with its items in ONE db.$transaction (decrement stock inside it). Quantities are integers from 1 to 99.
 8. INJECTION: use Prisma query methods only. Never use $queryRawUnsafe or $executeRawUnsafe, never build SQL with string concatenation. List routes cap page size (take <= 100) and whitelist sort fields.
 9. OUTPUT: use explicit select for user records and never return passwordHash, token hashes or internal fields. In catch blocks log the error on the server and return a generic { "error": "Something went wrong" } with status 500, never error.message or a stack trace.
-10. Logout is POST. State changing routes are POST/PATCH/PUT/DELETE only (never GET). Never use Math.random for anything security related (use newToken()). No secrets or fallback secrets in code: configuration comes from process.env only.`;
+10. EMAIL / AI / PAYMENT calls (sendEmail, askAI, createCheckoutSession) cost money or are limited: the route must call rateLimit() first and must never let a visitor choose the recipient of an email (a reset link goes only to the email of that account). Logout is POST. State changing routes are POST/PATCH/PUT/DELETE only (never GET). Never use Math.random for anything security related (use newToken()). No secrets or fallback secrets in code: configuration comes from process.env only.`;
 
 export const QA_QUALITY = `
 Also verify and report on these Build_Core quality rules (say OK or list each violation with the file): every auth page (/login, /register, /forgot-password, /reset-password, /admin/login) is wrapped in AuthShell (Back + Close buttons); every modal/drawer closes with X, Esc and backdrop; no dead buttons or links to pages that do not exist; for shops: the cart uses @/lib/cart everywhere, add-to-cart works on every product card and detail page, /cart shows every item with quantity and remove, checkout sends only productId+qty and the server recomputes prices; rate limiting on auth routes; ownership checks (IDOR) on every record route; no mass assignment; no secrets in code; httpOnly session cookie.`;
@@ -220,6 +227,145 @@ export default function ImageUpload({ value, onChange, label = "Image" }: { valu
       {error ? <p className="text-sm text-red-400" role="alert">{error}</p> : null}
     </div>
   );
+}
+`;
+
+const GATEWAY_LIB = `// Email, AI and card payments for this site. Written by Build_Core, not by the AI.
+// With your own provider keys (RESEND_API_KEY + MAIL_FROM, GEMINI_API_KEY, STRIPE_SECRET_KEY) the providers are called
+// directly. Without them, the temporary Build_Core trial gateway is used (BUILD_CORE_GATEWAY_URL + BUILD_CORE_GATEWAY_TOKEN
+// from the exported .env): trial emails reach only the Build_Core account owner and payments are Stripe TEST mode.
+type GwResult = { ok: boolean; status: number; data: any };
+
+const gwBase = () => (process.env.BUILD_CORE_GATEWAY_URL || "").replace(/\\/+$/, "");
+const gwToken = () => process.env.BUILD_CORE_GATEWAY_TOKEN || "";
+export const gatewayConfigured = () => !!(gwBase() && gwToken());
+
+async function gw(path: string, body: unknown): Promise<GwResult> {
+  try {
+    const r = await fetch(gwBase() + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + gwToken(), "Accept-Language": "en" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(25000),
+      cache: "no-store",
+    });
+    return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
+  } catch {
+    return { ok: false, status: 0, data: {} };
+  }
+}
+
+export type EmailResult = { delivered: boolean; via: "resend" | "gateway" | "none"; reason?: string };
+
+/** Sends one email. Never throws. Check "delivered" (the trial gateway only delivers to the Build_Core account owner). */
+export async function sendEmail(input: { to: string; subject: string; text: string }): Promise<EmailResult> {
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.MAIL_FROM;
+  if (key && from) {
+    try {
+      const r = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+        body: JSON.stringify({ from, to: [input.to], subject: input.subject, text: input.text }),
+        signal: AbortSignal.timeout(20000),
+      });
+      return r.ok ? { delivered: true, via: "resend" } : { delivered: false, via: "resend", reason: "Email provider error " + r.status };
+    } catch {
+      return { delivered: false, via: "resend", reason: "Email provider unreachable" };
+    }
+  }
+  if (gatewayConfigured()) {
+    const r = await gw("/email", input);
+    return r.ok ? { delivered: true, via: "gateway" } : { delivered: false, via: "gateway", reason: String(r.data?.error || "Gateway error") };
+  }
+  return { delivered: false, via: "none", reason: "No email provider is configured." };
+}
+
+/** Short AI answer (max about 1000 tokens). Returns null when no provider is available. */
+export async function askAI(prompt: string, system?: string): Promise<string | null> {
+  const key = process.env.GEMINI_API_KEY;
+  if (key) {
+    try {
+      const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+        method: "POST",
+        headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: (system ? system + "\\n\\n" : "") + prompt }] }], generationConfig: { maxOutputTokens: 1024 } }),
+        signal: AbortSignal.timeout(30000),
+      });
+      const d: any = await r.json().catch(() => ({}));
+      const t = d?.candidates?.[0]?.content?.parts?.[0]?.text;
+      return r.ok && typeof t === "string" ? t : null;
+    } catch {
+      return null;
+    }
+  }
+  if (gatewayConfigured()) {
+    const r = await gw("/ai", { prompt, system });
+    return r.ok && typeof r.data?.text === "string" ? r.data.text : null;
+  }
+  return null;
+}
+
+export type CheckoutInput = {
+  items: { name: string; unitAmount: number; quantity: number }[]; // unitAmount in the smallest currency unit (cents, paise)
+  currency: string; // "usd", "inr" ...
+  successUrl: string; // may contain {CHECKOUT_SESSION_ID}
+  cancelUrl: string;
+  reference?: string; // your order id
+};
+
+/** Creates a card payment page. Returns null when no payment provider is available. Trial = Stripe TEST mode (card 4242 4242 4242 4242). */
+export async function createCheckoutSession(input: CheckoutInput): Promise<{ id: string; url: string; testMode: boolean } | null> {
+  const sk = process.env.STRIPE_SECRET_KEY;
+  if (sk) {
+    try {
+      const f = new URLSearchParams();
+      f.set("mode", "payment");
+      f.set("success_url", input.successUrl);
+      f.set("cancel_url", input.cancelUrl);
+      if (input.reference) f.set("client_reference_id", input.reference);
+      input.items.forEach((it, i) => {
+        f.set("line_items[" + i + "][quantity]", String(it.quantity));
+        f.set("line_items[" + i + "][price_data][currency]", input.currency);
+        f.set("line_items[" + i + "][price_data][unit_amount]", String(it.unitAmount));
+        f.set("line_items[" + i + "][price_data][product_data][name]", it.name);
+      });
+      const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + sk, "Content-Type": "application/x-www-form-urlencoded" },
+        body: f,
+        signal: AbortSignal.timeout(20000),
+      });
+      const d: any = await r.json().catch(() => ({}));
+      return r.ok && d.id && d.url ? { id: d.id, url: d.url, testMode: sk.startsWith("sk_test_") } : null;
+    } catch {
+      return null;
+    }
+  }
+  if (gatewayConfigured()) {
+    const r = await gw("/payments/checkout", input);
+    return r.ok && r.data?.url && r.data?.id ? { id: r.data.id, url: r.data.url, testMode: true } : null;
+  }
+  return null;
+}
+
+/** True when the customer really paid this checkout session. Call it on the server before marking an order PAID. */
+export async function isCheckoutPaid(id: string): Promise<boolean> {
+  if (!/^cs_[A-Za-z0-9_]{10,200}$/.test(id)) return false;
+  const sk = process.env.STRIPE_SECRET_KEY;
+  try {
+    if (sk) {
+      const r = await fetch("https://api.stripe.com/v1/checkout/sessions/" + id, { headers: { Authorization: "Bearer " + sk }, signal: AbortSignal.timeout(20000) });
+      const d: any = await r.json().catch(() => ({}));
+      return r.ok && d.payment_status === "paid";
+    }
+    if (gatewayConfigured()) {
+      const r = await gw("/payments/status", { id });
+      return r.ok && r.data?.paid === true;
+    }
+  } catch {}
+  return false;
 }
 `;
 
@@ -529,6 +675,7 @@ export function safeRedirect(path: unknown, fallback = "/dashboard"): string {
 `;
 
 const SESSION_EXPORTS = ["COOKIE_NAME", "SessionUser", "setSessionCookie", "clearSessionCookie", "getCurrentUser", "requireAdmin", "unauthorized", "forbidden"];
+const GATEWAY_EXPORTS = ["gatewayConfigured", "sendEmail", "askAI", "createCheckoutSession", "isCheckoutPaid", "EmailResult", "CheckoutInput"];
 const SECURITY_EXPORTS = ["rateLimit", "clientIp", "tooMany", "sameOrigin", "passwordProblem", "hashPassword", "verifyPassword", "newToken", "hashToken", "safeRedirect"];
 
 const AUTH_PAGE_RE = /(^|\/)app\/(login|register|signup|sign-in|sign-up|forgot-password|reset-password|admin\/login)\/page\.(tsx|jsx)$/;
@@ -569,12 +716,13 @@ export function applyQualityFrontend(frontend: string, commerce: boolean): strin
 export function applyQualityBackend(backend: string): string {
   const files = parseFiles(backend, "app/api/route.ts");
   if (!files.length) return backend;
-  const next = files.filter((f) => f.path !== "lib/session.ts" && f.path !== "lib/security.ts");
-  const rest = next.filter((f) => f.path !== "app/api/upload/route.ts");
+  const next = files.filter((f) => f.path !== "lib/session.ts" && f.path !== "lib/security.ts" && f.path !== "lib/gateway.ts");
+  const rest = next.filter((f) => f.path !== "app/api/upload/route.ts" && f.path !== "lib/gateway.ts");
   rest.push(
     { path: "lib/session.ts", content: SESSION_LIB },
     { path: "lib/security.ts", content: SECURITY_LIB },
-    { path: "app/api/upload/route.ts", content: UPLOAD_ROUTE }
+    { path: "app/api/upload/route.ts", content: UPLOAD_ROUTE },
+    { path: "lib/gateway.ts", content: GATEWAY_LIB }
   );
   return serializeFiles(rest);
 }
@@ -713,6 +861,16 @@ export function qualityIssues(frontend: string, backend: string, commerce: boole
   };
   exportsOf("session", SESSION_EXPORTS);
   exportsOf("security", SECURITY_EXPORTS);
+  for (const file of be) {
+    for (const m of file.content.matchAll(/import\s*\{([^}]*)\}\s*from\s*["']@\/lib\/gateway["']/g)) {
+      const bad = m[1].split(",").map((x) => x.replace(/\btype\b/, "").split(/\s+as\s+/)[0].trim()).filter((n) => n && !GATEWAY_EXPORTS.includes(n));
+      if (bad.length) b(file.path, `Imports ${bad.join(", ")} from @/lib/gateway, which does not export it. Available: ${GATEWAY_EXPORTS.join(", ")}.`);
+    }
+    const c2 = strip(file.content);
+    if (/(route\.ts)$/.test(file.path) && /\b(sendEmail|askAI|createCheckoutSession)\(/.test(c2) && !/rateLimit\(/.test(c2)) {
+      b(file.path, "Calls sendEmail / askAI / createCheckoutSession without rateLimit(). These are paid or limited services: rate limit the route.");
+    }
+  }
   return out;
 }
 

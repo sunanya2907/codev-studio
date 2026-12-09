@@ -21,6 +21,7 @@ import {
   COMMERCE_CONTRACT,
   SECURITY_FRONTEND_RULES,
   SECURITY_BACKEND_RULES,
+  PAYMENT_RULES,
   BACKEND_PROVIDED,
   QA_QUALITY,
   isCommerceText,
@@ -163,7 +164,7 @@ Rules:
 
 ${COMPLETE_SITE}
 ${BACKEND_PROVIDED}
-${SECURITY_BACKEND_RULES}
+${SECURITY_BACKEND_RULES}${/(stripe|payment|pay online|card|razorpay|checkout)/i.test(srs) ? PAYMENT_RULES : ""}
 ${FILE_FORMAT}${tracking ? BACKEND_TRACKING_ADDENDUM : ""}${healthcare ? BACKEND_HEALTH_ADDENDUM(tracking) : ""}
 
 SRS:

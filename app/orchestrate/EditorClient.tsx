@@ -1233,8 +1233,30 @@ export default function EditorClient({
       if (path) zip.file(path, f.content);
     }
     zip.file("prisma/schema.prisma", buffers.database);
+    // 4) temporary trial keys: a short-lived token for THIS build (the real provider keys never leave the Build_Core server).
+    //    It lets the exported site send test emails, ask the AI and take Stripe TEST payments until it expires.
+    let trialNote = "";
+    if (currentHistoryId) {
+      try {
+        const res = await fetch("/api/gateway/issue", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ historyId: currentHistoryId }),
+        });
+        const d = await res.json().catch(() => null);
+        if (res.ok && typeof d?.env === "string") {
+          zip.file(".env", d.env);
+          trialNote = ` A .env with temporary trial keys (valid until ${String(d.expiresAt).slice(0, 10)}) is inside the ZIP.`;
+        } else {
+          trialNote = " Trial keys could not be created this time; add your own provider keys in .env.";
+        }
+      } catch {
+        trialNote = " Trial keys could not be created this time; add your own provider keys in .env.";
+      }
+    }
     const content = await zip.generateAsync({ type: "blob" });
     saveAs(content, "build-core-app.zip");
+    if (trialNote) setPagesNotice(`ZIP downloaded.${trialNote}`);
   };
 
   const handleCopyCode = () => {
