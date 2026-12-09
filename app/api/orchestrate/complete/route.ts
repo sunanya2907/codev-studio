@@ -74,7 +74,7 @@ export async function POST(req: Request) {
           console.error("COMPLETE PAGES BATCH FAILED:", r.reason instanceof AiUnavailableError ? r.reason.reason : r.reason);
           continue;
         }
-        const next = mergeCompletion(merged, r.text, r.b);
+        const next = mergeCompletion(merged, r.value.text, r.value.b);
         if (validateFrontend(next).length <= validateFrontend(merged).length) merged = next;
       }
       frontend = applyQualityFrontend(merged, commerce);
