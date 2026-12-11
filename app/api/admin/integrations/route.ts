@@ -10,12 +10,22 @@ type Spec = { name: string; label: string; secret: boolean; required?: boolean; 
 // Which keys are set. A secret is NEVER sent to the browser: only "set" and its last 4 characters.
 const GROUPS: { group: string; note: string; vars: Spec[] }[] = [
   {
-    group: "AI (Gemini)", note: "Every build, question, voice turn and review uses this key.",
+    group: "AI (Gemini)", note: "Every build, question, voice turn and review uses the AI chain. At least one AI provider key is needed.",
     vars: [
-      { name: "GEMINI_API_KEY", label: "Gemini API key", secret: true, required: true },
+      { name: "GEMINI_API_KEY", label: "Gemini API key", secret: true },
       { name: "GEMINI_MODEL", label: "Main model", secret: false },
       { name: "GEMINI_FALLBACK_MODELS", label: "Fallback models", secret: false },
       { name: "GEMINI_THINKING_BUDGET", label: "Thinking budget", secret: false },
+    ],
+  },
+  {
+    group: "AI failover (Claude, GPT)", note: "Used automatically when Gemini fails or is busy. AI_ROUTING can choose different models per agent (see .env.example).",
+    vars: [
+      { name: "ANTHROPIC_API_KEY", label: "Claude (Anthropic) API key", secret: true },
+      { name: "ANTHROPIC_MODEL", label: "Claude model", secret: false },
+      { name: "OPENAI_API_KEY", label: "OpenAI (GPT) API key", secret: true },
+      { name: "OPENAI_MODEL", label: "GPT model (required to use GPT)", secret: false },
+      { name: "AI_ROUTING", label: "Per-agent routing (JSON)", secret: false },
     ],
   },
   {

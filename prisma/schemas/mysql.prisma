@@ -310,3 +310,21 @@ model AdminAction {
 
   @@index([createdAt])
 }
+
+// Temporary "gateway" key of ONE exported website. The real provider keys (AI, email, Stripe test) stay on the Build_Core
+// server; the site only holds this short-lived token. Only the SHA-256 of the token is stored. Run: npm run db:push
+model GatewayToken {
+  id           String    @id @default(cuid())
+  userId       String
+  historyId    String?
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  aiUsed       Int       @default(0)
+  emailUsed    Int       @default(0)
+  paymentsUsed Int       @default(0)
+  createdAt    DateTime  @default(now())
+
+  @@index([userId, historyId])
+  @@index([expiresAt])
+}

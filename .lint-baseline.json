@@ -1,0 +1,5 @@
+{
+  "errors": 53,
+  "warnings": 17,
+  "note": "Lower this by fixing lint errors; CI blocks any increase."
+}

@@ -3,6 +3,31 @@ import type { GenFile } from "@/lib/files";
 import { deployFiles } from "@/lib/deploy-files";
 import { secureScaffoldFiles } from "@/lib/secure-scaffold";
 
+/**
+ * Exact versions of every package of a generated project. Published 14+ days before they were chosen (supply-chain
+ * hygiene: a brand-new release can be malicious before anyone notices). Next stays on 15 for generated sites on purpose:
+ * Next 16 renames middleware.ts to proxy.ts, and the whole generated security layer is written for 15.
+ */
+export const PINNED_VERSIONS = {
+  "@prisma/client": "5.22.0",
+  bcryptjs: "2.4.3",
+  jose: "5.10.0",
+  "lucide-react": "0.468.0",
+  next: "15.5.29",
+  react: "19.1.10",
+  "react-dom": "19.1.10",
+  zod: "3.25.76",
+  "@types/bcryptjs": "2.4.6",
+  "@types/node": "20.19.43",
+  "@types/react": "19.3.3",
+  "@types/react-dom": "19.3.0",
+  autoprefixer: "10.7.1",
+  postcss: "8.5.34",
+  prisma: "5.22.0",
+  tailwindcss: "3.4.19",
+  typescript: "5.9.3",
+} as const;
+
 // Project files + the files that let the project be hosted anywhere (Docker, Render, Railway, Vercel ...).
 export function scaffoldFiles(appName: string): GenFile[] {
   return [...baseScaffoldFiles(appName), ...secureScaffoldFiles(), ...deployFiles(appName)];
@@ -19,36 +44,40 @@ function baseScaffoldFiles(appName: string): GenFile[] {
           name,
           version: "0.1.0",
           private: true,
+          engines: { node: ">=20.9.0" },
           scripts: {
             dev: "next dev",
             "db:push": "prisma db push",
             "db:seed": "node prisma/seed.mjs",
             build: "prisma generate && next build",
+            typecheck: "tsc --noEmit",
             start: "next start",
             "deploy:setup": "prisma db push && node prisma/seed.mjs",
             "vercel-build": "prisma generate && prisma db push --skip-generate && node prisma/seed.mjs && next build",
             postinstall: "prisma generate",
           },
+          // EXACT versions on purpose (no ^ or ~): the sandbox proves THIS set compiles, and the user gets the same set.
+          // Raise them only together, after the benchmark build suite passes (see PINNED_VERSIONS in lib/scaffold.ts).
           dependencies: {
-            "@prisma/client": "^5.22.0",
-            bcryptjs: "^2.4.3",
-            jose: "^5.9.6",
-            "lucide-react": "^0.468.0",
-            next: "^15.1.0",
-            react: "^19.0.0",
-            "react-dom": "^19.0.0",
-            zod: "^3.24.1",
+            "@prisma/client": PINNED_VERSIONS["@prisma/client"],
+            bcryptjs: PINNED_VERSIONS.bcryptjs,
+            jose: PINNED_VERSIONS.jose,
+            "lucide-react": PINNED_VERSIONS["lucide-react"],
+            next: PINNED_VERSIONS.next,
+            react: PINNED_VERSIONS.react,
+            "react-dom": PINNED_VERSIONS["react-dom"],
+            zod: PINNED_VERSIONS.zod,
           },
           devDependencies: {
-            "@types/bcryptjs": "^2.4.6",
-            "@types/node": "^20.17.0",
-            "@types/react": "^19.0.0",
-            "@types/react-dom": "^19.0.0",
-            autoprefixer: "^10.4.20",
-            postcss: "^8.4.49",
-            prisma: "^5.22.0",
-            tailwindcss: "^3.4.17",
-            typescript: "^5.7.0",
+            "@types/bcryptjs": PINNED_VERSIONS["@types/bcryptjs"],
+            "@types/node": PINNED_VERSIONS["@types/node"],
+            "@types/react": PINNED_VERSIONS["@types/react"],
+            "@types/react-dom": PINNED_VERSIONS["@types/react-dom"],
+            autoprefixer: PINNED_VERSIONS.autoprefixer,
+            postcss: PINNED_VERSIONS.postcss,
+            prisma: PINNED_VERSIONS.prisma,
+            tailwindcss: PINNED_VERSIONS.tailwindcss,
+            typescript: PINNED_VERSIONS.typescript,
           },
         },
         null,
@@ -83,7 +112,12 @@ function baseScaffoldFiles(appName: string): GenFile[] {
         2
       ),
     },
-    { path: "next.config.mjs", content: "/** @type {import('next').NextConfig} */\n// AI-written code can have small type warnings; do not let them stop the site from being deployed (see QA_REPORT.md).\nconst nextConfig = { poweredByHeader: false, productionBrowserSourceMaps: false, typescript: { ignoreBuildErrors: true }, eslint: { ignoreDuringBuilds: true } };\nexport default nextConfig;\n" },
+    {
+      path: "next.config.mjs",
+      // No typescript.ignoreBuildErrors and no eslint.ignoreDuringBuilds: a site that does not compile must not be shipped.
+      // (They used to be switched on, which hid real bugs until the user found them.)
+      content: "/** @type {import('next').NextConfig} */\nconst nextConfig = { poweredByHeader: false, productionBrowserSourceMaps: false };\nexport default nextConfig;\n",
+    },
     { path: "postcss.config.mjs", content: "export default {\n  plugins: { tailwindcss: {}, autoprefixer: {} },\n};\n" },
     {
       path: "tailwind.config.ts",

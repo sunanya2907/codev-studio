@@ -1,0 +1,84 @@
+// The ONE place that turns a saved build (spec, frontend, backend, database ...) into the file set of the project.
+//
+// Before this file existed the browser did it twice (ZIP export and GitHub push) with small differences, and the server
+// had no idea what the exported project really contained. Now the ZIP export, "Push to GitHub" and the build sandbox
+// (lib/sandbox, Phase 1c) all call assembleProject(), so what is tested is exactly what the user downloads.
+//
+// Pure functions only: no database, no network, no "server-only", so it runs in the browser and in the worker.
+import { cleanPath, parseFiles, type GenFile } from "@/lib/files";
+import { scaffoldFiles } from "@/lib/scaffold";
+
+export type ProjectParts = {
+  spec: string;
+  qa: string;
+  flow?: string | null;
+  frontend: string;
+  backend: string;
+  database: string;
+};
+
+export type AssembledProject = {
+  appName: string;
+  files: GenFile[];
+  /** AI-written files that were NOT used because they would replace a file owned by the scaffold (config, security, db). */
+  rejected: string[];
+};
+
+/**
+ * Scaffold files the AI is allowed to replace (branding / look). Every other scaffold file (package.json, tsconfig,
+ * next.config, middleware, security helpers, lib/db, seed, deploy files ...) is owned by Build Core: the AI cannot
+ * replace it, so it can never switch the type checker off again or weaken the security layer.
+ */
+const AI_MAY_REPLACE = new Set<string>([
+  "app/layout.tsx",
+  "app/globals.css",
+  "public/icon.svg",
+  "public/manifest.webmanifest",
+  "README.md",
+]);
+
+export function appNameFromSpec(spec: string): string {
+  return (spec.match(/^#\s+(?:Software Requirements Specification:?\s*)?(.+)$/m)?.[1] || "").trim() || "My App";
+}
+
+/** Safe path for a generated file, or null when it must not be part of the project (escape attempts, preview-only files). */
+function projectPath(raw: string): string | null {
+  const path = cleanPath(raw);
+  if (!path) return null;
+  if (path.startsWith("__preview__/")) return null; // demo database of the Live Preview only
+  if (/(^|\/)\.env(\.|$)/.test(path)) return null; // a generated project never ships its own secrets file
+  if (/(^|\/)\.git(\/|$)/.test(path)) return null;
+  return path;
+}
+
+export function assembleProject(parts: ProjectParts, opts: { appName?: string } = {}): AssembledProject {
+  const appName = opts.appName || appNameFromSpec(parts.spec);
+  const scaffold = scaffoldFiles(appName);
+  const owned = new Set(scaffold.map((f) => f.path).filter((p) => !AI_MAY_REPLACE.has(p)));
+
+  const byPath = new Map<string, GenFile>();
+  for (const f of scaffold) byPath.set(f.path, f);
+  byPath.set("SRS.md", { path: "SRS.md", content: parts.spec });
+  byPath.set("QA_REPORT.md", { path: "QA_REPORT.md", content: parts.qa });
+  byPath.set("PSEUDOCODE_AND_FLOWCHART.md", { path: "PSEUDOCODE_AND_FLOWCHART.md", content: parts.flow ?? "" });
+
+  const rejected: string[] = [];
+  const addGenerated = (blob: string, defaultPath: string) => {
+    for (const f of parseFiles(blob, defaultPath)) {
+      const path = projectPath(f.path);
+      if (!path) continue;
+      if (owned.has(path)) {
+        rejected.push(path);
+        continue;
+      }
+      byPath.set(path, { path, content: f.content });
+    }
+  };
+  addGenerated(parts.frontend, "app/page.tsx");
+  addGenerated(parts.backend, "app/api/route.ts");
+
+  // The database agent's schema is always the project's schema.
+  byPath.set("prisma/schema.prisma", { path: "prisma/schema.prisma", content: parts.database });
+
+  return { appName, files: [...byPath.values()], rejected: [...new Set(rejected)] };
+}

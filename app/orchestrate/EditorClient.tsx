@@ -9,8 +9,7 @@ import ProfileModal, { Avatar, type Profile } from "@/components/ProfileModal";
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import { buildPreviewHtml } from "@/lib/preview";
-import { parseFiles, cleanPath } from "@/lib/files";
-import { scaffoldFiles } from "@/lib/scaffold";
+import { assembleProject } from "@/lib/project";
 import {
   TIER_TOKENS,
   CUSTOMIZE_COST,
@@ -1179,24 +1178,9 @@ export default function EditorClient({
     }
   };
 
-  // Every file of the project (same set as Export ZIP): used by "Push to GitHub".
-  const collectProjectFiles = () => {
-    const out: { path: string; content: string }[] = [];
-    const appName =
-      (buffers.spec.match(/^#\s+(?:Software Requirements Specification:?\s*)?(.+)$/m)?.[1] || "").trim() || "My App";
-    for (const f of scaffoldFiles(appName)) out.push(f);
-    out.push({ path: "SRS.md", content: buffers.spec }, { path: "QA_REPORT.md", content: buffers.qa }, { path: "PSEUDOCODE_AND_FLOWCHART.md", content: buffers.flow });
-    for (const blob of [buffers.frontend, buffers.backend]) {
-      for (const f of parseFiles(blob, blob === buffers.frontend ? "app/page.tsx" : "app/api/route.ts")) {
-        const path = cleanPath(f.path);
-        if (path && !path.startsWith("__preview__/")) out.push({ path, content: f.content });
-      }
-    }
-    out.push({ path: "prisma/schema.prisma", content: buffers.database });
-    // later files win over scaffold files with the same path
-    const byPath = new Map(out.map((f) => [f.path, f]));
-    return { appName, files: [...byPath.values()] };
-  };
+  // Every file of the project (same set as Export ZIP): used by "Push to GitHub". One shared function (lib/project.ts)
+  // builds it, so the ZIP, GitHub and the build sandbox always see exactly the same project.
+  const collectProjectFiles = () => assembleProject(buffers);
 
   const openGithub = () => {
     if (tier === "FREE") {
@@ -1213,26 +1197,8 @@ export default function EditorClient({
       return;
     }
     const zip = new JSZip();
-    const appName =
-      (buffers.spec.match(/^#\s+(?:Software Requirements Specification:?\s*)?(.+)$/m)?.[1] || "").trim() ||
-      "My App";
-
-    // 1) fixed project files, so the ZIP can be run with npm install && npm run dev
-    for (const f of scaffoldFiles(appName)) zip.file(f.path, f.content);
-    // 2) documents
-    zip.file("SRS.md", buffers.spec);
-    zip.file("QA_REPORT.md", buffers.qa);
-    zip.file("PSEUDOCODE_AND_FLOWCHART.md", buffers.flow); // mermaid blocks render on GitHub and in most Markdown viewers
-    // 3) generated code (written last, so it can override a scaffold file if it must)
-    for (const f of parseFiles(buffers.frontend, "app/page.tsx")) {
-      const path = cleanPath(f.path);
-      if (path && !path.startsWith("__preview__/")) zip.file(path, f.content); // __preview__/ = demo database, preview only
-    }
-    for (const f of parseFiles(buffers.backend, "app/api/route.ts")) {
-      const path = cleanPath(f.path);
-      if (path) zip.file(path, f.content);
-    }
-    zip.file("prisma/schema.prisma", buffers.database);
+    // 1) to 3) scaffold, documents, generated code and the schema: assembled by lib/project.ts (same as Push to GitHub)
+    for (const f of assembleProject(buffers).files) zip.file(f.path, f.content);
     // 4) temporary trial keys: a short-lived token for THIS build (the real provider keys never leave the Build_Core server).
     //    It lets the exported site send test emails, ask the AI and take Stripe TEST payments until it expires.
     let trialNote = "";

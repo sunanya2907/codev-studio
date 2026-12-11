@@ -100,7 +100,7 @@ export async function POST(req: Request) {
     const providersUsed: string[] = [];
 
     const callAI = async (systemPrompt: string, extra: Partial<GenerateOptions> = {}) => {
-      // Gemini only; temporary errors are retried inside lib/ai.ts.
+      // Provider failover and per-agent model choice happen inside lib/ai (AI_ROUTING); the agent name picks the chain.
       const result = await generateText(systemPrompt, { deadline, meta: { userId: session.user?.id, purpose: agent ? "customize" : "build" }, ...extra });
       if (!providersUsed.includes(result.provider)) providersUsed.push(result.provider);
       let text = result.text.trim();
@@ -211,14 +211,14 @@ export async function POST(req: Request) {
         const check = (code: string): string[] =>
           agent === "frontend" ? validateFrontend(code) : agent === "backend" ? validateBackend(code) : agent === "database" ? validateSchema(code) : agent === "spec" ? validateSrs(code) : [];
 
-        let result = apply(await callAI(basePrompt, { attachments: attached.media, thinkingBudget: think }));
+        let result = apply(await callAI(basePrompt, { attachments: attached.media, thinkingBudget: think, agent }));
         let issues = result.empty ? ["Your answer did not contain any files in the required format."] : check(result.code);
         if (issues.length) {
           // Same safety net as the build: tell the agent what is wrong and ask once more.
           const again = apply(
             await callAI(
               `${basePrompt}\n\nYOUR PREVIOUS ANSWER HAD THESE PROBLEMS. Fix all of them and answer again in the required format:\n- ${issues.join("\n- ")}`,
-              { attachments: attached.media, thinkingBudget: 1024 }
+              { attachments: attached.media, thinkingBudget: 1024, agent }
             )
           );
           const issues2 = again.empty ? ["Your answer did not contain any files in the required format."] : check(again.code);
@@ -337,14 +337,14 @@ export async function POST(req: Request) {
         ): Promise<string> => {
           if (emitStart) event(key, "start");
           const t0 = Date.now();
-          let text = clean(await callAI(basePrompt, { thinkingBudget: THINK[key] }));
+          let text = clean(await callAI(basePrompt, { thinkingBudget: THINK[key], agent: key }));
           let issues = validate(text);
           if (issues.length) {
             event(key, "retry");
             const second = clean(
               await callAI(
                 `${basePrompt}\n\nYOUR PREVIOUS ANSWER HAD THESE PROBLEMS. Fix all of them and return the COMPLETE corrected answer in the required format:\n- ${issues.join("\n- ")}`,
-                { thinkingBudget: 1024 }
+                { thinkingBudget: 1024, agent: key }
               )
             );
             const issues2 = validate(second);
@@ -375,11 +375,11 @@ export async function POST(req: Request) {
           // 60 to 80 seconds for the whole document.
           event("spec", "start");
           const contractBase = contractPrompt(prompt, tracking, healthcare);
-          let contract = await callAI(contractBase, { thinkingBudget: THINK.spec });
+          let contract = await callAI(contractBase, { thinkingBudget: THINK.spec, agent: "contract" });
           let contractIssues = validateContract(contract);
           if (contractIssues.length) {
             event("spec", "retry");
-            const again = await callAI(`${contractBase}\n\nYOUR PREVIOUS ANSWER HAD THESE PROBLEMS. Fix all of them and return the COMPLETE corrected answer:\n- ${contractIssues.join("\n- ")}`);
+            const again = await callAI(`${contractBase}\n\nYOUR PREVIOUS ANSWER HAD THESE PROBLEMS. Fix all of them and return the COMPLETE corrected answer:\n- ${contractIssues.join("\n- ")}`, { agent: "contract" });
             const again2 = validateContract(again);
             if (again2.length <= contractIssues.length) {
               contract = again;
@@ -401,7 +401,7 @@ export async function POST(req: Request) {
             event("frontend", "start");
             const t0 = Date.now();
             const onePart = async (i: number): Promise<GenFile[]> => {
-              const text = await callAI(frontendPrompt(contract, tracking, healthcare, false, i), { thinkingBudget: THINK.frontend });
+              const text = await callAI(frontendPrompt(contract, tracking, healthcare, false, i), { thinkingBudget: THINK.frontend, agent: "frontend" });
               if (!/^=== FILE: /m.test(text)) throw new Error(`Frontend part ${i + 1} had no files.`);
               return parseFiles(text, "app/page.tsx");
             };
@@ -463,7 +463,7 @@ export async function POST(req: Request) {
           const demoRun = async (): Promise<string | null> => {
             try {
               if (deadline - Date.now() < 60_000) return null;
-              const text = await callAI(demoDataPrompt(contract), { thinkingBudget: 0, maxOutputTokens: 12000 });
+              const text = await callAI(demoDataPrompt(contract), { thinkingBudget: 0, maxOutputTokens: 12000, agent: "demo" });
               const parsed = parseDemoData(text);
               if (!parsed) warnings.push("Demo database: the sample data could not be read this time, so the preview shows empty lists. Demo logins still work.");
               return parsed;
@@ -525,7 +525,7 @@ export async function POST(req: Request) {
                   return;
                 }
                 try {
-                  const answer = await callAI(repairPrompt(k, blob, found[k], contractSections(contract) || contract), { thinkingBudget: 2048 });
+                  const answer = await callAI(repairPrompt(k, blob, found[k], contractSections(contract) || contract), { thinkingBudget: 2048, agent: "repair" });
                   let fixed = mergeRepair(blob, answer, defaultPath);
                   fixed = k === "frontend" ? applyQualityFrontend(fixed, isShop) : applyQualityBackend(fixed);
                   const before = qualityIssues(frontend, backend, isShop)[k].length;
