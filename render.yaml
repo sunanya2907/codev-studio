@@ -1,0 +1,34 @@
+# Render Blueprint for the BUILD WORKER (the web app is deployed separately, e.g. on Google Cloud).
+# The worker runs the AI build pipeline in the background, so a build is not limited by a web request's time limit.
+# Create it in Render: New > Blueprint > pick this repo. Every variable marked `sync: false` is asked for in the dashboard,
+# and must have the SAME value as in the web app (same database, same AI keys).
+services:
+  - type: worker
+    name: build-core-worker
+    runtime: node
+    region: singapore # closest Render region to India (Render has no Mumbai region); the database should be near it too
+    # plan: not set, so Render uses its default. If builds are slow or the worker restarts for lack of memory, choose a larger
+    # plan for this service in the Render dashboard.
+    buildCommand: npm ci && npx prisma generate
+    startCommand: npm run worker
+    # Wait this long for running builds on a deploy before stopping the old worker (WORKER_GRACE_MS is a bit shorter).
+    maxShutdownDelaySeconds: 120
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL # the web app's database (the queue lives in it)
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        sync: false
+      - key: AI_ROUTING
+        sync: false
+      - key: WORKER_CONCURRENCY # builds at the same time on this worker
+        value: "2"
+      - key: WORKER_GRACE_MS
+        value: "100000"

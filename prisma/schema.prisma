@@ -328,3 +328,47 @@ model GatewayToken {
   @@index([userId, historyId])
   @@index([expiresAt])
 }
+
+// ---- Background build queue (Phase 1b) ---------------------------------------------------------------------------
+// The web app only CREATES a BuildJob; a worker process (worker/index.ts) runs it, so a build is not limited by the
+// 300 second request limit of the host. Workers claim jobs with a compare-and-set update (works on PostgreSQL and MySQL).
+model BuildJob {
+  id          String    @id @default(cuid())
+  userId      String
+  historyId   String    @unique // the GenerationHistory row this build writes into
+  kind        String    @default("BUILD")
+  status      String    @default("QUEUED") // QUEUED | RUNNING | DONE | FAILED
+  payload     Json
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(2)
+  lockedBy    String?
+  heartbeatAt DateTime?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  error       String?   @db.Text
+  createdAt   DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([userId, status])
+}
+
+// Progress lines of a job, in order (seq starts at 1). The browser polls them: GET /api/orchestrate/jobs/<id>.
+model BuildEvent {
+  id        String   @id @default(cuid())
+  jobId     String
+  seq       Int
+  data      String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@unique([jobId, seq])
+}
+
+// One row per running worker. The web app refuses new builds (without charging) when no worker has been seen lately.
+model WorkerNode {
+  id         String   @id
+  lastSeenAt DateTime
+  startedAt  DateTime @default(now())
+  info       String?
+
+  @@index([lastSeenAt])
+}

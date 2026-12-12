@@ -34,3 +34,62 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:build
+  queue-store-postgres:
+    # The queue's SQL against a real PostgreSQL: claiming by many workers at once, owner guards, event keys.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: ci, POSTGRES_DB: ci }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:ci@localhost:5432/ci
+      QUEUE_DB_TEST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma db push --skip-generate
+      - run: npx vitest run tests/queue-store.db.test.ts
+  queue-store-mysql:
+    # The same checks on MySQL (the studio supports both).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8
+        env: { MYSQL_ROOT_PASSWORD: ci, MYSQL_DATABASE: ci }
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pci" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: mysql://root:ci@127.0.0.1:3306/ci
+      QUEUE_DB_TEST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:mysql
+      - run: npx prisma db push --skip-generate
+      - run: npx vitest run tests/queue-store.db.test.ts
+  worker-boots:
+    # The worker must load under plain Node (no Next.js) with the real module graph.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: DATABASE_URL=postgresql://u:p@localhost:5432/x GEMINI_API_KEY=ci-dummy npm run worker:check -- --strict

@@ -30,11 +30,15 @@ export async function GET(request: Request) {
 
     const me = await db.user.findUnique({ where: { id: userId }, select: { tier: true } });
 
-    const rows = await db.generationHistory.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      take: 50, // each row stores several large code blobs - don't send unbounded history
-    });
+    // ?id=<historyId> : ONE full item (the browser loads a finished build this way; the build events carry no code)
+    const oneId = new URL(request.url).searchParams.get("id");
+    const rows = oneId
+      ? await db.generationHistory.findMany({ where: { id: oneId.slice(0, 64), userId }, take: 1 })
+      : await db.generationHistory.findMany({
+          where: { userId },
+          orderBy: { createdAt: "desc" },
+          take: 50, // each row stores several large code blobs - don't send unbounded history
+        });
 
     const LOCKED = `// Locked on Free Plan. Upgrade to Standard (${STANDARD_PRICE_LABEL}) to view, edit and export the code.`;
     const history =

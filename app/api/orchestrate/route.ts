@@ -4,31 +4,22 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { ADVANCED_BUILD_COST, BUILD_COST, CUSTOMIZE_COST, STANDARD_PRICE_LABEL, TOKEN_PRICE_LABEL } from "@/lib/plans";
 import { getBillingState, reserveTokens, refundTokens } from "@/lib/tokens";
-import { cleanPath, normalizeFiles, parseFiles, serializeFiles, type GenFile } from "@/lib/files";
+import { cleanPath, normalizeFiles, parseFiles, serializeFiles } from "@/lib/files";
 import { failBuild, reconcileStaleBuilds } from "@/lib/builds";
-import { qaPendingText } from "@/lib/qa-review";
 import { logActivity } from "@/lib/activity";
 import { parseAttachments } from "@/lib/attachments";
 import { validateBackend, validateFrontend, validateSchema, validateSrs } from "@/lib/validate";
-import { contractSections, mergeContract, validateContract } from "@/lib/contract";
-import { isHealthcareIdea } from "@/lib/healthcare";
-import { addDemoFile, applyQualityBackend, applyQualityFrontend, demoDataPrompt, isCommerceText, mergeRepair, missingPages, parseDemoData, qualityIssues, repairPrompt } from "@/lib/quality";
-import { addTrackingBackendFiles, addTrackingFrontendFiles, isTrackingIdea } from "@/lib/tracking";
-import { AiNotConfiguredError, AiUnavailableError, aiConfigured, generateText, type GenerateOptions } from "@/lib/ai";
-import {
-  contractPrompt,
-  srsPrompt,
-  frontendPrompt,
-  FRONTEND_PARTS,
-  backendPrompt,
-  databasePrompt,
-  customizePrompt,
-} from "@/lib/agents";
+import { contractSections } from "@/lib/contract";
+import { applyQualityBackend, applyQualityFrontend, isCommerceText } from "@/lib/quality";
+import { AiNotConfiguredError, AiUnavailableError, aiConfigured, generateText } from "@/lib/ai";
+import { makeCallAI } from "@/lib/build/ai-call";
+import { ensureInlineWorker, inlineWorkerEnabled } from "@/lib/build/inline";
+import { AGENT_KEYS, type AgentKey } from "@/lib/build/pipeline";
+import { queue } from "@/lib/build/queue-store";
+import { customizePrompt } from "@/lib/agents";
 
-// A full build makes several AI calls (1, then 4 in parallel). That easily exceeds
-// the default serverless timeout on Vercel and shows up as a 504 / "Unexpected token '<'".
-// The build is now 3 steps (SRS -> frontend/backend/database in parallel -> QA review) and
-// the output is much bigger. If Vercel rejects 300 on your plan, lower this to 60.
+// Full builds run in a worker (lib/build/*, `npm run worker`): this request only queues them, so it is quick.
+// Single-agent customization still runs inside this request, which is why the limit stays.
 export const maxDuration = 300;
 
 // The AI provider (Gemini only) lives in lib/ai.ts.
@@ -38,13 +29,6 @@ const MAX_PROMPT_LENGTH = 2000; // idea (max 1000 in the editor) + the answers t
 const MAX_ADVANCED_PROMPT_LENGTH = 6000; // idea + the answers to the advanced website questions
 const MAX_INSTRUCTION_LENGTH = 3000;
 const MAX_CODE_LENGTH = 600000; // a full-size frontend (20 to 35 files) is well above the old 150000 limit
-
-// Managed thinking: how many "thinking" tokens each agent may use. Enough to plan well, small enough that the
-// build finishes inside the time limit (a huge budget made builds time out). GEMINI_THINKING_BUDGET overrides all of them.
-const THINK: Record<string, number> = { spec: 2048, frontend: 4096, backend: 4096, database: 1024 };
-
-const AGENT_KEYS = ["spec", "frontend", "backend", "database", "qa", "flow"] as const;
-type AgentKey = (typeof AGENT_KEYS)[number];
 
 export async function POST(req: Request) {
   try {
@@ -93,30 +77,10 @@ export async function POST(req: Request) {
         { status: 402 }
       );
 
-    // Stop starting new provider attempts shortly before Vercel kills the function.
-    // On Vercel the function is killed at maxDuration, so stop early there. On localhost there is no such limit,
-    // so give the whole 5-agent build 20 minutes (a full build here takes ~5 minutes).
+    // Single-agent customization runs inside this request, so it must stop before the host kills the function. (Full builds do
+    // not: they run in a worker, see lib/build/.)
     const deadline = Date.now() + (process.env.VERCEL ? (maxDuration - 15) * 1000 : 20 * 60 * 1000);
-    const providersUsed: string[] = [];
-
-    const callAI = async (systemPrompt: string, extra: Partial<GenerateOptions> = {}) => {
-      // Provider failover and per-agent model choice happen inside lib/ai (AI_ROUTING); the agent name picks the chain.
-      const result = await generateText(systemPrompt, { deadline, meta: { userId: session.user?.id, purpose: agent ? "customize" : "build" }, ...extra });
-      if (!providersUsed.includes(result.provider)) providersUsed.push(result.provider);
-      let text = result.text.trim();
-
-      // Models often wrap the whole answer in ONE ```lang fence. Remove only that
-      // outer wrapper. (The old code stripped every fence, which destroyed the code
-      // blocks inside the Markdown spec.)
-      const fenceCount = (text.match(/```/g) || []).length;
-      if (fenceCount === 2 && text.startsWith("```") && text.endsWith("```")) {
-        text = text
-          .replace(/^```[a-zA-Z0-9_-]*[ \t]*\r?\n?/, "")
-          .replace(/\r?\n?```$/, "")
-          .trim();
-      }
-      return text;
-    };
+    const { callAI, providersUsed } = makeCallAI({ generate: generateText, deadline, userId: session.user.id, purpose: agent ? "customize" : "build" });
 
     // CASE 1: Single-agent customization ("Customize Spec", "Customize UI", ...)
     if (agent && instruction) {
@@ -288,6 +252,15 @@ export async function POST(req: Request) {
       );
     }
 
+    // No worker alive = the build would wait forever. Say so BEFORE anything is charged.
+    if (inlineWorkerEnabled()) await ensureInlineWorker();
+    if (!(await queue.hasLiveWorker())) {
+      return NextResponse.json(
+        { error: "The build service is offline right now, so nothing was started and your tokens were not charged. Please try again in a few minutes.", code: "WORKERS_OFFLINE" },
+        { status: 503 }
+      );
+    }
+
     // Reserve the token atomically BEFORE the expensive work.
     const balanceAfterReserve = await reserveTokens(userId, buildCost);
     if (balanceAfterReserve === null) return outOfTokens(buildCost);
@@ -306,296 +279,17 @@ export async function POST(req: Request) {
       throw e;
     }
 
-    const isFree = user.tier === "FREE";
-    const healthcare = isHealthcareIdea(prompt); // doctor / patient apps get privacy + role rules
-    const tracking = isTrackingIdea(prompt); // GPS / live-tracking apps get extra rules + a ready-made map
-    const commerce = isCommerceText(prompt); // shops get the cart rules + the shared cart store
-    const enc = new TextEncoder();
-    let clientConnected = true;
-
-    const stream = new ReadableStream({
-      async start(controller) {
-        const send = (o: Record<string, unknown>) => {
-          if (!clientConnected) return;
-          try {
-            controller.enqueue(enc.encode(JSON.stringify(o) + "\n"));
-          } catch {
-            clientConnected = false; // the user left; the build carries on and is saved
-          }
-        };
-        const event = (agent: AgentKey, status: "start" | "retry" | "done") =>
-          send({ type: "agent", agent, status });
-        const warnings: string[] = [];
-
-        // One agent: run, check the answer, ask once more if it is broken.
-        const runAgent = async (
-          key: AgentKey,
-          basePrompt: string,
-          clean: (t: string) => string,
-          validate: (t: string) => string[],
-          emitStart = true
-        ): Promise<string> => {
-          if (emitStart) event(key, "start");
-          const t0 = Date.now();
-          let text = clean(await callAI(basePrompt, { thinkingBudget: THINK[key], agent: key }));
-          let issues = validate(text);
-          if (issues.length) {
-            event(key, "retry");
-            const second = clean(
-              await callAI(
-                `${basePrompt}\n\nYOUR PREVIOUS ANSWER HAD THESE PROBLEMS. Fix all of them and return the COMPLETE corrected answer in the required format:\n- ${issues.join("\n- ")}`,
-                { thinkingBudget: 1024, agent: key }
-              )
-            );
-            const issues2 = validate(second);
-            if (issues2.length <= issues.length) {
-              text = second;
-              issues = issues2;
-            }
-          }
-          if (issues.some((i) => /^No |defines no models|no datasource|far too short/.test(i)) || !text.trim()) {
-            throw new Error(`Agent ${AGENT_KEYS.indexOf(key) + 1} could not produce a usable result (${issues[0] || "empty answer"}). Please try again.`);
-          }
-          issues.forEach((i) => warnings.push(`Agent ${AGENT_KEYS.indexOf(key) + 1}: ${i}`));
-          console.log("BUILD TIMING", JSON.stringify({ buildId, agent: key, seconds: Math.round((Date.now() - t0) / 1000) }));
-          event(key, "done");
-          return text;
-        };
-
-        const buildStartedAt = Date.now();
-        try {
-          const LOCKED = `// Locked on Free Plan. Upgrade to Standard (${STANDARD_PRICE_LABEL}) to view, edit and export the code.`;
-          let frontend = LOCKED;
-          let backend = LOCKED;
-          let database = LOCKED;
-          let qa = `# Locked on Free Plan\nUpgrade to Standard (${STANDARD_PRICE_LABEL}) or higher to unlock the code and the QA report.`;
-
-          // Agent 1, step 1 (about 15 to 20 seconds): ONLY the contract (SRS sections 5, 6, 7). Agents 2, 3 and 4
-          // start from it immediately, in parallel with the writing of the full SRS (step 2), instead of waiting
-          // 60 to 80 seconds for the whole document.
-          event("spec", "start");
-          const contractBase = contractPrompt(prompt, tracking, healthcare);
-          let contract = await callAI(contractBase, { thinkingBudget: THINK.spec, agent: "contract" });
-          let contractIssues = validateContract(contract);
-          if (contractIssues.length) {
-            event("spec", "retry");
-            const again = await callAI(`${contractBase}\n\nYOUR PREVIOUS ANSWER HAD THESE PROBLEMS. Fix all of them and return the COMPLETE corrected answer:\n- ${contractIssues.join("\n- ")}`, { agent: "contract" });
-            const again2 = validateContract(again);
-            if (again2.length <= contractIssues.length) {
-              contract = again;
-              contractIssues = again2;
-            }
-          }
-          if (contractIssues.length) {
-            throw new Error(`Agent 1 could not produce a usable contract (${contractIssues[0]}). Please try again.`);
-          }
-          console.log("BUILD TIMING", JSON.stringify({ buildId, agent: "contract", seconds: Math.round((Date.now() - buildStartedAt) / 1000) }));
-
-          // A big frontend (6 to 12 files) can take 200+ seconds to write, longer than Vercel's 300 second limit
-          // leaves on the Hobby plan. So ask for a compact frontend for Live Preview builds, and whenever less than
-          // ~300 seconds are left (always the case on Hobby). Local runs and a Pro plan with a longer limit keep the full size.
-          const compactFrontend = isFree || (!!process.env.VERCEL && !process.env.BUILD_FULL_SITE && deadline - Date.now() < 300_000);
-          console.log("FRONTEND SIZE", JSON.stringify({ buildId, compact: compactFrontend, secondsLeft: Math.round((deadline - Date.now()) / 1000) }));
-          // Full size: three engineers write different pages at the same time (one call for everything timed out).
-          const frontendFullRun = async (): Promise<string> => {
-            event("frontend", "start");
-            const t0 = Date.now();
-            const onePart = async (i: number): Promise<GenFile[]> => {
-              const text = await callAI(frontendPrompt(contract, tracking, healthcare, false, i), { thinkingBudget: THINK.frontend, agent: "frontend" });
-              if (!/^=== FILE: /m.test(text)) throw new Error(`Frontend part ${i + 1} had no files.`);
-              return parseFiles(text, "app/page.tsx");
-            };
-            const settled = await Promise.allSettled(Array.from({ length: FRONTEND_PARTS }, (_, i) => onePart(i)));
-            const parts: GenFile[][] = [];
-            for (let i = 0; i < settled.length; i++) {
-              let res = settled[i];
-              if (res.status === "rejected" && deadline - Date.now() > 90_000) {
-                event("frontend", "retry");
-                res = (await Promise.allSettled([onePart(i)]))[0];
-              }
-              if (res.status === "fulfilled") parts.push(res.value);
-              else if (i === 0) throw res.reason; // the home page and login pages are required
-              else warnings.push(`Agent 2: part ${i + 1} of the frontend (${i === 1 ? "user area and feature pages" : "admin pages"}) could not be written this time. Use Customize UI to add it.`);
-            }
-            const byPath = new Map<string, GenFile>();
-            for (const f of parts.flat()) if (!byPath.has(f.path)) byPath.set(f.path, f); // first writer wins (part 1 owns shared files)
-            const merged = serializeFiles([...byPath.values()]);
-            const issues = validateFrontend(merged);
-            if (issues.some((x) => /^No |far too short/.test(x))) throw new Error(`Agent 2 could not produce a usable result (${issues[0]}). Please try again.`);
-            issues.forEach((x) => warnings.push(`Agent 2: ${x}`));
-            console.log("BUILD TIMING", JSON.stringify({ buildId, agent: "frontend", seconds: Math.round((Date.now() - t0) / 1000), files: byPath.size }));
-            event("frontend", "done");
-            return merged;
-          };
-          const frontendCompactRun = () =>
-            runAgent("frontend", frontendPrompt(contract, tracking, healthcare, true), (t) => normalizeFiles(t, "app/page.tsx"), validateFrontend, false);
-          // Safety net: if the full multi-part frontend fails (for example it runs out of time), fall back to the
-          // compact frontend (home, login, register, admin login, dashboard) so the build still finishes.
-          const frontendRun = async () => {
-            if (compactFrontend) return runAgent("frontend", frontendPrompt(contract, tracking, healthcare, true), (t) => normalizeFiles(t, "app/page.tsx"), validateFrontend);
-            try {
-              return await frontendFullRun();
-            } catch (e) {
-              if (e instanceof AiNotConfiguredError || deadline - Date.now() < 60_000) throw e;
-              console.error("FULL FRONTEND FAILED, using the compact frontend:", e instanceof Error ? e.message : e);
-              warnings.push("Agent 2: the full-size frontend could not be finished in time, so a compact version (home, login, register, admin login, dashboard) was built. Use Customize UI to add more pages.");
-              return frontendCompactRun();
-            }
-          };
-
-          // Agent 1, step 2: the full SRS document, written to match the contract. If this step fails, the build still
-          // succeeds and the contract is saved as the SRS, because the code does not depend on the rest of the document.
-          const specRun = async (): Promise<string> => {
-            try {
-              const full = await runAgent("spec", srsPrompt(prompt, tracking, healthcare, contract), (t) => t, validateSrs, false);
-              return mergeContract(full, contract);
-            } catch (e) {
-              if (e instanceof AiNotConfiguredError) throw e;
-              console.error("FULL SRS FAILED, saving the contract as the SRS:", e instanceof AiUnavailableError ? e.reason : e);
-              warnings.push("Agent 1: the full requirements document could not be written this time; only the data model, API and pages (the contract the code was built from) are saved.");
-              event("spec", "done");
-              return contract;
-            }
-          };
-
-          // The temporary DEMO DATABASE of the Live Preview (realistic rows, settings, demo accounts). One small AI call,
-          // run at the same time as the code. If it fails the preview still works (demo logins, empty lists).
-          const demoRun = async (): Promise<string | null> => {
-            try {
-              if (deadline - Date.now() < 60_000) return null;
-              const text = await callAI(demoDataPrompt(contract), { thinkingBudget: 0, maxOutputTokens: 12000, agent: "demo" });
-              const parsed = parseDemoData(text);
-              if (!parsed) warnings.push("Demo database: the sample data could not be read this time, so the preview shows empty lists. Demo logins still work.");
-              return parsed;
-            } catch (e) {
-              console.error("DEMO DATA FAILED:", e instanceof AiUnavailableError ? e.reason : e);
-              return null;
-            }
-          };
-
-          let spec = contract;
-          if (isFree) {
-            // Free builds only need the UI for the Live Preview (the SRS is locked), so the contract is enough.
-            event("spec", "done");
-            const [freeFrontend, freeDemo] = await Promise.all([frontendRun(), demoRun()]);
-            frontend = freeFrontend;
-            if (tracking) frontend = addTrackingFrontendFiles(frontend);
-            frontend = applyQualityFrontend(frontend, commerce || isCommerceText(contract));
-            frontend = addDemoFile(frontend, freeDemo);
-          } else {
-            // Agents 2, 3, 4 and the full SRS all run at the same time, from the same contract
-            const jobs: (() => Promise<string>)[] = [
-              () => frontendRun(),
-              () => runAgent("backend", backendPrompt(contract, tracking, healthcare), (t) => normalizeFiles(t, "app/api/route.ts"), validateBackend),
-              () => runAgent("database", databasePrompt(contract, tracking, healthcare), (t) => t, validateSchema),
-              () => specRun(),
-            ];
-            // Several AI calls at once can hit a rate limit / overload on ONE of them. Re-run only the
-            // ones that failed (once, while there is time left) instead of throwing the build away.
-            const demoPromise = demoRun(); // runs at the same time as the four jobs
-            const results: PromiseSettledResult<string>[] = await Promise.allSettled(jobs.map((j) => j()));
-            for (let n = 0; n < jobs.length; n++) {
-              if (results[n].status === "rejected" && deadline - Date.now() > 90_000) {
-                await new Promise((r) => setTimeout(r, 3000));
-                results[n] = (await Promise.allSettled([jobs[n]()]))[0];
-              }
-            }
-            const failedJob = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
-            if (failedJob) throw failedJob.reason;
-            [frontend, backend, database, spec] = results.map((r) => (r as PromiseFulfilledResult<string>).value);
-            if (tracking) {
-              frontend = addTrackingFrontendFiles(frontend);
-              backend = addTrackingBackendFiles(backend);
-            }
-            // Files written by code, not by the AI: Back/Close on auth pages, the shared cart, the secure session.
-            const isShop = commerce || isCommerceText(contract);
-            frontend = applyQualityFrontend(frontend, isShop);
-            backend = applyQualityBackend(backend);
-
-            // Automatic inspection (plain code). Anything it finds is fixed by ONE focused repair call per module,
-            // only for the affected files, while there is time left. The result is kept only if it is not worse.
-            const found = qualityIssues(frontend, backend, isShop);
-            const repairs = (["frontend", "backend"] as const)
-              .filter((k) => found[k].length > 0)
-              .map(async (k) => {
-                const blob = k === "frontend" ? frontend : backend;
-                const defaultPath = k === "frontend" ? "app/page.tsx" : "app/api/route.ts";
-                if (deadline - Date.now() < 110_000) {
-                  warnings.push(`Quality check: ${found[k].length} ${k} finding(s) were not auto-fixed (not enough time). See the QA report.`);
-                  return;
-                }
-                try {
-                  const answer = await callAI(repairPrompt(k, blob, found[k], contractSections(contract) || contract), { thinkingBudget: 2048, agent: "repair" });
-                  let fixed = mergeRepair(blob, answer, defaultPath);
-                  fixed = k === "frontend" ? applyQualityFrontend(fixed, isShop) : applyQualityBackend(fixed);
-                  const before = qualityIssues(frontend, backend, isShop)[k].length;
-                  const after = qualityIssues(k === "frontend" ? fixed : frontend, k === "backend" ? fixed : backend, isShop)[k].length;
-                  const valid = (k === "frontend" ? validateFrontend(fixed) : validateBackend(fixed)).length <= (k === "frontend" ? validateFrontend(blob) : validateBackend(blob)).length;
-                  if (after < before && valid) {
-                    if (k === "frontend") frontend = fixed;
-                    else backend = fixed;
-                  }
-                } catch (e) {
-                  console.error("QUALITY REPAIR FAILED:", k, e instanceof AiUnavailableError ? e.reason : e);
-                  warnings.push(`Quality check: the automatic fix of the ${k} could not run this time. See the QA report.`);
-                }
-              });
-            await Promise.all(repairs);
-            frontend = addDemoFile(frontend, await demoPromise);
-            // Agent 5 (QA & security review) is NOT run here any more. It runs as its own request
-            // (/api/orchestrate/qa) right after this build is saved, so it gets a fresh time budget
-            // and can never make a finished build fail. The placeholder carries the small warnings.
-            qa = qaPendingText(warnings);
-          }
-
-          await db.generationHistory.update({
-            where: { id: buildId },
-            data: { spec, frontend, backend, database, qa, status: "DONE", error: null },
-          });
-
-          console.log("BUILD TIMING", JSON.stringify({ buildId, total: true, seconds: Math.round((Date.now() - buildStartedAt) / 1000) }));
-          send({
-            type: "done",
-            qaPending: !isFree,
-            flowPending: !isFree,
-            pagesPending: missingPages(contractSections(contract) || contract, frontend, commerce || isCommerceText(contract)).length > 0,
-            spec: isFree ? LOCKED : spec,
-            frontend,
-            backend,
-            database,
-            qa,
-            historyId: buildId,
-            tier: user.tier,
-            tokenBalance: balanceAfterReserve,
-            aiProviders: providersUsed,
-          });
-        } catch (genError) {
-          console.error("BUILD FAILED:", genError, genError instanceof AiUnavailableError ? genError.reason : "");
-          void reportError(genError, { source: "server", route: "/api/orchestrate", method: "POST" });
-          const message =
-            genError instanceof AiUnavailableError
-              ? `${genError.message} Your ${"tokens were"} returned.`
-              : `${genError instanceof Error && genError.message ? genError.message : "The build failed."} Your ${"tokens were"} returned.`;
-          await failBuild(userId, buildId, message); // flips the row and refunds, once
-          send({ type: "error", error: message });
-        } finally {
-          try {
-            controller.close();
-          } catch {}
-        }
-      },
-      cancel() {
-        clientConnected = false; // tab closed: keep building, the result lands in History
-      },
-    });
-
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "application/x-ndjson; charset=utf-8",
-        "Cache-Control": "no-store, no-transform",
-        "X-Accel-Buffering": "no",
-      },
-    });
+    // The build itself runs in a worker (lib/build/*, `npm run worker`), not in this request: no 300 second limit, the full
+    // frontend is always written, and closing the tab never stops it. This request only queues the job.
+    let jobId: string;
+    try {
+      const job = await queue.enqueue({ userId, historyId: buildId, payload: { prompt, tier: user.tier, cost: buildCost, tokenBalance: balanceAfterReserve } });
+      jobId = job.id;
+    } catch (e) {
+      await failBuild(userId, buildId, "The build could not be queued. Your tokens were returned."); // flips the row and refunds, once
+      throw e;
+    }
+    return NextResponse.json({ queued: true, jobId, historyId: buildId, tier: user.tier, tokenBalance: balanceAfterReserve }, { status: 202 });
   } catch (error: unknown) {
     console.error("ORCHESTRATE ERROR:", error);
     void reportError(error, { source: "server", route: "/api/orchestrate", method: "POST" });

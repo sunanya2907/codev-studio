@@ -10,6 +10,10 @@ import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import { buildPreviewHtml } from "@/lib/preview";
 import { assembleProject } from "@/lib/project";
+import { fetchBuildItem, followBuildJob } from "./followBuildJob";
+
+// Current time for EVENT HANDLERS (not for render): a plain function, so it is not mistaken for an impure call during render.
+const nowMs = () => Date.now();
 import {
   TIER_TOKENS,
   CUSTOMIZE_COST,
@@ -721,24 +725,6 @@ export default function EditorClient({
 
   const maxTokensForPlan = TIER_TOKENS[tier];
 
-  useEffect(() => {
-    // Back from Stripe Checkout: the webhook may take a few seconds to credit the account.
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("checkout") === "success") {
-      window.history.replaceState(null, "", window.location.pathname);
-      fetch("/api/billing")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((before) => {
-          if (before) pollBillingUntilChanged(before);
-        })
-        .catch(() => {});
-    } else if (params.get("checkout")) {
-      window.history.replaceState(null, "", window.location.pathname);
-    }
-    fetchBillingStatus();
-    fetchHistory(false, true); // start on a NEW chat; only follow a build that is still running
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const fetchBillingStatus = async () => {
     try {
@@ -780,7 +766,7 @@ export default function EditorClient({
     setIsBuilding(true);
     setIsGenerating(true);
     try {
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < 600; i++) { // 40 minutes: a full build in the worker can take much longer than the old 8
         await new Promise((r) => setTimeout(r, 4000));
         const res = await fetch("/api/history?light=1", { cache: "no-store" }).catch(() => null);
         if (!res || !res.ok) continue;
@@ -867,6 +853,26 @@ export default function EditorClient({
     setBillingLoading(null);
   };
 
+  // On first load: handle the return from checkout, refresh balance and history. Declared AFTER the functions it calls.
+  useEffect(() => {
+    // Back from Stripe Checkout: the webhook may take a few seconds to credit the account.
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") === "success") {
+      window.history.replaceState(null, "", window.location.pathname);
+      fetch("/api/billing")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((before) => {
+          if (before) pollBillingUntilChanged(before);
+        })
+        .catch(() => {});
+    } else if (params.get("checkout")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    fetchBillingStatus();
+    fetchHistory(false, true); // start on a NEW chat; only follow a build that is still running
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const el = promptRef.current;
     if (!el) return;
@@ -940,7 +946,7 @@ export default function EditorClient({
     setIsGenerating(true);
     setIsBuilding(true);
     setAgentStatus(IDLE_STATUSES);
-    setBuildStartedAt(Date.now());
+    setBuildStartedAt(nowMs());
     setBuildLive(true);
 
     try {
@@ -951,43 +957,29 @@ export default function EditorClient({
       });
 
       let data: any;
-      if (res.ok && res.body && (res.headers.get("content-type") || "").includes("ndjson")) {
-        // Live progress: one JSON line per event, the last line is the finished build.
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buf = "";
-        let failure: string | null = null;
-        data = null;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buf += decoder.decode(value, { stream: true });
-          let nl: number;
-          while ((nl = buf.indexOf("\n")) >= 0) {
-            const line = buf.slice(0, nl).trim();
-            buf = buf.slice(nl + 1);
-            if (!line) continue;
-            let ev: any;
-            try {
-              ev = JSON.parse(line);
-            } catch {
-              continue;
-            }
+      if (res.status === 202) {
+        // The build is queued and runs in a worker (no request time limit, and closing the tab does not stop it). Follow its
+        // progress by polling; the finished project is then loaded from the history (the events carry no code).
+        const queued = await readJson(res);
+        if (typeof queued.tokenBalance === "number") setTokenBalance(queued.tokenBalance); // the token is reserved right away
+        const followed = await followBuildJob(queued.jobId, {
+          onEvent: (ev) => {
             if (ev.type === "agent") {
               setAgentStatus((prev) => ({
                 ...prev,
-                [ev.agent]: ev.status === "start" ? "working" : ev.status === "retry" ? "retry" : "done",
+                [ev.agent as string]: ev.status === "start" ? "working" : ev.status === "retry" ? "retry" : "done",
               }));
-            } else if (ev.type === "done") data = ev;
-            else if (ev.type === "error") failure = ev.error;
-          }
-        }
-        if (failure) throw new Error(failure);
-        if (!data) {
-          // The connection dropped but the server keeps building: follow it from the database.
-          watchRunningBuild(Date.now());
+            }
+          },
+        });
+        if (followed.kind === "error") throw new Error(followed.error);
+        const item = followed.kind === "done" ? await fetchBuildItem(followed.done.historyId) : null;
+        if (followed.kind !== "done" || !item) {
+          // We lost the connection, not the build: follow it from the history instead.
+          watchRunningBuild(nowMs());
           return;
         }
+        data = { ...item, ...followed.done };
       } else {
         data = await readJson(res);
         if (!res.ok) {

@@ -1,0 +1,132 @@
+// Runs ONE claimed build job: keeps the heartbeat alive, writes progress events in order, saves the result (or refunds),
+// and lets go when another worker has taken the job over. Storage, billing and the pipeline are injected (tests use fakes;
+// lib/build/worker-deps.ts wires the real ones).
+import { JobAbortedError, makeCallAI, type GenerateFn } from "@/lib/build/ai-call";
+import type { runBuildPipeline, PipelineResult } from "@/lib/build/pipeline";
+import type { BuildQueue, JobRow } from "@/lib/build/queue";
+import { AiUnavailableError } from "@/lib/ai/types";
+
+export type JobPayload = {
+  prompt: string;
+  tier: string;
+  /** What the build cost (tokens) and the user's balance after the charge: shown in the UI when the build is done. */
+  cost: number;
+  tokenBalance: number;
+};
+
+export type RunnerDeps = {
+  queue: BuildQueue;
+  workerId: string;
+  generate: GenerateFn;
+  pipeline: typeof runBuildPipeline;
+  /** BUILDING -> DONE with the result. false when the history row is no longer BUILDING (it was failed and refunded meanwhile). */
+  saveResult: (historyId: string, userId: string, result: PipelineResult) => Promise<boolean>;
+  /** BUILDING -> FAILED and refund, once. */
+  failBuild: (userId: string, historyId: string, message: string) => Promise<boolean>;
+  report?: (err: unknown) => void;
+  log?: Pick<Console, "log" | "error">;
+  heartbeatMs?: number;
+  /** Time budget of one build. */
+  buildMaxMs?: number;
+  now?: () => number;
+};
+
+export type RunOutcome = "DONE" | "FAILED" | "LOST";
+
+export function parsePayload(raw: unknown): JobPayload | null {
+  const p = raw as Partial<JobPayload> | null;
+  if (!p || typeof p.prompt !== "string" || !p.prompt.trim() || typeof p.tier !== "string") return null;
+  return { prompt: p.prompt, tier: p.tier, cost: Number(p.cost) || 1, tokenBalance: Number(p.tokenBalance) || 0 };
+}
+
+export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome> {
+  const { queue, workerId } = deps;
+  const log = deps.log ?? console;
+  const now = deps.now ?? Date.now;
+  const payload = parsePayload(job.payload);
+
+  // ---- events: written one after the other, so a poller can never see event 3 before event 2 ----
+  const write = await queue.emitter(job.id);
+  let chain: Promise<void> = Promise.resolve();
+  const emit = (event: Record<string, unknown>) => {
+    chain = chain.then(() => write(event)).catch((e) => log.error("EVENT WRITE FAILED:", job.id, e instanceof Error ? e.message : e));
+  };
+  const flush = () => chain;
+
+  // ---- heartbeat: proves this worker is alive; false = another worker owns the job now ----
+  let lost = false;
+  const beat = setInterval(async () => {
+    try {
+      if (!(await queue.heartbeat(job.id, workerId))) lost = true;
+    } catch (e) {
+      log.error("HEARTBEAT FAILED:", job.id, e instanceof Error ? e.message : e); // a database hiccup is not a lost lock
+    }
+  }, deps.heartbeatMs ?? 15_000);
+
+  try {
+    if (!payload) {
+      const msg = "This build job is damaged and cannot run. Your tokens were returned.";
+      await deps.failBuild(job.userId, job.historyId, msg);
+      emit({ type: "error", error: msg });
+      await flush();
+      await queue.finish(job.id, workerId, "FAILED", "invalid payload");
+      return "FAILED";
+    }
+
+    emit({ type: "started", attempt: job.attempts });
+    const deadline = now() + (deps.buildMaxMs ?? 40 * 60_000);
+    const { callAI, providersUsed } = makeCallAI({ generate: deps.generate, deadline, userId: job.userId, purpose: "build", shouldAbort: () => lost });
+
+    try {
+      const result = await deps.pipeline({ buildId: job.historyId, prompt: payload.prompt, tier: payload.tier, deadline }, { callAI, emit, log });
+      if (lost) return "LOST"; // somebody else runs this job now: do not save or refund anything
+
+      const saved = await deps.saveResult(job.historyId, job.userId, result);
+      if (!saved) {
+        // The history row was closed (and refunded) while we were working, e.g. by the stale-build cleanup.
+        emit({ type: "error", error: "This build was cancelled before it finished. Your tokens were returned." });
+        await flush();
+        await queue.finish(job.id, workerId, "FAILED", "history row no longer BUILDING");
+        return "FAILED";
+      }
+      emit({
+        // Slim on purpose: the project itself is in the history row, the browser loads it from there.
+        type: "done",
+        historyId: job.historyId,
+        tier: payload.tier,
+        tokenBalance: payload.tokenBalance,
+        qaPending: result.qaPending,
+        flowPending: result.flowPending,
+        pagesPending: result.pagesPending,
+        aiProviders: providersUsed,
+      });
+      await flush();
+      await queue.finish(job.id, workerId, "DONE");
+      return "DONE";
+    } catch (err) {
+      if (lost || err instanceof JobAbortedError) return "LOST";
+      log.error("BUILD FAILED:", job.id, err, err instanceof AiUnavailableError ? err.reason : "");
+      deps.report?.(err);
+      const message = `${err instanceof AiUnavailableError ? err.message : err instanceof Error && err.message ? err.message : "The build failed."} Your tokens were returned.`;
+      await deps.failBuild(job.userId, job.historyId, message); // flips the row and refunds, once
+      emit({ type: "error", error: message });
+      await flush();
+      await queue.finish(job.id, workerId, "FAILED", message);
+      return "FAILED";
+    }
+  } finally {
+    clearInterval(beat);
+    await flush();
+  }
+}
+
+/** A job whose worker died twice: the user gets the token back and the browser an error event. */
+export async function failAbandonedJob(job: JobRow, deps: Pick<RunnerDeps, "queue" | "failBuild" | "log">): Promise<void> {
+  const message = "The build did not finish because the server was interrupted. Your tokens were returned.";
+  try {
+    await deps.failBuild(job.userId, job.historyId, message);
+    await (await deps.queue.emitter(job.id))({ type: "error", error: message });
+  } catch (e) {
+    (deps.log ?? console).error("FAILING ABANDONED JOB FAILED:", job.id, e instanceof Error ? e.message : e);
+  }
+}

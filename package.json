@@ -16,7 +16,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint:ratchet": "node scripts/lint-ratchet.mjs",
-    "test:build": "cross-env SMOKE_BUILD=1 vitest run tests/scaffold-build.test.ts"
+    "test:build": "cross-env SMOKE_BUILD=1 vitest run tests/scaffold-build.test.ts",
+    "worker": "node --conditions=react-server --import tsx worker/index.ts",
+    "worker:check": "node --conditions=react-server --import tsx worker/index.ts --check"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.7.4",
@@ -36,7 +38,8 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "server-only": "^0.0.1",
-    "tailwind-merge": "^2.5.4"
+    "tailwind-merge": "^2.5.4",
+    "tsx": "4.23.15"
   },
   "devDependencies": {
     "@next/swc-wasm-nodejs": "^16.4.2",
