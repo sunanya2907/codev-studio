@@ -29,13 +29,23 @@ export type AssembledProject = {
  * next.config, middleware, security helpers, lib/db, seed, deploy files ...) is owned by Build Core: the AI cannot
  * replace it, so it can never switch the type checker off again or weaken the security layer.
  */
-const AI_MAY_REPLACE = new Set<string>([
+export const AI_MAY_REPLACE_PATHS: ReadonlySet<string> = new Set<string>([
   "app/layout.tsx",
   "app/globals.css",
   "public/icon.svg",
   "public/manifest.webmanifest",
   "README.md",
 ]);
+
+/** Scaffold files that the AI (and the Fixer) may NOT replace: config, security, database access, seed, deploy files. */
+export function scaffoldOwnedPaths(appName = "My App"): Set<string> {
+  return new Set(scaffoldFiles(appName).map((f) => f.path).filter((p) => !AI_MAY_REPLACE_PATHS.has(p)));
+}
+
+/** Safe project path for a file the AI wrote, or null when it must never be part of the project (see projectPath). */
+export function safeProjectPath(raw: string): string | null {
+  return projectPath(raw);
+}
 
 export function appNameFromSpec(spec: string): string {
   return (spec.match(/^#\s+(?:Software Requirements Specification:?\s*)?(.+)$/m)?.[1] || "").trim() || "My App";
@@ -54,7 +64,7 @@ function projectPath(raw: string): string | null {
 export function assembleProject(parts: ProjectParts, opts: { appName?: string } = {}): AssembledProject {
   const appName = opts.appName || appNameFromSpec(parts.spec);
   const scaffold = scaffoldFiles(appName);
-  const owned = new Set(scaffold.map((f) => f.path).filter((p) => !AI_MAY_REPLACE.has(p)));
+  const owned = scaffoldOwnedPaths(appName);
 
   const byPath = new Map<string, GenFile>();
   for (const f of scaffold) byPath.set(f.path, f);

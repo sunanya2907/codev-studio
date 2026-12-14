@@ -5,11 +5,14 @@
 // Needs the same DATABASE_URL and AI keys as the web app. Any number of workers can run at the same time.
 import { createRealWorker, newWorkerId } from "@/lib/build/worker-deps";
 import { aiConfigured } from "@/lib/ai";
+import { sandboxFromEnv } from "@/lib/sandbox";
 
 async function main() {
   const problems: string[] = [];
   if (!process.env.DATABASE_URL) problems.push("DATABASE_URL is not set.");
   if (!aiConfigured()) problems.push("No AI provider is configured (set GEMINI_API_KEY, ANTHROPIC_API_KEY, or OPENAI_API_KEY + OPENAI_MODEL).");
+  const verification = sandboxFromEnv();
+  problems.push(...verification.problems);
 
   if (process.argv.includes("--check")) {
     if (problems.length) {
@@ -26,7 +29,7 @@ async function main() {
 
   const workerId = newWorkerId();
   const worker = createRealWorker({ workerId, info: process.env.RENDER_SERVICE_NAME ? `render:${process.env.RENDER_SERVICE_NAME}` : "worker" });
-  console.log(`Build worker ${workerId} started (concurrency ${process.env.WORKER_CONCURRENCY || 2}).`);
+  console.log(`Build worker ${workerId} started (concurrency ${process.env.WORKER_CONCURRENCY || 2}, verification: ${verification.sandbox ? verification.sandbox.name : "OFF - paid builds are delivered without being compiled or run"}).`);
   worker.start();
 
   let stopping = false;

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AiUnavailableError } from "@/lib/ai/types";
 import type { AiAttempt, AiResult } from "@/lib/ai/types";
-import { failAbandonedJob, parsePayload, runJob, type RunnerDeps } from "@/lib/build/job-runner";
+import { UNVERIFIED_NOTICE, failAbandonedJob, parsePayload, runJob, verifyFailureMessage, type RunnerDeps } from "@/lib/build/job-runner";
+import type { VerifyOutcome } from "@/lib/build/verify-loop";
 import { createQueue, type BuildQueue, type JobRow } from "@/lib/build/queue";
 import type { PipelineResult } from "@/lib/build/pipeline";
 import { MemoryQueueStore } from "./memory-queue-store";
@@ -50,11 +51,12 @@ describe("a build that works", () => {
   it("saves the result, writes a SLIM done event (no code) and marks the job DONE", async () => {
     const { d, saveResult, failBuild } = deps();
     expect(await runJob(job, d)).toBe("DONE");
-    expect(saveResult).toHaveBeenCalledWith("h1", "u1", RESULT);
+    // verification is off in this test, so the saved QA text carries the visible NOT VERIFIED notice
+    expect(saveResult).toHaveBeenCalledWith("h1", "u1", { ...RESULT, qa: UNVERIFIED_NOTICE + RESULT.qa });
     expect(failBuild).not.toHaveBeenCalled();
     const ev = eventsOf();
-    expect(ev.map((e) => e.type)).toEqual(["started", "agent", "agent", "done"]);
-    expect(ev.at(-1)).toEqual({ type: "done", historyId: "h1", tier: "STANDARD", tokenBalance: 42, qaPending: true, flowPending: true, pagesPending: false, aiProviders: [] });
+    expect(ev.map((e) => e.type)).toEqual(["started", "agent", "agent", "verify", "done"]); // "verify" = skipped: verification is off in this test
+    expect(ev.at(-1)).toEqual({ type: "done", historyId: "h1", tier: "STANDARD", tokenBalance: 42, qaPending: true, flowPending: true, pagesPending: false, aiProviders: [], verified: { status: "skipped" } });
     expect(JSON.stringify(ev)).not.toContain('"frontend":"F"'); // the project itself is in the history row, not in events
     expect(store.jobs.get(job.id)!.status).toBe("DONE");
   });
@@ -211,5 +213,106 @@ describe("payload parsing", () => {
     expect(parsePayload({ prompt: "  ", tier: "FREE" })).toBeNull();
     expect(parsePayload(null)).toBeNull();
     expect(parsePayload({ prompt: "x" })).toBeNull();
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------------------
+// Phase 1c: a paid build is only DONE when the compile-and-run check passed
+const PARTS = { frontend: "FIXED-F", backend: "FIXED-B", database: "FIXED-D" };
+const outcome = (over: Partial<VerifyOutcome> = {}): VerifyOutcome => ({
+  status: "passed", ok: true, parts: PARTS, degraded: false, errors: [], report: null, message: "The build compiled and ran after 1 repair round(s).",
+  rounds: [{ round: 0, ok: false, errors: 1, ms: 1, steps: [], fixed: ["app/page.tsx"] }, { round: 1, ok: true, errors: 0, ms: 1, steps: [], fixed: [] }],
+  ...over,
+});
+const failedOutcome = (status: VerifyOutcome["status"]): VerifyOutcome =>
+  outcome({ status, ok: false, message: status === "infrastructure" ? "Cloud Run is down" : "The build still fails after 5 repair rounds.", errors: [{ step: "typecheck", file: "app/page.tsx", line: 1, message: "Type error", fixable: true }], rounds: Array.from({ length: 6 }, (_, i) => ({ round: i, ok: false, errors: 1, ms: 1, steps: [], fixed: [] })) });
+
+describe("verification (Phase 1c)", () => {
+  it("a build that passes the check is saved WITH the repaired code, and the done event says so", async () => {
+    const verify = vi.fn(async () => outcome());
+    const { d, saveResult, failBuild } = deps({ verify });
+    expect(await runJob(job, d)).toBe("DONE");
+    expect(saveResult.mock.calls[0][2]).toMatchObject({ spec: "S", ...PARTS });
+    expect(failBuild).not.toHaveBeenCalled();
+    expect(eventsOf().at(-1)).toMatchObject({ type: "done", verified: { status: "passed", repairs: 1, degraded: false } });
+    const input = (verify.mock.calls[0] as unknown as [{ spec: string; parts: unknown; buildId: string }])[0];
+    expect(input).toMatchObject({ buildId: "h1", spec: "S", parts: { frontend: "F", backend: "B", database: "D" } });
+  });
+
+  it("a build that FAILS the check is never DONE: draft kept, token refunded once, clear message, job FAILED", async () => {
+    const saveDraft = vi.fn(async () => {});
+    const { d, saveResult, failBuild } = deps({ verify: async () => failedOutcome("unfixed"), saveDraft });
+    expect(await runJob(job, d)).toBe("FAILED");
+    expect(saveResult).not.toHaveBeenCalled();
+    expect(saveDraft).toHaveBeenCalledTimes(1);
+    expect(saveDraft.mock.calls[0]).toMatchObject(["h1", "u1", { spec: "S", ...PARTS, qa: expect.stringContaining("Build verification FAILED") }]);
+    expect(failBuild).toHaveBeenCalledTimes(1);
+    const message = failBuild.mock.calls[0][2];
+    expect(message).toMatch(/did not pass the automatic compile-and-run check after 5 repair round\(s\)/);
+    expect(message).toMatch(/kept as a draft/);
+    expect(message).toMatch(/Your tokens were returned/);
+    expect(eventsOf().at(-1)).toEqual({ type: "error", error: message });
+    expect(store.jobs.get(job.id)).toMatchObject({ status: "FAILED" });
+  });
+
+  it("when the verification service itself failed, the user is told that, and still refunded", async () => {
+    const { d, failBuild } = deps({ verify: async () => failedOutcome("infrastructure") });
+    await runJob(job, d);
+    expect(failBuild.mock.calls[0][2]).toMatch(/could not be checked because the verification service had a problem \(Cloud Run is down\).*not delivered.*Your tokens were returned/);
+  });
+
+  it("the refund happens even if saving the draft fails", async () => {
+    const { d, failBuild } = deps({ verify: async () => failedOutcome("unfixed"), saveDraft: async () => { throw new Error("db down"); } });
+    expect(await runJob(job, d)).toBe("FAILED");
+    expect(failBuild).toHaveBeenCalledTimes(1);
+  });
+
+  it("an unexpected crash inside verification refunds like any other failure", async () => {
+    const { d, failBuild, saveResult } = deps({ verify: async () => { throw new Error("verifier exploded"); } });
+    expect(await runJob(job, d)).toBe("FAILED");
+    expect(failBuild.mock.calls[0][2]).toBe("verifier exploded Your tokens were returned.");
+    expect(saveResult).not.toHaveBeenCalled();
+  });
+
+  it("with verification OFF a paid build is delivered with a visible NOT VERIFIED notice (never silently)", async () => {
+    const { d, saveResult } = deps({ verify: null });
+    expect(await runJob(job, d)).toBe("DONE");
+    expect(saveResult.mock.calls[0][2].qa.startsWith(UNVERIFIED_NOTICE)).toBe(true);
+    expect(saveResult.mock.calls[0][2].qa).toContain("NOT VERIFIED");
+    expect(eventsOf().map((e) => e.type === "verify" ? `verify:${e.status}` : e.type)).toContain("verify:skipped");
+    expect(eventsOf().at(-1)).toMatchObject({ verified: { status: "skipped" } });
+  });
+
+  it("free builds are never verified (they are a compact preview, not a full project)", async () => {
+    await setup({ ...PAYLOAD, tier: "FREE" });
+    const verify = vi.fn(async () => outcome());
+    const { d, saveResult } = deps({ verify });
+    expect(await runJob(job, d)).toBe("DONE");
+    expect(verify).not.toHaveBeenCalled();
+    expect(saveResult.mock.calls[0][2].qa).toBe("Q"); // no notice either
+    expect(eventsOf().at(-1)).not.toHaveProperty("verified");
+  });
+
+  it("if the job is taken over while it is being verified, nothing is saved, refunded or reported", async () => {
+    const verify: NonNullable<RunnerDeps["verify"]> = async () => {
+      await new Promise((r) => setTimeout(r, 60));
+      return failedOutcome("unfixed"); // would normally refund
+    };
+    const { d, saveResult, failBuild } = deps({ verify, saveDraft: vi.fn(async () => {}), heartbeatMs: 10 });
+    const running = runJob(job, d);
+    await new Promise((r) => setTimeout(r, 20));
+    Object.assign(store.jobs.get(job.id)!, { lockedBy: "w2" });
+    expect(await running).toBe("LOST");
+    expect(saveResult).not.toHaveBeenCalled();
+    expect(failBuild).not.toHaveBeenCalled();
+    expect(eventsOf().map((e) => e.type)).not.toContain("error");
+  });
+
+  it("the messages", () => {
+    const m = (status: VerifyOutcome["status"]) => verifyFailureMessage(failedOutcome(status));
+    expect(m("unfixed")).toMatch(/after 5 repair round/);
+    expect(m("timeout")).toMatch(/not enough time/);
+    expect(m("infrastructure")).toMatch(/verification service/);
+    for (const s of ["unfixed", "timeout", "infrastructure"] as const) expect(m(s)).toMatch(/Your tokens were returned/);
   });
 });

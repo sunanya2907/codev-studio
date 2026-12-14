@@ -1,0 +1,141 @@
+// Verify and repair: run the project in the sandbox; when it fails, give the real errors to the Fixer; check again.
+// A build is only allowed to be delivered when the LAST check passed. Everything else ends as an explicit failure.
+import { AiNotConfiguredError, AiUnavailableError } from "@/lib/ai/types";
+import type { CallAI } from "@/lib/build/ai-call";
+import { describeErrors, parseReport } from "@/lib/build/error-parser";
+import { requestFix } from "@/lib/build/fixer";
+import type { Parts } from "@/lib/build/fixes";
+import { SandboxError, type BuildError, type RunnerReport, type Sandbox, type VerifyReport } from "@/lib/build/verify-types";
+import { assembleProject } from "@/lib/project";
+
+export type RoundRecord = {
+  round: number;
+  ok: boolean;
+  errors: number;
+  ms: number;
+  steps: { name: string; status: string }[];
+  /** Files the Fixer changed after this check. */
+  fixed: string[];
+};
+
+export type VerifyOutcome = {
+  /** passed: delivered. unfixed: the Fixer ran out of rounds. infrastructure: the sandbox or AI failed (not the code's fault). timeout: out of time. */
+  status: "passed" | "unfixed" | "infrastructure" | "timeout";
+  ok: boolean;
+  /** The parts AFTER all repairs (equal to the input when nothing had to be fixed). */
+  parts: Parts;
+  rounds: RoundRecord[];
+  errors: BuildError[];
+  report: VerifyReport | null;
+  /** The passing check ran without a database (development machine): weaker proof. */
+  degraded: boolean;
+  message: string;
+};
+
+export type VerifyLoopDeps = {
+  sandbox: Sandbox;
+  callAI: CallAI;
+  emit: (event: Record<string, unknown>) => void;
+  /** Absolute time (ms) by which everything must be over. */
+  deadline: number;
+  /** Repair rounds after the first check (so at most maxRepairs + 1 sandbox runs). */
+  maxRepairs?: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  log?: Pick<Console, "log" | "error">;
+};
+
+export const DEFAULT_MAX_REPAIRS = 5;
+const MIN_TIME_FOR_CHECK_MS = 120_000;
+const MIN_TIME_FOR_FIX_MS = 90_000;
+
+export async function verifyAndRepair(input: { spec: string; parts: Parts; appName?: string }, deps: VerifyLoopDeps): Promise<VerifyOutcome> {
+  const now = deps.now ?? Date.now;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const log = deps.log ?? console;
+  const maxRepairs = deps.maxRepairs ?? DEFAULT_MAX_REPAIRS;
+  const rounds: RoundRecord[] = [];
+  let parts = input.parts;
+  let rejected: { path: string; reason: string }[] = [];
+  let noChangeStreak = 0;
+  let last: VerifyReport | null = null;
+
+  const finish = (status: VerifyOutcome["status"], message: string): VerifyOutcome => ({
+    status,
+    ok: status === "passed",
+    parts,
+    rounds,
+    errors: last?.errors ?? [],
+    report: last,
+    degraded: !!last?.degraded,
+    message,
+  });
+
+  for (let round = 0; ; round++) {
+    if (deps.deadline - now() < MIN_TIME_FOR_CHECK_MS) return finish("timeout", "There was not enough time left to check the build again.");
+
+    const project = assembleProject({ spec: input.spec, qa: "", flow: "", ...parts }, { appName: input.appName });
+    const paths = project.files.map((f) => f.path);
+    deps.emit({ type: "verify", status: "start", round });
+    const t0 = now();
+
+    // ---- one check in the sandbox (one retry when the sandbox itself fails in a way that can pass) ----
+    let raw: RunnerReport | null = null;
+    let sandboxError: SandboxError | Error | null = null;
+    for (let attempt = 0; attempt < 2 && !raw; attempt++) {
+      try {
+        raw = await deps.sandbox.verify({ files: project.files, round, deadline: deps.deadline });
+      } catch (e) {
+        sandboxError = e as Error;
+        log.error("SANDBOX FAILED:", round, attempt, (e as Error).message);
+        if (e instanceof SandboxError && !e.transient) break;
+        if (attempt === 0 && deps.deadline - now() > MIN_TIME_FOR_CHECK_MS) await sleep(3000);
+      }
+    }
+    if (!raw) return finish("infrastructure", `The build sandbox failed: ${sandboxError?.message ?? "unknown problem"}`);
+
+    const errors = parseReport(raw, paths);
+    last = { ...raw, errors };
+    const record: RoundRecord = { round, ok: raw.ok, errors: errors.length, ms: now() - t0, steps: raw.steps.map((s) => ({ name: s.name, status: s.status })), fixed: [] };
+    rounds.push(record);
+    deps.emit({ type: "verify", status: raw.ok ? "passed" : "failed", round, errors: errors.length, steps: record.steps, detail: raw.ok ? undefined : describeErrors(errors, 4) });
+
+    if (raw.ok) {
+      if (raw.degraded && deps.sandbox.requiresDatabase) return finish("infrastructure", "The check ran without a database, so the database steps (schema push, seed) were not proven.");
+      return finish("passed", round === 0 ? "The build compiled and ran on the first check." : `The build compiled and ran after ${round} repair round(s).`);
+    }
+
+    // ---- not the code's fault: asking the AI to change code cannot help ----
+    if (!errors.some((e) => e.fixable)) return finish("infrastructure", `The check failed for a reason the code cannot fix: ${describeErrors(errors, 3)}`);
+    if (round >= maxRepairs) return finish("unfixed", `The build still fails after ${maxRepairs} repair rounds.`);
+    if (deps.deadline - now() < MIN_TIME_FOR_FIX_MS) return finish("timeout", "There was not enough time left to repair the build.");
+
+    // ---- repair ----
+    deps.emit({ type: "verify", status: "fixing", round, errors: errors.length });
+    try {
+      const fixable = errors.filter((e) => e.fixable);
+      const fix = await requestFix(deps.callAI, parts, { spec: input.spec, errors: fixable, files: project.files, attempt: round, rejected }, input.appName);
+      rejected = fix.rejected;
+      record.fixed = fix.applied;
+      log.log("FIXER", JSON.stringify({ round, errors: errors.length, applied: fix.applied, rejected: fix.rejected.length }));
+      if (!fix.applied.length) {
+        noChangeStreak++;
+        if (noChangeStreak >= 2) return finish("unfixed", "The Fixer could not produce a usable change twice in a row.");
+      } else noChangeStreak = 0;
+      parts = fix.parts;
+    } catch (e) {
+      if (e instanceof AiNotConfiguredError) return finish("infrastructure", e.message);
+      if (e instanceof AiUnavailableError) return finish("infrastructure", "The AI service was unavailable while repairing the build.");
+      throw e;
+    }
+  }
+}
+
+/** A human-readable report of a failed verification (kept with the draft, shown in the QA report). */
+export function failureReport(o: VerifyOutcome): string {
+  const lines = [`# Build verification FAILED`, "", `Result: **${o.status}** - ${o.message}`, "", `The build was written, but it was **not delivered as finished** because it did not pass the automatic check (install, schema, type check, production build, opening every page).`, ""];
+  lines.push(`## Check rounds`, "", "| Round | Result | Errors | Files changed by the Fixer |", "| --- | --- | --- | --- |");
+  for (const r of o.rounds) lines.push(`| ${r.round === 0 ? "first check" : `after repair ${r.round}`} | ${r.ok ? "passed" : "failed"} | ${r.errors} | ${r.fixed.join(", ") || "-"} |`);
+  if (o.errors.length) lines.push("", "## What still fails", "", describeErrors(o.errors, 15));
+  return lines.join("\n");
+}

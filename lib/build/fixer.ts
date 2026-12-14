@@ -1,0 +1,100 @@
+// The Fixer agent: gets what the sandbox found wrong and returns ONLY the files it changed.
+import { contractSections } from "@/lib/contract";
+import type { GenFile } from "@/lib/files";
+import { PINNED_VERSIONS, scaffoldFiles } from "@/lib/scaffold";
+import { AI_MAY_REPLACE_PATHS } from "@/lib/project";
+import { applyFixes, type FixResult, type Parts } from "@/lib/build/fixes";
+import type { CallAI } from "@/lib/build/ai-call";
+import type { BuildError } from "@/lib/build/verify-types";
+
+const CONTEXT_BUDGET = 140_000; // characters of file content shown to the model
+const SCHEMA_PATH = "prisma/schema.prisma";
+
+export type FixerInput = {
+  spec: string;
+  errors: BuildError[];
+  /** Every file of the assembled project (including scaffold files: they are shown read-only when an error points at them). */
+  files: GenFile[];
+  /** 0 = first repair; later rounds say that earlier attempts were not enough. */
+  attempt: number;
+  /** Files the previous answer tried to change but were refused. */
+  rejected?: { path: string; reason: string }[];
+};
+
+/** Which files the model gets to see: the ones the errors point at, the schema, and the files they import when it is obvious. */
+export function selectContext(files: GenFile[], errors: BuildError[], budget = CONTEXT_BUDGET): GenFile[] {
+  const byPath = new Map(files.map((f) => [f.path, f] as const));
+  const wanted: string[] = [];
+  const add = (p?: string) => {
+    if (p && byPath.has(p) && !wanted.includes(p)) wanted.push(p);
+  };
+  for (const e of errors) add(e.file);
+  // "Cannot find module '@/components/Banner'" -> show the importing file (already added) and any similarly named existing file
+  for (const e of errors) {
+    const m = /Cannot find module '@\/([^']+)'|Module not found: Can't resolve '@\/([^']+)'/.exec(e.message);
+    const wantedImport = m?.[1] ?? m?.[2];
+    if (wantedImport) for (const f of files) if (f.path.replace(/\.(tsx?|jsx?)$/, "").endsWith(wantedImport.split("/").pop() ?? "§")) add(f.path);
+  }
+  // the schema matters for every database-related error, and it is small
+  const dbRelated = errors.some((e) => /prisma|db\.|PrismaClient|does not exist on type|model|schema|seed/i.test(e.message) || e.file === SCHEMA_PATH);
+  if (dbRelated || errors.length) add(SCHEMA_PATH);
+
+  const out: GenFile[] = [];
+  let used = 0;
+  for (const p of wanted) {
+    const f = byPath.get(p)!;
+    if (used + f.content.length > budget) continue; // never cut a file in the middle: the model would "repair" a fragment
+    out.push(f);
+    used += f.content.length;
+  }
+  return out;
+}
+
+export function fixerPrompt(input: FixerInput): string {
+  const owned = scaffoldFiles("x").map((f) => f.path).filter((p) => !AI_MAY_REPLACE_PATHS.has(p));
+  const context = selectContext(input.files, input.errors);
+  const shown = new Set(context.map((f) => f.path));
+  const notShown = input.errors.filter((e) => e.file && !shown.has(e.file) && input.files.some((f) => f.path === e.file));
+  const allowedPackages = ["next", "react", "react-dom", "@prisma/client", "bcryptjs", "jose", "lucide-react", "zod"].filter((p) => p in PINNED_VERSIONS);
+  const errorLines = input.errors
+    .map((e, i) => `${i + 1}. ${e.file ? `${e.file}${e.line ? `:${e.line}${e.column ? `:${e.column}` : ""}` : ""}` : "(no file)"} [${e.step}${e.code ? " " + e.code : ""}] ${e.message}`)
+    .join("\n");
+
+  return `You are Agent 7, the Fixer: a senior engineer who repairs a generated Next.js 15 (App Router) + TypeScript (strict) + Tailwind CSS + Prisma 5 + PostgreSQL project that FAILED its automatic verification (install, schema, type check, production build, and opening every page). The errors below were produced by the real tools, not guessed.
+
+RULES
+1. Fix ONLY what the errors describe, with the smallest change that makes the code correct. Do not redesign, do not remove features or pages, do not rename routes, do not rewrite unrelated code.
+2. Return ONLY the files you changed or created, each one COMPLETE (never a fragment, never "rest unchanged"), in exactly this format and nothing else (no explanations, no markdown fences):
+=== FILE: path/to/file.tsx ===
+<full content of the file>
+3. These files belong to the platform and will be REFUSED if you return them: ${owned.join(", ")}. If an error seems to come from one of them, fix the code that uses it instead.
+4. The only packages that exist are: ${allowedPackages.join(", ")} (plus Node and the browser). You cannot install anything: if code imports another package, rewrite it without that package.
+5. A component that uses hooks (useState, useEffect, useRouter, useSearchParams, ...), event handlers or browser APIs needs "use client" as the very first line. A page that calls useSearchParams must render that part inside <Suspense>. Do not put "use client" on files that export metadata.
+6. Prisma: use only the model and field names that exist in prisma/schema.prisma (shown below). When code and schema disagree, change the code, unless the product contract clearly needs something the schema lacks.
+7. prisma/schema.prisma must keep a model User with id, email (unique), name, passwordHash and role (String): the platform's seed script needs exactly that. Keep the generator "prisma-client-js" and the datasource provider "postgresql" with url env("DATABASE_URL") unchanged.
+8. A page or API route that crashes at runtime must be fixed in that file: never assume a fetch returned data (use optional chaining and defaults), never assume a list is not empty.
+9. Keep every existing export that other files rely on (default page components, GET / POST / PUT / DELETE handlers).
+${input.attempt >= 1 ? `\nEarlier repair attempts did not fully work, so the errors below are what REMAINS. Look carefully at imports, exact types and file paths before you answer.\n` : ""}${input.rejected?.length ? `\nYour previous answer contained files that were refused: ${input.rejected.map((r) => `${r.path} (${r.reason})`).join("; ")}. Do not repeat that.\n` : ""}
+ERRORS (${input.errors.length})
+${errorLines}
+${notShown.length ? `\n(The files for these errors are too large to show: ${[...new Set(notShown.map((e) => e.file))].join(", ")}. Return a complete corrected file only if you are certain of it.)\n` : ""}
+CURRENT FILES
+${context.map((f) => `=== FILE: ${f.path} ===\n${f.content}`).join("\n\n")}
+
+ALL FILES OF THE PROJECT (paths only, so you know what exists)
+${input.files.map((f) => f.path).join("\n")}
+
+PRODUCT CONTRACT (data model, API, pages)
+${(contractSections(input.spec) || input.spec).slice(0, 14_000)}`;
+}
+
+/** Asks the Fixer and applies its answer. Throws only when the AI itself is unavailable. */
+export async function requestFix(callAI: CallAI, parts: Parts, input: FixerInput, appName?: string): Promise<FixResult & { answerChars: number }> {
+  const answer = await callAI(fixerPrompt(input), {
+    // Round 3 and later: a stronger model, when AI_ROUTING defines one for "fixer-strong" (otherwise the same chain).
+    agent: input.attempt >= 2 ? "fixer-strong" : "fixer",
+    thinkingBudget: input.attempt >= 2 ? 4096 : 2048,
+  });
+  const result = applyFixes(parts, answer, appName);
+  return { ...result, answerChars: answer.length };
+}

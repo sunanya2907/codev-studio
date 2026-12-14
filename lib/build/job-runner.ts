@@ -1,10 +1,34 @@
 // Runs ONE claimed build job: keeps the heartbeat alive, writes progress events in order, saves the result (or refunds),
 // and lets go when another worker has taken the job over. Storage, billing and the pipeline are injected (tests use fakes;
 // lib/build/worker-deps.ts wires the real ones).
-import { JobAbortedError, makeCallAI, type GenerateFn } from "@/lib/build/ai-call";
+import { JobAbortedError, makeCallAI, type CallAI, type GenerateFn } from "@/lib/build/ai-call";
+import type { Parts } from "@/lib/build/fixes";
 import type { runBuildPipeline, PipelineResult } from "@/lib/build/pipeline";
 import type { BuildQueue, JobRow } from "@/lib/build/queue";
+import { failureReport, type VerifyOutcome } from "@/lib/build/verify-loop";
 import { AiUnavailableError } from "@/lib/ai/types";
+
+/** Put in front of the QA report of a paid build that was delivered WITHOUT being compiled and run (verification switched off). */
+export const UNVERIFIED_NOTICE =
+  "> **NOT VERIFIED.** This build was not compiled or run by the build sandbox (verification is switched off on this server), so it may contain errors that only show when you run it.\n\n";
+
+export type VerifyInput = {
+  buildId: string;
+  spec: string;
+  parts: Parts;
+  deadline: number;
+  emit: (event: Record<string, unknown>) => void;
+  /** The build's AI call (it stops by itself when this worker loses the job). */
+  callAI: CallAI;
+};
+
+/** What the user is told when a build is not delivered because it did not pass verification. */
+export function verifyFailureMessage(o: Pick<VerifyOutcome, "status" | "rounds" | "message">): string {
+  const repairs = Math.max(0, o.rounds.length - 1);
+  if (o.status === "infrastructure") return `The website was written, but it could not be checked because the verification service had a problem (${o.message.replace(/\s+/g, " ").slice(0, 160)}). It was not delivered. Your tokens were returned. Please try again in a few minutes.`;
+  if (o.status === "timeout") return `The website was written, but there was not enough time to finish checking and repairing it (${repairs} repair round(s) were done). It was not delivered as finished. Your tokens were returned, and the unfinished code is kept as a draft in your history.`;
+  return `The website was written, but it still did not pass the automatic compile-and-run check after ${repairs} repair round(s), so it was not delivered as finished. Your tokens were returned, and the unfinished code is kept as a draft in your history.`;
+}
 
 export type JobPayload = {
   prompt: string;
@@ -23,6 +47,13 @@ export type RunnerDeps = {
   saveResult: (historyId: string, userId: string, result: PipelineResult) => Promise<boolean>;
   /** BUILDING -> FAILED and refund, once. */
   failBuild: (userId: string, historyId: string, message: string) => Promise<boolean>;
+  /**
+   * Compile-and-run check with repair (sandbox + Fixer). null/undefined = verification is OFF: paid builds are then delivered
+   * with a visible NOT VERIFIED notice. Free builds are never verified (they are a compact live preview, not a full project).
+   */
+  verify?: ((input: VerifyInput) => Promise<VerifyOutcome>) | null;
+  /** Keeps the code of a build that failed verification as a draft (the row is still BUILDING; failBuild closes it right after). */
+  saveDraft?: (historyId: string, userId: string, draft: { spec: string; frontend: string; backend: string; database: string; qa: string }) => Promise<void>;
   report?: (err: unknown) => void;
   log?: Pick<Console, "log" | "error">;
   heartbeatMs?: number;
@@ -78,8 +109,37 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
     const { callAI, providersUsed } = makeCallAI({ generate: deps.generate, deadline, userId: job.userId, purpose: "build", shouldAbort: () => lost });
 
     try {
-      const result = await deps.pipeline({ buildId: job.historyId, prompt: payload.prompt, tier: payload.tier, deadline }, { callAI, emit, log });
+      let result = await deps.pipeline({ buildId: job.historyId, prompt: payload.prompt, tier: payload.tier, deadline }, { callAI, emit, log });
       if (lost) return "LOST"; // somebody else runs this job now: do not save or refund anything
+
+      // ---- prove it: compile it, run it, repair it. A paid build is only DONE when the LAST check passed. ----
+      let verified: { status: "passed" | "skipped"; repairs?: number; degraded?: boolean } | undefined;
+      if (payload.tier !== "FREE") {
+        if (deps.verify) {
+          const outcome = await deps.verify({ buildId: job.historyId, spec: result.spec, parts: { frontend: result.frontend, backend: result.backend, database: result.database }, deadline, emit, callAI });
+          if (lost) return "LOST";
+          if (!outcome.ok) {
+            const message = verifyFailureMessage(outcome);
+            log.error("BUILD NOT VERIFIED:", job.id, outcome.status, outcome.message);
+            try {
+              await deps.saveDraft?.(job.historyId, job.userId, { spec: result.spec, ...outcome.parts, qa: failureReport(outcome) });
+            } catch (e) {
+              log.error("SAVING THE DRAFT FAILED:", job.id, e instanceof Error ? e.message : e); // the refund must still happen
+            }
+            await deps.failBuild(job.userId, job.historyId, message); // flips the row and refunds, once
+            emit({ type: "error", error: message });
+            await flush();
+            await queue.finish(job.id, workerId, "FAILED", message);
+            return "FAILED";
+          }
+          result = { ...result, ...outcome.parts };
+          verified = { status: "passed", repairs: Math.max(0, outcome.rounds.length - 1), degraded: outcome.degraded };
+        } else {
+          result = { ...result, qa: UNVERIFIED_NOTICE + result.qa };
+          verified = { status: "skipped" };
+          emit({ type: "verify", status: "skipped" });
+        }
+      }
 
       const saved = await deps.saveResult(job.historyId, job.userId, result);
       if (!saved) {
@@ -99,6 +159,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
         flowPending: result.flowPending,
         pagesPending: result.pagesPending,
         aiProviders: providersUsed,
+        ...(verified ? { verified } : {}),
       });
       await flush();
       await queue.finish(job.id, workerId, "DONE");

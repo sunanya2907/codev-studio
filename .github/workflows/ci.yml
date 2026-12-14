@@ -34,6 +34,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:build
+      # the REAL compiler and the repair loop (AI scripted): type error, build-only failure, runtime crash, failing fixer
+      - run: npm run test:verify
   queue-store-postgres:
     # The queue's SQL against a real PostgreSQL: claiming by many workers at once, owner guards, event keys.
     runs-on: ubuntu-latest
@@ -93,3 +95,43 @@ jobs:
           cache: npm
       - run: npm ci
       - run: DATABASE_URL=postgresql://u:p@localhost:5432/x GEMINI_API_KEY=ci-dummy npm run worker:check -- --strict
+  sandbox-image:
+    # The container image really builds, contains PostgreSQL, and its verdicts are right: a good project passes INCLUDING the real
+    # schema push and seed; known-bad projects fail at the right step.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: docker build -t sandbox-runner sandbox/
+      - name: Export sample projects
+        run: |
+          mkdir -p out && chmod 777 out
+          for v in good type-error schema-error runtime-crash api-crash; do
+            node --conditions=react-server --import tsx scripts/sample-project.ts out/$v.json $v
+          done
+          chmod 666 out/*.json
+      - name: A good project passes every step, database included
+        run: |
+          docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/good.json --out /data/good-report.json
+          node scripts/assert-report.mjs out/good-report.json ok install prisma-validate prisma-generate db-push seed typecheck build smoke
+      - name: A type error fails at the type check
+        run: |
+          docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/type-error.json --out /data/type-error-report.json
+          node scripts/assert-report.mjs out/type-error-report.json fail install prisma-generate db-push seed --failed=typecheck
+      - name: A broken schema fails at the schema check
+        run: |
+          docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/schema-error.json --out /data/schema-error-report.json
+          node scripts/assert-report.mjs out/schema-error-report.json fail install --failed=prisma-validate
+      - name: A page that crashes at runtime fails only in the smoke test
+        run: |
+          docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/runtime-crash.json --out /data/runtime-crash-report.json
+          node scripts/assert-report.mjs out/runtime-crash-report.json fail install db-push seed typecheck build --failed=smoke
+      - name: An API that uses a model that does not exist fails in the smoke test (needs the real database)
+        run: |
+          docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/api-crash.json --out /data/api-crash-report.json
+          node scripts/assert-report.mjs out/api-crash-report.json fail db-push seed build --failed=smoke

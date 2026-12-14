@@ -10,10 +10,13 @@ import { runBuildPipeline } from "@/lib/build/pipeline";
 import { failAbandonedJob, runJob, type RunnerDeps } from "@/lib/build/job-runner";
 import { queue } from "@/lib/build/queue-store";
 import { createWorker } from "@/lib/build/worker";
+import { verifyAndRepair } from "@/lib/build/verify-loop";
+import { sandboxFromEnv } from "@/lib/sandbox";
 
 export const newWorkerId = () => process.env.WORKER_ID?.trim() || `${hostname()}-${process.pid}-${randomBytes(3).toString("hex")}`;
 
 export function runnerDeps(workerId: string): RunnerDeps {
+  const { sandbox } = sandboxFromEnv();
   return {
     queue,
     workerId,
@@ -29,6 +32,14 @@ export function runnerDeps(workerId: string): RunnerDeps {
         })
       ).count === 1,
     report: (err) => void reportError(err, { source: "server", route: "/worker/build", method: "JOB" }),
+    // Compile-and-run check with automatic repair; null = verification is off (see VERIFY_SANDBOX in .env.example)
+    verify: sandbox
+      ? (i) => verifyAndRepair({ spec: i.spec, parts: i.parts }, { sandbox, callAI: i.callAI, emit: i.emit, deadline: i.deadline, maxRepairs: Number(process.env.VERIFY_MAX_REPAIRS) || undefined })
+      : null,
+    // The code of a build that could not be verified stays visible as a draft (the row is closed and refunded right after)
+    saveDraft: async (historyId, userId, d) => {
+      await db.generationHistory.updateMany({ where: { id: historyId, userId, status: "BUILDING" }, data: { spec: d.spec, frontend: d.frontend, backend: d.backend, database: d.database, qa: d.qa } });
+    },
   };
 }
 
