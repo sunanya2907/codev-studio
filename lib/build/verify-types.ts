@@ -14,6 +14,26 @@ export type StepResult = {
   timedOut?: boolean;
 };
 
+export type ProbeSeverity = "critical" | "high" | "medium" | "low";
+
+/** One live attack (sandbox/probes.mjs) and its verdict. "skip" = it could not judge (never a false pass). */
+export type SecurityProbe = {
+  id: string;
+  title: string;
+  severity: ProbeSeverity;
+  status: "pass" | "fail" | "skip";
+  route?: string;
+  evidence?: string;
+};
+
+export type AuditFinding = { package: string; id: string; severity: string; title: string; range: string; url: string; directDependency: boolean };
+
+export type SecurityReport = {
+  probes: SecurityProbe[];
+  /** `npm audit` of the project's dependencies; null when it could not run. */
+  audit: { counts: { critical: number; high: number; moderate: number; low: number }; findings: AuditFinding[] } | null;
+};
+
 /** What sandbox/runner.mjs writes. */
 export type RunnerReport = {
   version: number;
@@ -27,6 +47,8 @@ export type RunnerReport = {
   pages: { route: string; kind: "page" | "api"; status: number; ok: boolean }[];
   /** The runner itself crashed (not the project). */
   runnerError?: boolean;
+  /** Live security probes and the dependency audit (absent in reports of older runners). */
+  security?: SecurityReport;
 };
 
 /** One thing that is wrong, in a form the Fixer agent (and a human) can act on. */

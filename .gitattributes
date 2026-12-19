@@ -1,0 +1,3 @@
+# The sandbox image is built on Linux: a Dockerfile with Windows line endings can break its "\" line continuations.
+sandbox/Dockerfile text eol=lf
+*.sh text eol=lf

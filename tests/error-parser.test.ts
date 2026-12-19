@@ -114,6 +114,40 @@ describe("seed failures", () => {
   });
 });
 
+describe("security findings (real reports: the sandbox attacked a running site)", () => {
+  const SEC_FILES = ["app/page.tsx", "app/search/page.tsx", "app/api/items/route.ts", "app/api/go/route.ts", "app/api/auth/login/route.ts", "app/api/admin/users/route.ts"];
+  const cases: [string, string, string, string][] = [
+    ["sec-admin-open", "admin-access", "app/api/admin/users/route.ts", "GET with forged session cookie answered 200"],
+    ["sec-login", "login-bruteforce", "app/api/auth/login/route.ts", "never answered 429"],
+    ["sec-redirect", "open-redirect", "app/api/go/route.ts", "redirects to https://evil.example/pwn"],
+    ["sec-xss", "xss-reflected", "app/search/page.tsx", "came back unescaped"],
+    ["sec-leak", "secret-leak", "app/api/items/route.ts", "passwordHash"],
+  ];
+  for (const [name, code, file, evidence] of cases) {
+    it(`${name}: one error for the Fixer, pointing at ${file}`, () => {
+      const errs = parseReport(report(name), SEC_FILES);
+      expect(errs).toHaveLength(1);
+      expect(errs[0]).toMatchObject({ step: "security", code, file, fixable: true });
+      expect(errs[0].message).toContain(evidence);
+      expect(errs[0].message).toMatch(/^\[(critical|high)\]/);
+    });
+  }
+
+  it("the secure site has no errors at all", () => {
+    expect(parseReport(report("secure"), SEC_FILES)).toEqual([]);
+  });
+
+  it("failures of the platform's own protections (CSRF, headers, size limit) are NOT sent to the AI: it cannot change them", () => {
+    const r = { ...report("secure"), ok: false, steps: [{ name: "security", status: "failed" as const, ms: 0, output: "x" }], security: { audit: null, probes: [{ id: "csrf", title: "Cross-site requests that change data are refused", severity: "high" as const, status: "fail" as const, route: "POST /api/items", evidence: "answered 200" }] } };
+    expect(parseReport(r, SEC_FILES)).toEqual([expect.objectContaining({ code: "csrf", file: "app/api/items/route.ts", fixable: false })]);
+  });
+
+  it("medium and low findings do not become errors", () => {
+    const r = { ...report("secure"), ok: false, steps: [{ name: "security", status: "failed" as const, ms: 0, output: "x" }], security: { audit: null, probes: [{ id: "headers", title: "h", severity: "medium" as const, status: "fail" as const, evidence: "missing" }] } };
+    expect(parseReport(r, SEC_FILES).filter((e) => e.step === "security")).toEqual([]);
+  });
+});
+
 describe("failures that are not about the code", () => {
   it("timeouts, install failures and runner crashes are marked unfixable", () => {
     expect(parseStepErrors({ name: "build", status: "failed", ms: 1, output: "x", timedOut: true })[0].fixable).toBe(false);

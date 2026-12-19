@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { runSecurityProbes, summarizeAudit } from "./probes.mjs";
 
 const IS_WIN = process.platform === "win32";
 const MAX_FILES = 3000;
@@ -293,6 +294,8 @@ async function verify(project) {
   let dbError = null;
   let envWithDb = { ...baseEnv, DATABASE_URL: "postgresql://u:p@127.0.0.1:1/none", SESSION_SECRET: secret, ADMIN_EMAIL: "admin@example.com", ADMIN_PASSWORD: adminPassword, NEXT_PUBLIC_APP_URL: "http://localhost:3000" };
   const pages = [];
+  let audit = null;
+  let probes = [];
 
   const record = (name, st, ms, output, extra = {}) => {
     console.error(`[runner] ${name}: ${st} (${ms} ms)`); // visible in the container log (Cloud Run) while the build runs
@@ -311,6 +314,18 @@ async function verify(project) {
   try {
     // 1. dependencies (scripts off: a package cannot run code while installing; prisma generate is run explicitly below)
     await exec("install", "npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts", "--loglevel=error"], { env: baseEnv, timeoutMs: 420_000 });
+
+    // 1b. known vulnerabilities in the (pinned) dependencies. Never fails the check: the studio applies its allowlist and the deploy gate.
+    if (needs("install")) {
+      const t = Date.now();
+      const r = await run("npm", ["audit", "--omit=dev", "--json"], { cwd: dir, env: baseEnv, timeoutMs: Math.min(90_000, left()) });
+      try {
+        audit = summarizeAudit(JSON.parse(r.output.slice(r.output.indexOf("{"))));
+        record("audit", "ok", Date.now() - t, `${audit.findings.length} advisories: ${JSON.stringify(audit.counts)}`);
+      } catch {
+        record("audit", "skipped", Date.now() - t, "", { reason: "npm audit gave no usable answer (registry not reachable?)" });
+      }
+    } else skip("audit", "install failed");
 
     // 2. schema
     if (needs("install")) {
@@ -362,6 +377,7 @@ async function verify(project) {
         const up = await waitForPort(port, 60_000);
         if (!up) {
           record("smoke", "failed", Date.now() - started, `The production server did not start within 60 s.\n${log}`);
+          skip("security", "the production server did not start");
         } else {
           const { pages: pageRoutes, apis } = routesFromFiles(filePaths);
           const bad = [];
@@ -383,14 +399,29 @@ async function verify(project) {
               if (crashed || missing) bad.push(`GET ${route} -> ${st === 0 ? "no response (" + body.slice(0, 120) + ")" : st}${missing ? " (page exists in the project but is not served)" : ""}`);
             }
           }
+          // real attacks against the running site (sandbox/probes.mjs)
+          try {
+            probes = await runSecurityProbes({ base: `http://127.0.0.1:${port}`, files: project.files });
+          } catch (e) {
+            probes = [{ id: "probes", title: "Security probes ran", severity: "medium", status: "skip", evidence: String(e?.message || e) }];
+          }
           await sleep(300); // let the server flush its error log
           const serverLog = log.split(/\r?\n/).filter((l) => /error|Error|ECONNREFUSED|P\d{4}|Cannot|undefined/.test(l)).slice(-25).join("\n");
           record("smoke", bad.length ? "failed" : "ok", Date.now() - started, bad.length ? `${bad.join("\n")}\n--- server log ---\n${serverLog}` : `${pages.length} routes opened, none crashed.`);
+          // verdict of the probes: critical / high findings fail the check; medium / low are only reported
+          const failing = probes.filter((p) => p.status === "fail" && (p.severity === "critical" || p.severity === "high"));
+          const warn = probes.filter((p) => p.status === "fail" && !(p.severity === "critical" || p.severity === "high"));
+          const passed = probes.filter((p) => p.status === "pass").length;
+          const skipped = probes.filter((p) => p.status === "skip").length;
+          record("security", failing.length ? "failed" : "ok", 0, failing.length ? failing.map((p) => `[${p.severity}] ${p.id}${p.route ? " " + p.route : ""}: ${p.title}. ${p.evidence ?? ""}`).join("\n") : `${passed} probes passed, ${skipped} skipped, ${warn.length} warning(s).`);
         }
       } finally {
         killTree(server);
       }
-    } else skip("smoke", "build or seed failed");
+    } else {
+      skip("smoke", "build or seed failed");
+      skip("security", "build or seed failed");
+    }
   } finally {
     if (db) await db.stop().catch(() => {});
     if (!process.env.RUNNER_KEEP) fs.rmSync(root, { recursive: true, force: true });
@@ -398,7 +429,7 @@ async function verify(project) {
 
   const failed = steps.filter((s) => s.status === "failed");
   const skippedDb = steps.some((s) => s.name === "db-push" && s.status === "skipped" && /no PostgreSQL/.test(s.reason || ""));
-  return { version: 1, ok: failed.length === 0, degraded: skippedDb, durationMs: Date.now() - t0, node: process.version, files: filePaths.length, steps, pages };
+  return { version: 1, ok: failed.length === 0, degraded: skippedDb, durationMs: Date.now() - t0, node: process.version, files: filePaths.length, steps, pages, security: { probes, audit } };
 }
 
 // ---------------------------------------------------------------- main

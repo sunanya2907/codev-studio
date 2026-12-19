@@ -56,6 +56,12 @@ describe("assembleProject", () => {
     expect(paths).toContain("app/api/ok/route.ts");
   });
 
+  it("still accepts the code-injected libraries that are part of the generated backend (only LATER edits are refused)", () => {
+    const r = assembleProject(parts({ backend: file("lib/session.ts", "export const requireAdmin = 1;") + file("lib/security.ts", "export const rateLimit = 1;") + file("app/api/ok/route.ts", "export async function GET(){}") }));
+    expect(r.rejected).toEqual([]);
+    expect(r.files.map((f) => f.path)).toEqual(expect.arrayContaining(["lib/session.ts", "lib/security.ts"]));
+  });
+
   it("is deterministic", () => {
     expect(assembleProject(parts())).toEqual(assembleProject(parts()));
   });

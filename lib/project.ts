@@ -37,9 +37,24 @@ export const AI_MAY_REPLACE_PATHS: ReadonlySet<string> = new Set<string>([
   "README.md",
 ]);
 
+/**
+ * Files that code (lib/quality.ts) writes into EVERY backend: the session and security libraries and the gateway client. They are
+ * not part of the scaffold, but the AI and the Fixer must not rewrite them either: a "fix" that weakens requireAdmin() or rateLimit()
+ * would silently remove the protections of the whole site.
+ */
+export const INJECTED_PROTECTED_PATHS: ReadonlySet<string> = new Set(["lib/session.ts", "lib/security.ts", "lib/gateway.ts"]);
+
 /** Scaffold files that the AI (and the Fixer) may NOT replace: config, security, database access, seed, deploy files. */
 export function scaffoldOwnedPaths(appName = "My App"): Set<string> {
   return new Set(scaffoldFiles(appName).map((f) => f.path).filter((p) => !AI_MAY_REPLACE_PATHS.has(p)));
+}
+
+/**
+ * What the FIXER may not change: the scaffold-owned files plus the code-injected security libraries. (assembleProject itself must
+ * accept the injected libraries, because they are part of the generated backend it assembles; only later edits are refused.)
+ */
+export function fixerProtectedPaths(appName = "My App"): Set<string> {
+  return new Set([...scaffoldOwnedPaths(appName), ...INJECTED_PROTECTED_PATHS]);
 }
 
 /** Safe project path for a file the AI wrote, or null when it must never be part of the project (see projectPath). */

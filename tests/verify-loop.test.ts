@@ -7,6 +7,7 @@ import { SandboxError, type RunnerReport, type Sandbox, type VerifyInput } from 
 import type { GenFile } from "@/lib/files";
 import { sampleProject } from "../scripts/sample-project";
 import { parseFiles } from "@/lib/files";
+import { FAKE } from "./fixtures/fake-secrets";
 
 const report = (name: string): RunnerReport => JSON.parse(readFileSync(`tests/fixtures/runner-reports/${name}.json`, "utf8"));
 const GOOD = report("nodb");
@@ -171,6 +172,72 @@ describe("verifyAndRepair", () => {
     const { d } = deps(s.sandbox, async () => file("next.config.mjs", "export default { typescript: { ignoreBuildErrors: true } }") + file("middleware.ts", "export {}"), { maxRepairs: 2 });
     await verifyAndRepair({ spec: "x", parts: brokenParts() }, d);
     for (const run of s.runs) expect(run.files.find((f) => f.path === "next.config.mjs")!.content).not.toContain("ignoreBuildErrors");
+  });
+});
+
+describe("security in the loop", () => {
+  const SECURE = report("secure");
+  const LEAKY_HOME = `const STRIPE = "${FAKE.stripeLive()}";\nexport default function Home() { return <p>{STRIPE.length}</p>; }`;
+  const leakyParts = () => ({ ...parts(), frontend: file("app/page.tsx", LEAKY_HOME) + file("app/login/page.tsx", "export default function L() { return <p>l</p>; }") });
+  const cleanHome = file("app/page.tsx", "const STRIPE = process.env.STRIPE_SECRET_KEY ?? '';\nexport default function Home() { return <p>{STRIPE.length}</p>; }");
+
+  it("a hardcoded key is repaired BEFORE any sandbox time is spent, and the Fixer is told how (key masked in the error)", async () => {
+    const s = fakeSandbox(() => SECURE);
+    const prompts: string[] = [];
+    const { d, events } = deps(s.sandbox, async (p) => (prompts.push(p), cleanHome));
+    const o = await verifyAndRepair({ spec: "x", parts: leakyParts() }, d);
+    expect(o).toMatchObject({ status: "passed", ok: true });
+    expect(s.runs).toHaveLength(1); // round 0 never reached the sandbox
+    expect(s.runs[0].round).toBe(1);
+    expect(o.rounds[0]).toMatchObject({ ok: false, errors: 1, steps: [{ name: "secrets", status: "failed" }], fixed: ["app/page.tsx"] });
+    expect(prompts[0]).toContain("[secrets live key]".replace("live key", "stripe-live"));
+    expect(prompts[0]).toMatch(/Hardcoded a live Stripe key \(sk_l\.\.\.\)/);
+    expect(prompts[0]).toContain("SECURITY FINDINGS");
+    expect(events.find((e) => e.status === "failed")).toMatchObject({ detail: expect.stringContaining("app/page.tsx:1") });
+  });
+
+  it("a secret the Fixer does not remove ends as a failure, and the sandbox is never even started", async () => {
+    const s = fakeSandbox(() => SECURE);
+    const { d } = deps(s.sandbox, async () => file("app/page.tsx", LEAKY_HOME), { maxRepairs: 2 });
+    const o = await verifyAndRepair({ spec: "x", parts: leakyParts() }, d);
+    expect(o).toMatchObject({ status: "unfixed", ok: false });
+    expect(s.runs).toHaveLength(0);
+    expect(o.errors[0]).toMatchObject({ step: "secrets", file: "app/page.tsx", line: 1 });
+    expect(o.security).toMatchObject({ blocked: true });
+  });
+
+  it("a passing build carries the security verdict: probes and audit, not blocked", async () => {
+    const s = fakeSandbox(() => SECURE);
+    const o = await verifyAndRepair({ spec: "x", parts: parts() }, deps(s.sandbox, noAI).d);
+    expect(o.status).toBe("passed");
+    expect(o.security).toMatchObject({ blocked: false, probes: { failed: 0 }, secrets: { blocking: 0 } });
+    expect(o.security!.probes.passed).toBeGreaterThanOrEqual(12);
+  });
+
+  it("a failing attack (real report) goes to the Fixer as a [security] error with the file, and is repaired", async () => {
+    const adminOpen = report("sec-admin-open");
+    const s = fakeSandbox((files) => (files.find((f) => f.path === "app/api/admin/users/route.ts")?.content.includes("requireAdmin") ? SECURE : adminOpen));
+    const prompts: string[] = [];
+    const fixedRoute = file("app/api/admin/users/route.ts", 'import { NextResponse } from "next/server";\nimport { requireAdmin, unauthorized } from "@/lib/session";\nexport async function GET(req: Request) { const a = await requireAdmin(req); if (!a) return unauthorized(); return NextResponse.json([]); }');
+    const p0 = { ...parts(), backend: parts().backend + file("app/api/admin/users/route.ts", "export async function GET() { return Response.json([]); }") };
+    const o = await verifyAndRepair({ spec: "x", parts: p0 }, deps(s.sandbox, async (p) => (prompts.push(p), fixedRoute)).d);
+    expect(o).toMatchObject({ status: "passed", ok: true });
+    expect(prompts[0]).toContain("[security admin-access] [critical] Admin API routes need a real admin session. GET with forged session cookie answered 200");
+    expect(prompts[0]).toContain("app/api/admin/users/route.ts"); // the file is shown to the model
+    expect(prompts[0]).toContain("requireAdmin(req)");
+    expect(o.security!.blocked).toBe(false);
+  });
+
+  it("the Fixer cannot 'fix' a finding by rewriting the security libraries", async () => {
+    const adminOpen = report("sec-admin-open");
+    const s = fakeSandbox(() => adminOpen);
+    const weaken = file("lib/session.ts", "export const requireAdmin = async () => ({ id: 'anyone' });") + file("lib/security.ts", "export const rateLimit = () => ({ ok: true, retryAfter: 0 });");
+    const o = await verifyAndRepair({ spec: "x", parts: parts() }, deps(s.sandbox, async () => weaken, { maxRepairs: 1 }).d);
+    expect(o.status).toBe("unfixed");
+    for (const run of s.runs) {
+      const session = run.files.find((f) => f.path === "lib/session.ts");
+      expect(session?.content ?? "").not.toContain("anyone");
+    }
   });
 });
 

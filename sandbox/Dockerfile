@@ -10,7 +10,7 @@ RUN apt-get update \
 # a normal user: the generated project is untrusted code and must not run as root
 RUN useradd --create-home --uid 10001 runner
 WORKDIR /opt/runner
-COPY runner.mjs ./runner.mjs
+COPY runner.mjs probes.mjs ./
 
 USER runner
 ENV RUNNER_TMP=/tmp NEXT_TELEMETRY_DISABLED=1

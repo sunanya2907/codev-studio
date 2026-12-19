@@ -5,6 +5,7 @@ import { JobAbortedError, makeCallAI, type CallAI, type GenerateFn } from "@/lib
 import type { Parts } from "@/lib/build/fixes";
 import type { runBuildPipeline, PipelineResult } from "@/lib/build/pipeline";
 import type { BuildQueue, JobRow } from "@/lib/build/queue";
+import type { SecuritySummary } from "@/lib/build/security/gate";
 import { failureReport, type VerifyOutcome } from "@/lib/build/verify-loop";
 import { AiUnavailableError } from "@/lib/ai/types";
 
@@ -114,6 +115,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
 
       // ---- prove it: compile it, run it, repair it. A paid build is only DONE when the LAST check passed. ----
       let verified: { status: "passed" | "skipped"; repairs?: number; degraded?: boolean } | undefined;
+      let security: SecuritySummary | null = null;
       if (payload.tier !== "FREE") {
         if (deps.verify) {
           const outcome = await deps.verify({ buildId: job.historyId, spec: result.spec, parts: { frontend: result.frontend, backend: result.backend, database: result.database }, deadline, emit, callAI });
@@ -134,6 +136,8 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
           }
           result = { ...result, ...outcome.parts };
           verified = { status: "passed", repairs: Math.max(0, outcome.rounds.length - 1), degraded: outcome.degraded };
+          security = outcome.security;
+          if (security?.blocked) log.log("BUILD SECURITY GATE: not publishable", job.id, JSON.stringify(security.reasons));
         } else {
           result = { ...result, qa: UNVERIFIED_NOTICE + result.qa };
           verified = { status: "skipped" };
@@ -160,6 +164,8 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
         pagesPending: result.pagesPending,
         aiProviders: providersUsed,
         ...(verified ? { verified } : {}),
+        // what the security gate found (probes, dependency audit, secrets). blocked = must not be published until fixed.
+        ...(security ? { security } : {}),
       });
       await flush();
       await queue.finish(job.id, workerId, "DONE");

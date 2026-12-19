@@ -220,7 +220,7 @@ describe("payload parsing", () => {
 // Phase 1c: a paid build is only DONE when the compile-and-run check passed
 const PARTS = { frontend: "FIXED-F", backend: "FIXED-B", database: "FIXED-D" };
 const outcome = (over: Partial<VerifyOutcome> = {}): VerifyOutcome => ({
-  status: "passed", ok: true, parts: PARTS, degraded: false, errors: [], report: null, message: "The build compiled and ran after 1 repair round(s).",
+  status: "passed", ok: true, parts: PARTS, degraded: false, security: null, errors: [], report: null, message: "The build compiled and ran after 1 repair round(s).",
   rounds: [{ round: 0, ok: false, errors: 1, ms: 1, steps: [], fixed: ["app/page.tsx"] }, { round: 1, ok: true, errors: 0, ms: 1, steps: [], fixed: [] }],
   ...over,
 });
@@ -237,6 +237,13 @@ describe("verification (Phase 1c)", () => {
     expect(eventsOf().at(-1)).toMatchObject({ type: "done", verified: { status: "passed", repairs: 1, degraded: false } });
     const input = (verify.mock.calls[0] as unknown as [{ spec: string; parts: unknown; buildId: string }])[0];
     expect(input).toMatchObject({ buildId: "h1", spec: "S", parts: { frontend: "F", backend: "B", database: "D" } });
+  });
+
+  it("the done event carries the security gate verdict (so a deploy step can refuse a blocked build)", async () => {
+    const security = { probes: { passed: 13, failed: 0, skipped: 1, warnings: [] }, audit: { counts: { critical: 0, high: 3, moderate: 2, low: 0 }, blocking: 0, accepted: 3 }, secrets: { blocking: 0, testKeys: 0 }, blocked: false, reasons: [] };
+    const { d } = deps({ verify: async () => outcome({ security }) });
+    await runJob(job, d);
+    expect(eventsOf().at(-1)).toMatchObject({ type: "done", security });
   });
 
   it("a build that FAILS the check is never DONE: draft kept, token refunded once, clear message, job FAILED", async () => {

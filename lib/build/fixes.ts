@@ -1,7 +1,7 @@
 // Applies the files a Fixer agent returns to the project's parts (frontend / backend / database blobs, as stored in the history).
 // The Fixer is an AI: it can return anything, so every file is checked before it is accepted.
 import { parseFiles, serializeFiles, type GenFile } from "@/lib/files";
-import { safeProjectPath, scaffoldOwnedPaths } from "@/lib/project";
+import { fixerProtectedPaths, safeProjectPath } from "@/lib/project";
 
 export type Parts = { frontend: string; backend: string; database: string };
 
@@ -20,7 +20,7 @@ const SCHEMA = "prisma/schema.prisma";
 const isBackendPath = (p: string) => /^(app\/api\/|lib\/|prisma\/|server\/)/.test(p);
 
 export function applyFixes(parts: Parts, answer: string, appName = "My App"): FixResult {
-  const owned = scaffoldOwnedPaths(appName);
+  const owned = fixerProtectedPaths(appName);
   const front = new Map(parseFiles(parts.frontend, "app/page.tsx").map((f) => [f.path, f] as const));
   const back = new Map(parseFiles(parts.backend, "app/api/route.ts").map((f) => [f.path, f] as const));
   let database = parts.database;

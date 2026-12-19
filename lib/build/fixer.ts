@@ -1,8 +1,8 @@
 // The Fixer agent: gets what the sandbox found wrong and returns ONLY the files it changed.
 import { contractSections } from "@/lib/contract";
 import type { GenFile } from "@/lib/files";
-import { PINNED_VERSIONS, scaffoldFiles } from "@/lib/scaffold";
-import { AI_MAY_REPLACE_PATHS } from "@/lib/project";
+import { PINNED_VERSIONS } from "@/lib/scaffold";
+import { fixerProtectedPaths } from "@/lib/project";
 import { applyFixes, type FixResult, type Parts } from "@/lib/build/fixes";
 import type { CallAI } from "@/lib/build/ai-call";
 import type { BuildError } from "@/lib/build/verify-types";
@@ -50,8 +50,21 @@ export function selectContext(files: GenFile[], errors: BuildError[], budget = C
   return out;
 }
 
+/** Added to the prompt only when the errors are security findings: how to fix them with the platform's own helpers. */
+const SECURITY_RULES = [
+  "",
+  "SECURITY FINDINGS: the errors marked [security] come from REAL attacks sent to the running site, and the ones marked [secrets] from a scan of the code. Fix them with the platform's helpers (already in the project, do not rewrite them):",
+  "- lib/session.ts: requireAdmin(req) returns the admin user or null, getCurrentUser(req) returns the signed-in user or null, unauthorized() and forbidden() build the 401 and 403 answers. Every route under /api/admin/ must call requireAdmin FIRST and return unauthorized() when it gives null. A route that only checks that a cookie exists is broken: the cookie must be verified (requireAdmin and getCurrentUser do that).",
+  "- lib/security.ts: rateLimit(key, max, windowMs) returns { ok, retryAfter }. In every login, register and forgot-password route call it first, for example rateLimit('login:' + clientIp(req), 5, 60_000), and answer with tooMany(retryAfter) (a 429) when ok is false. safeRedirect(target, fallback) must be used for ANY redirect whose target comes from the request (next, redirect, returnTo ...). sameOrigin(req) checks the origin.",
+  "- Never return password hashes: select only the safe fields (id, email, name, role ...) or remove passwordHash before returning a user.",
+  "- Never put request data into HTML: no dangerouslySetInnerHTML with user input; render it as text so React escapes it.",
+  "- A wrong password must never create a session. Secrets and keys come from process.env, never from source code.",
+  "",
+].join("\n");
+
 export function fixerPrompt(input: FixerInput): string {
-  const owned = scaffoldFiles("x").map((f) => f.path).filter((p) => !AI_MAY_REPLACE_PATHS.has(p));
+  const security = input.errors.some((e) => e.step === "security" || e.step === "secrets") ? SECURITY_RULES : "";
+  const owned = [...fixerProtectedPaths()];
   const context = selectContext(input.files, input.errors);
   const shown = new Set(context.map((f) => f.path));
   const notShown = input.errors.filter((e) => e.file && !shown.has(e.file) && input.files.some((f) => f.path === e.file));
@@ -74,7 +87,7 @@ RULES
 7. prisma/schema.prisma must keep a model User with id, email (unique), name, passwordHash and role (String): the platform's seed script needs exactly that. Keep the generator "prisma-client-js" and the datasource provider "postgresql" with url env("DATABASE_URL") unchanged.
 8. A page or API route that crashes at runtime must be fixed in that file: never assume a fetch returned data (use optional chaining and defaults), never assume a list is not empty.
 9. Keep every existing export that other files rely on (default page components, GET / POST / PUT / DELETE handlers).
-${input.attempt >= 1 ? `\nEarlier repair attempts did not fully work, so the errors below are what REMAINS. Look carefully at imports, exact types and file paths before you answer.\n` : ""}${input.rejected?.length ? `\nYour previous answer contained files that were refused: ${input.rejected.map((r) => `${r.path} (${r.reason})`).join("; ")}. Do not repeat that.\n` : ""}
+${security}${input.attempt >= 1 ? `\nEarlier repair attempts did not fully work, so the errors below are what REMAINS. Look carefully at imports, exact types and file paths before you answer.\n` : ""}${input.rejected?.length ? `\nYour previous answer contained files that were refused: ${input.rejected.map((r) => `${r.path} (${r.reason})`).join("; ")}. Do not repeat that.\n` : ""}
 ERRORS (${input.errors.length})
 ${errorLines}
 ${notShown.length ? `\n(The files for these errors are too large to show: ${[...new Set(notShown.map((e) => e.file))].join(", ")}. Return a complete corrected file only if you are certain of it.)\n` : ""}

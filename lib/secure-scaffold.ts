@@ -59,6 +59,16 @@ export function middleware(req: NextRequest) {
   if (isApi && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !/^\\/api\\/(webhooks?|stripe|razorpay)(\\/|$)/.test(pathname) && !sameSite(req)) {
     return harden(NextResponse.json({ error: "Cross-site request blocked." }, { status: 403 }));
   }
+  // Request size: an oversized JSON body can exhaust memory while it is parsed and validated (a known denial-of-service against
+  // zod 3 and most body parsers). Uploads get a larger limit, everything else 1 MB. Webhooks are exempt (their senders sign them).
+  if (isApi && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !/^\\/api\\/(webhooks?|stripe|razorpay)(\\/|$)/.test(pathname)) {
+    const limit = /^\\/api\\/(uploads?|files?)(\\/|$)/.test(pathname) ? 8_000_000 : 1_000_000;
+    const length = Number(req.headers.get("content-length") || 0);
+    if (length > limit) return harden(NextResponse.json({ error: "The request is too large." }, { status: 413 }));
+    if (!req.headers.get("content-length") && (req.headers.get("transfer-encoding") || "").includes("chunked")) {
+      return harden(NextResponse.json({ error: "Please send the request with a Content-Length." }, { status: 411 }));
+    }
+  }
   if (pathname.startsWith("/api/admin/") && !hasSession) {
     return harden(NextResponse.json({ error: "Please sign in." }, { status: 401 }));
   }

@@ -4,9 +4,10 @@
 import fs from "node:fs";
 import { assembleProject } from "@/lib/project";
 import { applyQualityBackend, applyQualityFrontend } from "@/lib/quality";
+import { FAKE } from "../tests/fixtures/fake-secrets";
 
-export type Variant = "good" | "type-error" | "missing-module" | "syntax-error" | "schema-error" | "runtime-crash" | "api-crash" | "nodb" | "build-boundary" | "build-suspense" | "build-prerender";
-export const VARIANTS: Variant[] = ["good", "type-error", "missing-module", "syntax-error", "schema-error", "runtime-crash", "api-crash", "nodb", "build-boundary", "build-suspense", "build-prerender"];
+export type Variant = "good" | "type-error" | "missing-module" | "syntax-error" | "schema-error" | "runtime-crash" | "api-crash" | "nodb" | "build-boundary" | "build-suspense" | "build-prerender" | "secure" | "sec-admin-open" | "sec-login" | "sec-redirect" | "sec-xss" | "sec-leak" | "sec-secret";
+export const VARIANTS: Variant[] = ["good", "type-error", "missing-module", "syntax-error", "schema-error", "runtime-crash", "api-crash", "nodb", "build-boundary", "build-suspense", "build-prerender", "secure", "sec-admin-open", "sec-login", "sec-redirect", "sec-xss", "sec-leak", "sec-secret"];
 
 const file = (path: string, body: string) => `=== FILE: ${path} ===\n${body}\n\n`;
 
@@ -29,8 +30,29 @@ export function sampleProject(variant: Variant = "good") {
   if (variant === "nodb" || variant.startsWith("build-")) itemsApi = `import { NextResponse } from "next/server";\nexport const dynamic = "force-dynamic";\nexport async function GET() { return NextResponse.json([{ id: "1", title: "Tea", price: 120 }]); }`;
   if (variant === "api-crash") itemsApi = `import { NextResponse } from "next/server";\nimport { db } from "@/lib/db";\nexport const dynamic = "force-dynamic";\nexport async function GET() { const items = await (db as unknown as { product: { findMany: () => Promise<unknown[]> } }).product.findMany(); return NextResponse.json(items); }`;
 
+  // ---- security variants: no database needed, so the probes can run for real anywhere. "secure" uses the platform's helpers correctly;
+  // every "sec-*" variant has exactly ONE flaw that an AI could plausibly write.
+  let extraBackend = "";
+  if (variant === "secure" || variant.startsWith("sec-")) {
+    itemsApi = `import { NextResponse } from "next/server";\nexport const dynamic = "force-dynamic";\nexport async function GET() { return NextResponse.json([{ id: "1", title: "Tea", price: 120${variant === "sec-leak" ? ', passwordHash: "$2a$10$abcdefghijklmnopqrstuv"' : ""} }]); }`;
+    const adminRoute = variant === "sec-admin-open"
+      ? `import { NextResponse } from "next/server";\nexport const dynamic = "force-dynamic";\n// forgot to verify the session: the middleware only checks that a cookie EXISTS\nexport async function GET() { return NextResponse.json([{ id: "1", email: "admin@example.com" }]); }`
+      : `import { NextResponse } from "next/server";\nimport { requireAdmin, unauthorized } from "@/lib/session";\nexport const dynamic = "force-dynamic";\nexport async function GET(req: Request) { const admin = await requireAdmin(req); if (!admin) return unauthorized(); return NextResponse.json([{ id: admin.id }]); }`;
+    const loginRoute = variant === "sec-login"
+      ? `import { NextResponse } from "next/server";\nexport const dynamic = "force-dynamic";\nexport async function POST() { return NextResponse.json({ error: "Wrong email or password." }, { status: 401 }); }`
+      : `import { NextResponse } from "next/server";\nimport { clientIp, rateLimit, tooMany } from "@/lib/security";\nexport const dynamic = "force-dynamic";\nexport async function POST(req: Request) { const rl = rateLimit("login:" + clientIp(req), 5, 60_000); if (!rl.ok) return tooMany(rl.retryAfter); return NextResponse.json({ error: "Wrong email or password." }, { status: 401 }); }`;
+    const goRoute = variant === "sec-redirect"
+      ? `import { NextResponse } from "next/server";\nexport const dynamic = "force-dynamic";\nexport async function GET(req: Request) { const next = new URL(req.url).searchParams.get("next"); return NextResponse.redirect(new URL(next ?? "/", req.url)); }`
+      : `import { NextResponse } from "next/server";\nimport { safeRedirect } from "@/lib/security";\nexport const dynamic = "force-dynamic";\nexport async function GET(req: Request) { const next = new URL(req.url).searchParams.get("next"); return NextResponse.redirect(new URL(safeRedirect(next, "/"), req.url)); }`;
+    extraBackend = file("app/api/admin/users/route.ts", adminRoute) + file("app/api/auth/login/route.ts", loginRoute) + file("app/api/go/route.ts", goRoute);
+    extra += file("app/search/page.tsx", variant === "sec-xss"
+      ? `export const dynamic = "force-dynamic";\nexport default async function Search({ searchParams }: { searchParams: Promise<{ q?: string }> }) { const { q } = await searchParams; return <main><div dangerouslySetInnerHTML={{ __html: "You searched for: " + (q ?? "") }} /></main>; }`
+      : `export const dynamic = "force-dynamic";\nexport default async function Search({ searchParams }: { searchParams: Promise<{ q?: string }> }) { const { q } = await searchParams; return <main><p>You searched for: {q}</p></main>; }`);
+  }
+  if (variant === "sec-secret") home = `const STRIPE_KEY = "${FAKE.stripeLive()}";\nexport default function Home() { return <main className="p-6"><h1>Shop</h1><p>{STRIPE_KEY.length}</p></main>; }`;
+
   const frontend = applyQualityFrontend(file("app/page.tsx", home) + file("app/login/page.tsx", `"use client";\nimport AuthShell from "@/components/AuthShell";\nexport default function Login() { return <AuthShell><p>Sign in</p></AuthShell>; }`) + extra, true);
-  const backend = applyQualityBackend(file("app/api/items/route.ts", itemsApi));
+  const backend = applyQualityBackend(file("app/api/items/route.ts", itemsApi) + extraBackend);
   return assembleProject({ spec: "# Software Requirements Specification: Corner Shop\n", qa: "qa", flow: "", frontend, backend, database: schema });
 }
 

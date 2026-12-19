@@ -1,0 +1,32 @@
+{
+  "_readme": "Known advisories in the dependencies that every generated website ships with, and why they are ACCEPTED for now. A high or critical advisory that is not listed here (or whose reviewBy date has passed) blocks publishing and fails CI. Review this file whenever it fails, and before every reviewBy date.",
+  "entries": [
+    {
+      "id": "GHSA-mrhx-c7xc-m3w5",
+      "package": "zod",
+      "severity": "high",
+      "title": "Zod can exhaust memory while validating oversized constrained collections",
+      "reason": "Fixed only in zod 4 (no patch exists in the 3.x line). Zod 4 changes the API that the AI agents write against, so the migration needs its own benchmarked step.",
+      "mitigation": "The generated site's middleware refuses request bodies over 1 MB (413) before any route parses them; the sandbox probe 'body-limit' checks this on every build.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "id": "GHSA-6g55-p6wh-862q",
+      "package": "postcss",
+      "severity": "high",
+      "title": "PostCSS: arbitrary file read via attacker-controlled sourceMappingURL in CSS comments",
+      "reason": "The vulnerable copy is the one bundled inside Next.js 15 (the project's own postcss is patched). The flaw needs attacker-controlled CSS at BUILD time; a deployed site never processes CSS. Fixed only by upgrading to Next 16.",
+      "mitigation": "Generated sites build only CSS written by the AI agents and the platform; the build runs in a throw-away sandbox container.",
+      "reviewBy": "2027-03-31"
+    },
+    {
+      "id": "GHSA-r28c-9q8g-f849",
+      "package": "postcss",
+      "severity": "high",
+      "title": "PostCSS: path traversal in previous source map auto-loading",
+      "reason": "Same as GHSA-6g55-p6wh-862q: the copy bundled inside Next.js 15, build-time only, fixed only by Next 16.",
+      "mitigation": "Same as GHSA-6g55-p6wh-862q.",
+      "reviewBy": "2027-03-31"
+    }
+  ]
+}

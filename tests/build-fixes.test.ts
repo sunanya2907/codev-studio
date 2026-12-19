@@ -49,6 +49,12 @@ describe("applyFixes", () => {
     expect(r.parts).toEqual(parts()); // nothing changed, not even formatting
   });
 
+  it("refuses the code-injected security libraries too (a 'fix' must never weaken requireAdmin or rateLimit)", () => {
+    const r = applyFixes(parts(), file("lib/session.ts", "export const requireAdmin = async () => ({ id: 'anyone' });") + file("lib/security.ts", "export const rateLimit = () => ({ ok: true, retryAfter: 0 });") + file("lib/gateway.ts", "export {}"));
+    expect(r.applied).toEqual([]);
+    expect(r.rejected.map((x) => x.path).sort()).toEqual(["lib/gateway.ts", "lib/security.ts", "lib/session.ts"]);
+  });
+
   it("an answer without file markers is not read as a file", () => {
     const r = applyFixes(parts(), "Sure! I changed the import to a relative path.");
     expect(r.applied).toEqual([]);

@@ -5,6 +5,8 @@ import type { CallAI } from "@/lib/build/ai-call";
 import { describeErrors, parseReport } from "@/lib/build/error-parser";
 import { requestFix } from "@/lib/build/fixer";
 import type { Parts } from "@/lib/build/fixes";
+import { securitySummary, type SecuritySummary } from "@/lib/build/security/gate";
+import { blockingSecrets, scanSecrets, secretsToErrors, type SecretFinding } from "@/lib/build/security/secrets";
 import { SandboxError, type BuildError, type RunnerReport, type Sandbox, type VerifyReport } from "@/lib/build/verify-types";
 import { assembleProject } from "@/lib/project";
 
@@ -29,6 +31,8 @@ export type VerifyOutcome = {
   report: VerifyReport | null;
   /** The passing check ran without a database (development machine): weaker proof. */
   degraded: boolean;
+  /** Everything the security gate knows about the delivered build (probes, dependency audit, secrets). `blocked` = do not publish. */
+  security: SecuritySummary | null;
   message: string;
 };
 
@@ -59,6 +63,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
   let rejected: { path: string; reason: string }[] = [];
   let noChangeStreak = 0;
   let last: VerifyReport | null = null;
+  let lastSecrets: SecretFinding[] = [];
 
   const finish = (status: VerifyOutcome["status"], message: string): VerifyOutcome => ({
     status,
@@ -68,6 +73,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     errors: last?.errors ?? [],
     report: last,
     degraded: !!last?.degraded,
+    security: last ? securitySummary(last, lastSecrets) : null,
     message,
   });
 
@@ -79,8 +85,14 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     deps.emit({ type: "verify", status: "start", round });
     const t0 = now();
 
+    // ---- cheap first: a hardcoded key is repaired before any sandbox time is spent on a project that must change anyway ----
+    lastSecrets = scanSecrets(project.files);
+    const leaked = blockingSecrets(lastSecrets);
+
     // ---- one check in the sandbox (one retry when the sandbox itself fails in a way that can pass) ----
-    let raw: RunnerReport | null = null;
+    let raw: RunnerReport | null = leaked.length
+      ? { version: 1, ok: false, degraded: false, durationMs: 0, node: process.version, files: project.files.length, pages: [], steps: [{ name: "secrets", status: "failed", ms: 0, output: leaked.map((l) => `${l.file}:${l.line} ${l.rule} ${l.masked}`).join("\n") }] }
+      : null;
     let sandboxError: SandboxError | Error | null = null;
     for (let attempt = 0; attempt < 2 && !raw; attempt++) {
       try {
@@ -94,7 +106,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     }
     if (!raw) return finish("infrastructure", `The build sandbox failed: ${sandboxError?.message ?? "unknown problem"}`);
 
-    const errors = parseReport(raw, paths);
+    const errors = leaked.length ? secretsToErrors(leaked) : parseReport(raw, paths);
     last = { ...raw, errors };
     const record: RoundRecord = { round, ok: raw.ok, errors: errors.length, ms: now() - t0, steps: raw.steps.map((s) => ({ name: s.name, status: s.status })), fixed: [] };
     rounds.push(record);

@@ -1,7 +1,7 @@
 // Turns the raw output of the runner's steps into a short list of "file:line: what is wrong".
 // Written against REAL outputs (tests/fixtures/runner-reports/*.json, captured by running the runner on projects with known
 // defects). Anything it does not recognise still becomes an error with the tail of the output, so nothing is ever lost.
-import type { BuildError, RunnerReport, StepResult } from "@/lib/build/verify-types";
+import type { BuildError, RunnerReport, SecurityProbe, StepResult } from "@/lib/build/verify-types";
 
 const MAX_ERRORS = 25;
 const MAX_MESSAGE = 700;
@@ -167,16 +167,40 @@ export function parseStepErrors(step: StepResult, files: string[] = []): BuildEr
       return parseSeed(step);
     case "smoke":
       return parseSmoke(step, files);
+    case "security":
+      return [err("security", clean(step.output).trim().slice(0, MAX_MESSAGE))];
     default:
       return [err(step.name, clean(step.output).trim().slice(-600))];
   }
+}
+
+/**
+ * Probes whose failure cannot be fixed by changing the generated code: the check is done by the platform's own middleware, so a
+ * failure means the platform is broken (or something bypasses it), and asking the AI to rewrite routes would only waste money.
+ */
+const PLATFORM_PROBES = new Set(["csrf", "headers", "body-limit"]);
+
+/** Failed critical / high probes as errors (what the Fixer must repair). The probe's own words say what request was sent. */
+export function securityErrors(probes: SecurityProbe[], files: string[] = []): BuildError[] {
+  const out: BuildError[] = [];
+  for (const p of probes) {
+    if (p.status !== "fail" || !(p.severity === "critical" || p.severity === "high")) continue;
+    const route = p.route?.replace(/^(GET|POST|PUT|PATCH|DELETE)\s+/, "");
+    out.push(err("security", `[${p.severity}] ${p.title}. ${p.evidence ?? ""}`.trim(), { file: route ? fileOfRoute(route, files) : undefined, code: p.id, fixable: !PLATFORM_PROBES.has(p.id) }));
+  }
+  return out;
 }
 
 /** All errors of a report: de-duplicated, most useful first, capped. */
 export function parseReport(report: RunnerReport, files: string[] = []): BuildError[] {
   if (report.ok) return [];
   const all: BuildError[] = [];
-  for (const step of report.steps) if (step.status === "failed") all.push(...parseStepErrors(step, files));
+  for (const step of report.steps) {
+    if (step.status !== "failed") continue;
+    // The security step is described by the structured probe results, not by its text.
+    if (step.name === "security" && report.security) all.push(...securityErrors(report.security.probes, files));
+    else all.push(...parseStepErrors(step, files));
+  }
   if (!all.length) all.push(err("runner", "The check failed without a reason.", { fixable: false }));
   const seen = new Set<string>();
   const unique = all.filter((e) => {
