@@ -79,7 +79,7 @@ export function findModel(schema, names) {
   return null;
 }
 
-const fieldOf = (model, names) => {
+export const fieldOf = (model, names) => {
   if (!model) return null;
   for (const n of names) {
     const f = model.fields.find((x) => !x.isRelation && x.name.toLowerCase() === n.toLowerCase());
@@ -224,7 +224,7 @@ export function contractShape(spec, method, path) {
 }
 
 /** A realistic value for a field, chosen by its name (and type hint). */
-function valueFor(key, hint, ctx) {
+export function valueFor(key, hint, ctx) {
   if (ctx.overrides && key in ctx.overrides) return ctx.overrides[key];
   const k = key.toLowerCase();
   const h = String(hint || "").toLowerCase();
@@ -297,8 +297,8 @@ const short = (v, n = 220) => {
   const s = typeof v === "string" ? v : JSON.stringify(v);
   return s && s.length > n ? s.slice(0, n) + "..." : s ?? "";
 };
-const ident = (s) => `"${String(s).replace(/"/g, '""')}"`;
-const lit = (v) => (v === null || v === undefined ? "NULL" : `'${String(v).replace(/'/g, "''")}'`);
+export const ident = (s) => `"${String(s).replace(/"/g, '""')}"`;
+export const lit = (v) => (v === null || v === undefined ? "NULL" : `'${String(v).replace(/'/g, "''")}'`);
 
 /** First object (depth-first) for which pred is true. */
 export function findDeep(v, pred, depth = 0) {
@@ -359,6 +359,7 @@ export async function runJourneys({ base, files, admin = null, sql = null, fetch
   const R = routeTable(files);
   const spec = files.find((f) => f.path === "SRS.md")?.content ?? "";
   const schema = parsePrismaSchema(files.find((f) => f.path === "prisma/schema.prisma")?.content ?? "");
+  const insertRow = rowInserter(schema, sql);
   const J = (id, title, severity, status, extra = {}) => journeys.push({ id, title, severity, status, ...extra });
   // attacks join the security probes (the gate blocks on them); group "journey" tells them apart from the anonymous probes
   const A = (id, title, severity, status, extra = {}) => attacks.push({ id, title, severity, status, group: "journey", ...extra });
@@ -843,6 +844,11 @@ export async function runJourneys({ base, files, admin = null, sql = null, fetch
       J("admin-product-delete", "The administrator can remove a product", crashed(d) ? "high" : "medium", ok2(d.status) && gone ? "pass" : "fail", { route: tpl, evidence: ok2(d.status) && gone ? undefined : ok2(d.status) ? "The delete answered OK but the product is still listed." : describe("DELETE", url, d) });
     }
   }
+}
+
+/** Writes test rows straight into the database, from the project's own schema (used by the journeys and by browser.mjs). */
+export function rowInserter(schema, sql) {
+  return insertRow;
 
   /** Inserts a valid row (and the parents its required relations need) straight into the database. */
   async function insertRow(model, overrides = {}, depth = 0) {

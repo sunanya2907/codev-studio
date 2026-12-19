@@ -36,7 +36,7 @@ export const UX_RULES = `
 UX QUALITY RULES (mandatory, each one is checked by code after the build):
 - AUTH PAGES: /login, /register, /forgot-password, /reset-password and /admin/login MUST be wrapped in the provided shell: import AuthShell from "@/components/AuthShell"; and render <AuthShell>...your page...</AuthShell> (the default export of the page returns it). AuthShell already draws a visible "Back" button (top left) and a Close "X" button (top right) and closes on the Esc key, so a visitor is never trapped on a login page. Do NOT write components/AuthShell.tsx. Besides that, every auth card has a "Back to home" text link, cross links (login <-> register, "Forgot password?"), a show/hide password button, proper autoComplete attributes, inline field errors and a submit button that is disabled and shows a spinner while the request runs (no double submit).
 - AFTER LOGIN: go to the validated "next" query value (must start with a single "/", never "//" or a full URL) otherwise /dashboard. Logout calls POST /api/auth/logout then goes to "/".
-- MODALS / DRAWERS / POPUPS / LIGHTBOXES (cart drawer, quick view, confirm dialog, image viewer, mobile menu): each has a visible X close button with aria-label, closes on the Esc key and on a click on the dark backdrop, locks page scroll while open and ALWAYS unlocks it on close/unmount, and returns focus. Destructive actions (delete, cancel order, clear cart) ask for confirmation in an in-page dialog (never window.confirm / alert).
+- MODALS / DRAWERS / POPUPS / LIGHTBOXES (cart drawer, quick view, confirm dialog, image viewer, mobile menu): each has a visible X close button with aria-label, closes on the Esc key and on a click on the dark backdrop, locks page scroll while open and ALWAYS unlocks it on close/unmount, and returns focus. The dialog element has role="dialog" aria-modal="true" and its X close button has the attribute data-close. Destructive actions (delete, cancel order, clear cart) ask for confirmation in an in-page dialog (never window.confirm / alert).
 - EVERY PAGE except home has a clear way back: breadcrumb or "Back" link. Detail pages have "Back to <list>". Dashboards and admin pages have the sidebar/navbar with a Home link and Log out.
 - NO DEAD UI: every button has a working onClick or type="submit" inside a form; every link has a real href to a page that EXISTS in this build (never href="#" or empty); every navbar/footer/sidebar item opens a page you built; every list renders from data with a stable key; every list has an empty state; every request has loading and error states. Do not leave "coming soon" placeholders.
 - Forms validate on the client with the same rules as the server, show the server's error message, and give success feedback. Inputs are at least 16px (text-base) so phones do not zoom.
@@ -45,6 +45,7 @@ UX QUALITY RULES (mandatory, each one is checked by code after the build):
 
 export const SHOP_RULES = `
 SHOP RULES (this app sells things; the cart must be perfect):
+- TEST MARKERS (mandatory attributes; the automatic browser test finds the cart by them, whatever the wording or language): every Add-to-cart button has data-cart-add={product.id}; the navbar badge element that shows the number has data-cart-count={count} (always rendered, also when it is 0); each line of /cart has data-cart-line={item.id}; the element that wraps the quantity stepper has data-cart-qty={item.qty} and contains the minus button first, then the number, then the plus button; each Remove button has data-cart-remove={item.id}; the button that places the order on /checkout has data-checkout-submit; every modal or drawer close button has data-close.
 - ONE shared cart store, already written for you: import { useCart } from "@/lib/cart"; (do NOT write lib/cart.ts and NEVER keep the cart in useState of a single page, and NEVER write your own CartProvider / CartContext: the shared store needs no provider and works on every page, also in the Live Preview, which does not run app/layout.tsx). const { items, count, total, add, setQty, remove, clear } = useCart(); add({ id, name, price, image }) adds one unit (or +1 when it is already in the cart), setQty(id, qty), remove(id). It survives page changes and reloads and shows the same items everywhere. price is only for display.
 - An "Add to cart" button exists on EVERY place a product appears (home featured products, list cards, search results, detail page) and always calls add() with the full product snapshot (id, name, price, image). After adding, show clear feedback (button shows "Added", a toast, or the cart drawer opens). Out-of-stock products show a disabled "Out of stock" button.
 - The Navbar shows a cart icon with a live item-count badge (from useCart().count) that links to /cart.
@@ -140,6 +141,7 @@ export default function AuthShell({ children, home = "/" }: { children: ReactNod
         <button
           type="button"
           onClick={goBack}
+          data-back
           aria-label="Go back"
           className="pointer-events-auto inline-flex h-11 items-center gap-2 rounded-full border border-white/15 bg-black/60 px-4 text-sm font-medium text-white backdrop-blur transition hover:bg-black/80 focus:outline-none focus:ring-2 focus:ring-white/60"
         >
@@ -149,6 +151,7 @@ export default function AuthShell({ children, home = "/" }: { children: ReactNod
         <button
           type="button"
           onClick={close}
+          data-close
           aria-label="Close and go to the home page"
           className="pointer-events-auto inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur transition hover:bg-black/80 focus:outline-none focus:ring-2 focus:ring-white/60"
         >

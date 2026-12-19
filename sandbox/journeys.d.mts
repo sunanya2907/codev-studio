@@ -40,3 +40,8 @@ export function runJourneys(opts: {
   timeoutMs?: number;
 }): Promise<{ journeys: Check[]; attacks: Check[] }>;
 export function journeyVerdict(list: Pick<Check, "id" | "status" | "severity">[]): { failing: Check[]; warnings: Check[]; passed: number; skipped: number };
+export function valueFor(key: string, hint: string | undefined, ctx: Record<string, unknown>): unknown;
+export function fieldOf(model: SchemaModel | null, names: string[]): SchemaField | null;
+export function ident(s: string): string;
+export function lit(v: unknown): string;
+export function rowInserter(schema: Schema, sql: ((query: string) => Promise<Record<string, unknown>[]>) | null): (model: SchemaModel, overrides?: Record<string, unknown>) => Promise<{ id: string; row: Record<string, unknown> }>;

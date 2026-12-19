@@ -1,5 +1,6 @@
 import "server-only";
 // Wires the real database, billing and AI into the job runner and the worker loop.
+import { browserEnforced } from "@/lib/build/browser";
 import { randomBytes } from "node:crypto";
 import { hostname } from "node:os";
 import { db } from "@/lib/db";
@@ -34,7 +35,7 @@ export function runnerDeps(workerId: string): RunnerDeps {
     report: (err) => void reportError(err, { source: "server", route: "/worker/build", method: "JOB" }),
     // Compile-and-run check with automatic repair; null = verification is off (see VERIFY_SANDBOX in .env.example)
     verify: sandbox
-      ? (i) => verifyAndRepair({ spec: i.spec, parts: i.parts }, { sandbox, callAI: i.callAI, emit: i.emit, deadline: i.deadline, maxRepairs: Number(process.env.VERIFY_MAX_REPAIRS) || undefined })
+      ? (i) => verifyAndRepair({ spec: i.spec, parts: i.parts }, { sandbox, callAI: i.callAI, emit: i.emit, deadline: i.deadline, maxRepairs: Number(process.env.VERIFY_MAX_REPAIRS) || undefined, browserEnforce: browserEnforced() })
       : null,
     // The code of a build that could not be verified stays visible as a draft (the row is closed and refunded right after)
     saveDraft: async (historyId, userId, d) => {

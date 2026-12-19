@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { runSecurityProbes, summarizeAudit } from "./probes.mjs";
 import { journeyVerdict, runJourneys } from "./journeys.mjs";
+import { runBrowser } from "./browser.mjs";
 
 const IS_WIN = process.platform === "win32";
 const MAX_FILES = 3000;
@@ -47,14 +48,17 @@ function killTree(child) {
 }
 
 /** Runs a command, returns { code, output, timedOut, ms }. Never throws. */
-function run(cmd, args, { cwd, env, timeoutMs = 300_000 }) {
+function run(cmd, args, { cwd, env, timeoutMs = 300_000, detaches = false }) {
   return new Promise((resolve) => {
     const started = Date.now();
     let output = "";
     let timedOut = false;
     let child;
     try {
-      child = spawn(cmd, args, { cwd, env, shell: IS_WIN, detached: !IS_WIN, stdio: ["ignore", "pipe", "pipe"] });
+      // Windows: npm and npx are .cmd files and need a shell. Real programs (psql, initdb, node) must NOT get one: the shell would
+      // split "C:\\Program Files" and every SQL text at its spaces and quotes.
+      const shell = IS_WIN && /^(npm|npx)$/.test(cmd);
+      child = spawn(cmd, args, { cwd, env, shell, detached: !IS_WIN, windowsHide: true, stdio: detaches && IS_WIN ? "ignore" : ["ignore", "pipe", "pipe"] });
     } catch (e) {
       return resolve({ code: 127, output: `Could not start ${cmd}: ${e.message}`, timedOut: false, ms: 0 });
     }
@@ -62,8 +66,8 @@ function run(cmd, args, { cwd, env, timeoutMs = 300_000 }) {
       output += d.toString();
       if (output.length > OUTPUT_CAP * 3) output = output.slice(-OUTPUT_CAP * 2); // never grow without limit
     };
-    child.stdout.on("data", add);
-    child.stderr.on("data", add);
+    child.stdout?.on("data", add);
+    child.stderr?.on("data", add);
     const timer = setTimeout(() => {
       timedOut = true;
       killTree(child);
@@ -168,13 +172,15 @@ function writeProject(dir, project) {
 }
 
 // ---------------------------------------------------------------- temporary database
-function findPgBin() {
+export function findPgBin() {
   const exe = (n) => n + (IS_WIN ? ".exe" : "");
   const dirs = (process.env.PATH || "").split(path.delimiter);
-  try {
-    for (const v of fs.readdirSync("/usr/lib/postgresql").sort().reverse()) dirs.push(`/usr/lib/postgresql/${v}/bin`);
-  } catch {
-    /* no system postgres */
+  for (const base of IS_WIN ? [path.join(process.env.ProgramFiles || "C:\\Program Files", "PostgreSQL")] : ["/usr/lib/postgresql"]) {
+    try {
+      for (const v of fs.readdirSync(base).sort((a, b) => Number(b) - Number(a))) dirs.push(path.join(base, v, "bin"));
+    } catch {
+      /* no system postgres */
+    }
   }
   return dirs.find((d) => d && fs.existsSync(path.join(d, exe("pg_ctl"))) && fs.existsSync(path.join(d, exe("initdb"))));
 }
@@ -189,9 +195,9 @@ async function startTempPostgres(root, env) {
   const sock = path.join(root, "pgsock");
   fs.mkdirSync(sock, { recursive: true });
   const port = await freePort();
-  const init = await run(exe("initdb"), ["-D", data, "-A", "trust", "-U", "postgres", "--no-sync", "-E", "UTF8"], { cwd: root, env, timeoutMs: 60_000 });
+  const init = await run(exe("initdb"), ["-D", data, "-A", "trust", "-U", "postgres", "--no-sync", "-E", "UTF8", ...(IS_WIN ? ["--locale=C"] : [])], { cwd: root, env, timeoutMs: 60_000 });
   if (init.code !== 0) throw new Error("initdb failed: " + tail(init.output, 800));
-  const start = await run(exe("pg_ctl"), ["-D", data, "-o", `-p ${port} -k ${sock} -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off`, "-w", "-t", "40", "-l", path.join(root, "pg.log"), "start"], { cwd: root, env, timeoutMs: 60_000 });
+  const start = await run(exe("pg_ctl"), ["-D", data, "-o", `-p ${port} ${IS_WIN ? "" : `-k ${sock} `}-c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off`, "-w", "-t", "40", "-l", path.join(root, "pg.log"), "start"], { cwd: root, env, timeoutMs: 60_000, detaches: true });
   if (start.code !== 0) throw new Error("pg_ctl start failed: " + tail(start.output, 800));
   const create = await run(exe("createdb"), ["-h", "127.0.0.1", "-p", String(port), "-U", "postgres", "app"], { cwd: root, env, timeoutMs: 30_000 });
   if (create.code !== 0) throw new Error("createdb failed: " + tail(create.output, 800));
@@ -208,8 +214,10 @@ async function startTempPostgres(root, env) {
 export function psqlRunner(url, env, bin = findPgBin()) {
   const psql = bin ? path.join(bin, "psql" + (IS_WIN ? ".exe" : "")) : "psql";
   const target = String(url).replace(/\?.*$/, "");
+  // Prisma stores times in UTC. Without this, now() on a machine in another time zone plants an "expired" link hours in the future.
+  const utc = { ...env, PGTZ: "UTC" };
   return async (query) => {
-    const r = await run(psql, ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", target, "-c", `WITH t AS (${query}) SELECT coalesce(json_agg(t), '[]'::json) FROM t`], { cwd: os.tmpdir(), env, timeoutMs: 30_000 });
+    const r = await run(psql, ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", target, "-c", `WITH t AS (${query}) SELECT coalesce(json_agg(t), '[]'::json) FROM t`], { cwd: os.tmpdir(), env: utc, timeoutMs: 30_000 });
     if (r.code !== 0) throw new Error(tail(r.output, 600));
     const line = r.output.trim().split(/\r?\n/).filter(Boolean).pop() || "[]";
     return JSON.parse(line);
@@ -313,6 +321,9 @@ async function verify(project) {
   let audit = null;
   let probes = [];
   let journeys = [];
+  let browser = { available: undefined, browser: [], shots: [] };
+  // BROWSER_ENFORCE=0 in the studio arrives here as checks.browserEnforce === false: failures are reported, never a failed check
+  const browserEnforced = project.checks?.browserEnforce !== false;
 
   const record = (name, st, ms, output, extra = {}) => {
     console.error(`[runner] ${name}: ${st} (${ms} ms)`); // visible in the container log (Cloud Run) while the build runs
@@ -395,6 +406,7 @@ async function verify(project) {
         if (!up) {
           record("smoke", "failed", Date.now() - started, `The production server did not start within 60 s.\n${log}`);
           skip("journeys", "the production server did not start");
+          skip("browser", "the production server did not start");
           skip("security", "the production server did not start");
         } else {
           const { pages: pageRoutes, apis } = routesFromFiles(filePaths);
@@ -431,6 +443,24 @@ async function verify(project) {
             const v = journeyVerdict(journeys);
             record("journeys", v.failing.length ? "failed" : "ok", Date.now() - t, v.failing.length ? v.failing.map((j) => `[${j.severity}] ${j.id}${j.route ? " " + j.route : ""}: ${j.title}. ${j.evidence ?? ""}`).join("\n") : `${v.passed} journeys passed, ${v.skipped} skipped, ${v.warnings.length} warning(s).`);
           } else skip("journeys", !db ? "no database" : project.checks?.journeys === false ? "turned off for this project (a compile-test sample, not a complete site)" : "seed failed");
+          // a real browser using the site like a person (sandbox/browser.mjs). Before the probes, for the same reason as the journeys.
+          if (db && needs("seed") && project.checks?.journeys !== false && project.checks?.browser !== false) {
+            const t = Date.now();
+            try {
+              // keep a minute for the probes and the report: the browser must never cost the whole check
+              browser = await runBrowser({ base: `http://127.0.0.1:${port}`, files: project.files, sql: psqlRunner(db.url, baseEnv), budgetMs: Math.max(0, Math.min(90_000, deadline - Date.now() - 60_000)) });
+            } catch (e) {
+              browser = { available: true, shots: [], browser: [{ id: "browser", title: "Browser checks ran", severity: "medium", status: "skip", group: "browser", evidence: String(e?.message || e).slice(0, 500) }] };
+            }
+            if (!browser.available) skip("browser", browser.reason || "no browser in this sandbox");
+            else {
+              const v = journeyVerdict(browser.browser);
+              const lines = v.failing.map((j) => `[${j.severity}] ${j.id}${j.route ? " " + j.route : ""}: ${j.title}. ${j.evidence ?? ""}`).join("\n");
+              const summary = `${v.passed} browser checks passed, ${v.skipped} skipped, ${v.warnings.length} warning(s).`;
+              if (v.failing.length && browserEnforced) record("browser", "failed", Date.now() - t, lines);
+              else record("browser", "ok", Date.now() - t, v.failing.length ? `REPORT ONLY (BROWSER_ENFORCE=0): ${v.failing.length} failure(s) did not fail this check.\n${lines}\n${summary}` : summary);
+            }
+          } else skip("browser", !db ? "no database" : project.checks?.journeys === false || project.checks?.browser === false ? "turned off for this project (a compile-test sample, not a complete site)" : "seed failed");
           // real attacks against the running site (sandbox/probes.mjs)
           try {
             probes = [...attacks, ...(await runSecurityProbes({ base: `http://127.0.0.1:${port}`, files: project.files }))];
@@ -453,16 +483,23 @@ async function verify(project) {
     } else {
       skip("smoke", "build or seed failed");
       skip("journeys", "build or seed failed");
+      skip("browser", "build or seed failed");
       skip("security", "build or seed failed");
     }
   } finally {
     if (db) await db.stop().catch(() => {});
-    if (!process.env.RUNNER_KEEP) fs.rmSync(root, { recursive: true, force: true });
+    if (!process.env.RUNNER_KEEP) {
+      try {
+        fs.rmSync(root, { recursive: true, force: true, maxRetries: IS_WIN ? 10 : 0, retryDelay: 300 }); // Windows keeps files locked for a moment after a process ends
+      } catch (e) {
+        console.error("[runner] could not remove the temporary folder:", e.message); // the report matters more than the folder
+      }
+    }
   }
 
   const failed = steps.filter((s) => s.status === "failed");
   const skippedDb = steps.some((s) => s.name === "db-push" && s.status === "skipped" && /no PostgreSQL/.test(s.reason || ""));
-  return { version: 1, ok: failed.length === 0, degraded: skippedDb, durationMs: Date.now() - t0, node: process.version, files: filePaths.length, steps, pages, security: { probes, audit }, journeys };
+  return { version: 1, ok: failed.length === 0, degraded: skippedDb, durationMs: Date.now() - t0, node: process.version, files: filePaths.length, steps, pages, security: { probes, audit }, journeys, browser: browser.browser, browserShots: browser.shots, browserCapable: browser.available, browserEnforced };
 }
 
 // ---------------------------------------------------------------- main

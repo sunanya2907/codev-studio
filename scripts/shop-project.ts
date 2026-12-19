@@ -6,11 +6,14 @@
 import fs from "node:fs";
 import { assembleProject } from "@/lib/project";
 import { applyQualityBackend, applyQualityFrontend } from "@/lib/quality";
+import { BROWSER_VARIANTS, MEMORY_CART, shopPages, type BrowserVariant, type UnmarkedVariant } from "./shop-pages";
 
-export type ShopVariant = "shop" | "shop-idor" | "shop-price" | "shop-role" | "shop-reset-reuse" | "shop-logout" | "shop-admin-open" | "shop-qty" | "shop-oversell";
-export const SHOP_VARIANTS: ShopVariant[] = ["shop", "shop-idor", "shop-price", "shop-role", "shop-reset-reuse", "shop-logout", "shop-admin-open", "shop-qty", "shop-oversell"];
-/** The journey / attack id that each flawed variant must fail (and the good shop must pass). */
-export const EXPECTED_FAILURE: Record<Exclude<ShopVariant, "shop">, string[]> = {
+export { BROWSER_VARIANTS };
+export type ShopVariant = BrowserVariant | UnmarkedVariant | "shop" | "shop-idor" | "shop-price" | "shop-role" | "shop-reset-reuse" | "shop-logout" | "shop-admin-open" | "shop-qty" | "shop-oversell";
+/** The good shop and the variants with an API flaw (caught by sandbox/journeys.mjs). BROWSER_VARIANTS have a flaw in their pages. */
+export const SHOP_VARIANTS: Exclude<ShopVariant, BrowserVariant | UnmarkedVariant>[] = ["shop", "shop-idor", "shop-price", "shop-role", "shop-reset-reuse", "shop-logout", "shop-admin-open", "shop-qty", "shop-oversell"];
+/** The journey / attack / browser check that each flawed variant must fail (and the good shop must pass), and nothing else. */
+export const EXPECTED_FAILURE: Record<Exclude<ShopVariant, "shop" | UnmarkedVariant>, string[]> = {
   "shop-idor": ["idor-order"],
   "shop-price": ["price-tamper"],
   "shop-role": ["profile-role"],
@@ -19,6 +22,13 @@ export const EXPECTED_FAILURE: Record<Exclude<ShopVariant, "shop">, string[]> = 
   "shop-admin-open": ["admin-api-user"],
   "shop-qty": ["qty-negative", "qty-zero"],
   "shop-oversell": ["oversell"],
+  // flaws in the pages: the API journeys all pass, only a real browser sees them
+  "shop-cart-local": ["cart-keep"],
+  "shop-no-add-detail": ["cart-add-detail"],
+  "shop-modal-no-close": ["modal-close"], // medium: reported, does not fail the check
+  "shop-early-clear": ["checkout-early-clear"],
+  "shop-cart-memory": ["cart-reload"],
+  "shop-badge-stuck": ["cart-badge"],
 };
 
 const file = (path: string, body: string) => `=== FILE: ${path} ===\n${body.trim()}\n\n`;
@@ -147,8 +157,19 @@ const SPEC = `# Software Requirements Specification: Corner Shop
 ## 7. Pages & UI Flows
 | Route | Purpose |
 |---|---|
-| / | home |
+| / | home with featured products |
+| /products | product list |
+| /products/[id] | product page |
+| /cart | cart |
+| /checkout | address and order |
+| /orders | own orders |
+| /orders/[id] | one order |
 | /login | login |
+| /register | register |
+| /forgot-password | ask for a reset link |
+| /reset-password | choose a new password |
+| /dashboard | account |
+| /admin/login | administrator login |
 `;
 
 const json = `import { NextResponse } from "next/server";`;
@@ -495,12 +516,14 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
 export function shopProject(variant: ShopVariant = "shop") {
   const frontend = applyQualityFrontend(
-    file("app/page.tsx", `export default function Home() { return <main className="p-6"><h1>Corner Shop</h1><a href="/login">Login</a></main>; }`) +
-      file("app/login/page.tsx", `"use client";\nimport AuthShell from "@/components/AuthShell";\nexport default function Login() { return <AuthShell><p>Sign in</p></AuthShell>; }`),
+    Object.entries(shopPages(variant)).map(([path, body]) => file(path, body)).join(""),
     true,
   );
   const backend = applyQualityBackend(backendFiles(variant));
-  return assembleProject({ spec: SPEC, qa: "qa", flow: "", frontend, backend, database: SHOP_SCHEMA });
+  const project = assembleProject({ spec: SPEC, qa: "qa", flow: "", frontend, backend, database: SHOP_SCHEMA });
+  // the platform writes lib/cart.ts itself; this is what a later "fix" of it could look like
+  if (variant === "shop-cart-memory") project.files = project.files.map((f) => (f.path === "lib/cart.ts" ? { ...f, content: MEMORY_CART } : f));
+  return project;
 }
 
 if (process.argv[1]?.endsWith("shop-project.ts")) {

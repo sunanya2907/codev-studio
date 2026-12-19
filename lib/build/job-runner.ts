@@ -7,6 +7,8 @@ import type { runBuildPipeline, PipelineResult } from "@/lib/build/pipeline";
 import type { BuildQueue, JobRow } from "@/lib/build/queue";
 import type { SecuritySummary } from "@/lib/build/security/gate";
 import type { JourneySummary } from "@/lib/build/journeys";
+import type { BrowserSummary } from "@/lib/build/browser";
+import type { BrowserShot } from "@/lib/build/verify-types";
 import { failureReport, type VerifyOutcome } from "@/lib/build/verify-loop";
 import { AiUnavailableError } from "@/lib/ai/types";
 
@@ -51,6 +53,9 @@ export type VerificationRecord = {
   checkedAt: string;
   security?: SecuritySummary | null;
   journeys?: JourneySummary | null;
+  browser?: BrowserSummary | null;
+  /** Screenshots of failed browser checks: FAILED drafts only (at most 6, about 400 KB), never on a DONE build. */
+  browserShots?: BrowserShot[];
 };
 
 export type RunnerDeps = {
@@ -131,6 +136,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
       let verified: { status: "passed" | "skipped"; repairs?: number; degraded?: boolean } | undefined;
       let security: SecuritySummary | null = null;
       let journeys: JourneySummary | null = null;
+      let browser: BrowserSummary | null = null;
       let verification: VerificationRecord | null = null;
       const checkedAt = () => new Date().toISOString();
       if (payload.tier !== "FREE") {
@@ -141,7 +147,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
             const message = verifyFailureMessage(outcome);
             log.error("BUILD NOT VERIFIED:", job.id, outcome.status, outcome.message);
             try {
-              await deps.saveDraft?.(job.historyId, job.userId, { spec: result.spec, ...outcome.parts, qa: failureReport(outcome), verification: { status: "failed", outcome: outcome.status, message: outcome.message, repairs: Math.max(0, outcome.rounds.length - 1), checkedAt: checkedAt(), security: outcome.security, journeys: outcome.journeys } });
+              await deps.saveDraft?.(job.historyId, job.userId, { spec: result.spec, ...outcome.parts, qa: failureReport(outcome), verification: { status: "failed", outcome: outcome.status, message: outcome.message, repairs: Math.max(0, outcome.rounds.length - 1), checkedAt: checkedAt(), security: outcome.security, journeys: outcome.journeys, browser: outcome.browser, ...(outcome.browserShots?.length ? { browserShots: outcome.browserShots } : {}) } });
             } catch (e) {
               log.error("SAVING THE DRAFT FAILED:", job.id, e instanceof Error ? e.message : e); // the refund must still happen
             }
@@ -155,7 +161,8 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
           verified = { status: "passed", repairs: Math.max(0, outcome.rounds.length - 1), degraded: outcome.degraded };
           security = outcome.security;
           journeys = outcome.journeys;
-          verification = { status: "passed", outcome: outcome.status, repairs: verified.repairs, degraded: outcome.degraded, message: outcome.message, checkedAt: checkedAt(), security, journeys };
+          browser = outcome.browser ?? null;
+          verification = { status: "passed", outcome: outcome.status, repairs: verified.repairs, degraded: outcome.degraded, message: outcome.message, checkedAt: checkedAt(), security, journeys, browser };
           if (security?.blocked) log.log("BUILD SECURITY GATE: not publishable", job.id, JSON.stringify(security.reasons));
         } else {
           result = { ...result, qa: UNVERIFIED_NOTICE + result.qa };
@@ -188,6 +195,8 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
         ...(security ? { security } : {}),
         // what real users could do on the running site; the full list is saved with the build (verification)
         ...(journeys ? { journeys: { tested: journeys.tested, passed: journeys.passed, failed: journeys.failed, skipped: journeys.skipped, warnings: journeys.warnings } } : {}),
+        // what a real browser could do (counts only; enforced = false: failures were reported but did not count)
+        ...(browser ? { browser: { tested: browser.tested, enforced: browser.enforced, passed: browser.passed, failed: browser.failed, skipped: browser.skipped, warnings: browser.warnings } } : {}),
       });
       await flush();
       await queue.finish(job.id, workerId, "DONE");

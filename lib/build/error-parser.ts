@@ -1,7 +1,7 @@
 // Turns the raw output of the runner's steps into a short list of "file:line: what is wrong".
 // Written against REAL outputs (tests/fixtures/runner-reports/*.json, captured by running the runner on projects with known
 // defects). Anything it does not recognise still becomes an error with the tail of the output, so nothing is ever lost.
-import type { BuildError, JourneyCheck, RunnerReport, SecurityProbe, StepResult } from "@/lib/build/verify-types";
+import type { BrowserCheck, BuildError, JourneyCheck, RunnerReport, SecurityProbe, StepResult } from "@/lib/build/verify-types";
 
 const MAX_ERRORS = 25;
 const MAX_MESSAGE = 700;
@@ -104,6 +104,14 @@ function parseNextBuild(step: StepResult, files: string[]): BuildError[] {
   return out;
 }
 
+/**
+ * Prisma downloads its engines while it runs, so validate, generate and db push can all fail because of the network. Recognised by Node's
+ * network codes, or by any message about the address of an engine file: request failed, 403, 5xx, cut off, damaged ... (a mirror has the same
+ * path). Only a 404 is left out: the host answers it for a platform without ready-made engines, and that `binaryTargets` line in the schema
+ * can be repaired.
+ */
+const NETWORK = /\b(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT)\b|(?:\/\/binaries\.prisma\.sh|\/all_commits)\/(?!\S* - 404\b)/;
+
 function parsePrisma(step: StepResult): BuildError[] {
   const text = clean(step.output);
   const out: BuildError[] = [];
@@ -115,9 +123,10 @@ function parsePrisma(step: StepResult): BuildError[] {
     const codeLine = /^Error code: (P\d+)/m.exec(text);
     const reach = /Can't reach database server|P1001|P1000|ECONNREFUSED/.test(text);
     const body = text.split("\n").filter((l) => l.trim() && !NOISE.test(l) && !/^Prisma CLI Version|^\[Context/.test(l)).slice(-12).join("\n");
-    // An unreachable database is not the code's fault. A failing "generate" with no schema message is the engine download, not the code either.
-    const fixable = !reach && (step.name !== "prisma-generate" || /schema|model|field|relation|enum|type/i.test(body));
-    out.push(err(step.name, body || "Prisma failed.", { file: "prisma/schema.prisma", code: codeLine?.[1], fixable }));
+    // An unreachable database or a failed engine download is not the code's fault. Neither is a failing "generate" that says nothing about the schema.
+    const fixable = !reach && !NETWORK.test(text) && (step.name !== "prisma-generate" || /schema|model|field|relation|enum|type/i.test(body));
+    // Only an error the code can fix names a file: the user reads this text, and the schema is not to blame for a lost connection.
+    out.push(err(step.name, body || "Prisma failed.", { file: fixable ? "prisma/schema.prisma" : undefined, code: codeLine?.[1], fixable }));
   }
   return out;
 }
@@ -202,6 +211,16 @@ export function journeyErrors(journeys: JourneyCheck[], files: string[] = []): B
   return out;
 }
 
+/** Failed critical / high browser checks as errors: what a person could not do on the page, and which page file it is. */
+export function browserErrors(checks: BrowserCheck[], files: string[] = []): BuildError[] {
+  const out: BuildError[] = [];
+  for (const c of checks) {
+    if (c.status !== "fail" || !(c.severity === "critical" || c.severity === "high")) continue;
+    out.push(err("browser", `In a real browser: ${c.title}: FAILED. ${c.evidence ?? ""}`.trim(), { file: c.route ? fileOfRoute(c.route, files) : undefined, code: c.id }));
+  }
+  return out;
+}
+
 /** All errors of a report: de-duplicated, most useful first, capped. */
 export function parseReport(report: RunnerReport, files: string[] = []): BuildError[] {
   if (report.ok) return [];
@@ -211,6 +230,7 @@ export function parseReport(report: RunnerReport, files: string[] = []): BuildEr
     // The security step is described by the structured probe results, not by its text.
     if (step.name === "security" && report.security) all.push(...securityErrors(report.security.probes, files));
     else if (step.name === "journeys" && report.journeys?.length) all.push(...journeyErrors(report.journeys, files));
+    else if (step.name === "browser" && report.browser?.length) all.push(...browserErrors(report.browser, files));
     else all.push(...parseStepErrors(step, files));
   }
   if (!all.length) all.push(err("runner", "The check failed without a reason.", { fixable: false }));

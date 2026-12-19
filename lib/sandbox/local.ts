@@ -47,7 +47,7 @@ export function createLocalSandbox(opts: LocalSandboxOptions = {}): Sandbox {
       const inFile = path.join(dir, "project.json");
       const outFile = path.join(dir, "report.json");
       try {
-        fs.writeFileSync(inFile, JSON.stringify({ files: input.files.map((f) => ({ path: f.path, content: f.content })) }));
+        fs.writeFileSync(inFile, JSON.stringify({ files: input.files.map((f) => ({ path: f.path, content: f.content })), ...(input.browserEnforce === false ? { checks: { browserEnforce: false } } : {}) }));
         const remaining = input.deadline ? input.deadline - Date.now() : Infinity;
         const timeoutMs = Math.max(opts.minTimeoutMs ?? 10_000, Math.min(limit, remaining));
         const childEnv = { ...runnerEnv(env), RUNNER_TIMEOUT_MS: String(Math.max(30_000, timeoutMs - 15_000)), RUNNER_TMP: dir } as unknown as NodeJS.ProcessEnv;

@@ -27,6 +27,7 @@ describe("tests shipped inside every exported project", () => {
   it("the runner refuses a remote site unless told to, and loads only route files, the SRS and the schema", () => {
     const runner = projectTestFiles().find((f) => f.path === "tests/run-journeys.mjs")!.content;
     expect(runner).toMatch(/not this computer/);
+    expect(runner).toContain('PGTZ: "UTC"'); // or an "expired" reset link is planted hours in the future outside of UTC
     expect(runner).toMatch(/--yes/);
     expect(runner).toMatch(/route\\\.\(ts\|js\)\$/);
     expect(runner).toMatch(/"SRS\.md", "prisma\/schema\.prisma"/);

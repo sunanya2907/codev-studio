@@ -56,7 +56,7 @@ const dbUrl = process.env.DATABASE_URL;
 if (dbUrl && spawnSync("psql", ["--version"], { encoding: "utf8" }).status === 0) {
   const target = dbUrl.replace(/\\?.*$/, "");
   sql = async (query) => {
-    const r = spawnSync("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", target, "-c", \`WITH t AS (\${query}) SELECT coalesce(json_agg(t), '[]'::json) FROM t\`], { encoding: "utf8", timeout: 30_000 });
+    const r = spawnSync("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", target, "-c", \`WITH t AS (\${query}) SELECT coalesce(json_agg(t), '[]'::json) FROM t\`], { encoding: "utf8", timeout: 30_000, env: { ...process.env, PGTZ: "UTC" } }); // Prisma stores times in UTC
     if (r.status !== 0) throw new Error((r.stderr || r.stdout || "psql failed").slice(-600));
     return JSON.parse(r.stdout.trim().split(/\\r?\\n/).filter(Boolean).pop() || "[]");
   };

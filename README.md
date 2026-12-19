@@ -49,8 +49,8 @@ it changed (`lib/build/fixer.ts`; it can never change platform-owned files such 
 up to 5 repair rounds, with a stronger model from round 3 when `AI_ROUTING` defines `fixer-strong`.
 
 - **A build is only DONE when the last check passed.** Otherwise: the token is refunded, the code is kept as a draft with a failure
-  report, and the user is told why. The same applies when the sandbox itself is unavailable (not the code's fault, but nothing
-  unverified is delivered).
+  report, and the user is told why. The same applies when the sandbox itself is unavailable or cannot download Prisma's engines
+  (not the code's fault, so the Fixer is not asked, but nothing unverified is delivered).
 - **Verification off is visible.** With `VERIFY_SANDBOX=off` (development) a paid build carries a NOT VERIFIED notice. In production
   the worker refuses to start without `VERIFY_SANDBOX` (or an explicit `ALLOW_UNVERIFIED_BUILDS=1`).
 - `npm run sandbox:check` verifies your sandbox setup end to end with a sample project. Free builds are not verified (preview only).
@@ -104,6 +104,44 @@ machine (about 3.5 minutes, needs a PostgreSQL server where databases can be cre
 That local harness (`scripts/journey-local.ts`) swaps only the database driver (Prisma's WebAssembly engine, for machines that cannot
 download the native engine); CI runs the shop through the real sandbox image with the native engine, `prisma db push` and the seed.
 
+## Real browser checks (Phase 2b-2)
+
+The HTTP journeys prove the API; they cannot see a login page nobody can leave or a cart that forgets its items. So after them a **real
+headless Chromium** uses the running site like a person (`sandbox/browser.mjs`), before the anonymous attacks:
+
+| Area | What is checked | Severity |
+| --- | --- | --- |
+| Auth pages | Back, Close (X) and Esc each leave /login, /register, /forgot-password, /reset-password and /admin/login | high |
+| Cart | "Add to cart" on the list, the product page and the home page; the badge counts up; /cart lists every item with the right quantity; plus, minus and Remove work; the cart survives navigation and a reload | high |
+| Checkout | a visitor is sent to /login and keeps the cart; the login form works; the cart is still full when the server refuses the order; a real order reaches the database, and only then is the cart empty | high |
+| Dialogs | X, Esc and a click on the backdrop close them, and the page scrolls again | medium |
+| Every page | no "Application error" screen (high), no uncaught errors | medium |
+
+- **Markers, not wording.** The prompts ask for `data-cart-add`, `data-cart-count`, `data-cart-line`, `data-cart-qty`, `data-cart-remove`,
+  `data-checkout-submit` and `data-close`. The browser looks for these first and falls back to roles and text. A check that failed after
+  using the fallback is only "medium" and says so: a different wording never costs a repair round or a refund.
+- High failures go to the Fixer with the page file. What cannot be judged is **skipped with a reason**, never passed. The browser gets 90
+  seconds at most and can open nothing but the site under test.
+- **`BROWSER_ENFORCE`** (environment of the worker, default `1`). With `0` browser failures are recorded and shown in the verdict, but never
+  fail the check or block the build. Use `0` for the first real builds, read the results, then switch to `1`.
+- The gate: with a database and a runner that has Chromium, a report without browser results is not proof. Older images are not blocked.
+- The verdict is saved in `GenerationHistory.verification`. Screenshots of failed checks (at most 6, about 400 KB together) are saved **only
+  with failed drafts**, never with a finished build.
+
+The reference shop has real pages (`scripts/shop-pages.ts`) and 6 variants with one page flaw each; the good shop must pass all 35 checks and
+each variant must fail exactly its own. To run that on this machine (Windows, macOS or Linux) you need a PostgreSQL server where databases can
+be created (**never the studio's own database**) and the pinned browser in a folder outside of this repository:
+
+```bash
+npm install --prefix <folder> playwright-core@1.66.1
+PLAYWRIGHT_BROWSERS_PATH=<folder>/browsers node <folder>/node_modules/playwright-core/cli.js install --only-shell chromium
+JOURNEY_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres RUNNER_PLAYWRIGHT=<folder> RUNNER_BROWSERS_PATH=<folder>/browsers \
+  npx vitest run tests/browser-real.test.ts
+```
+
+`JOURNEY_WORKDIR` chooses where the shops are built (default: the system's temp folder); finished builds are kept there and reused. With
+`VERIFY_SANDBOX=local`, set `RUNNER_PLAYWRIGHT` and `RUNNER_BROWSERS_PATH` for the worker, or the browser step is skipped.
+
 ## Quality gates
 
 | Command | What it checks |
@@ -114,6 +152,7 @@ download the native engine); CI runs the shop through the real sandbox image wit
 | `npm run audit:scaffold` | Dependencies of every generated website (needs network): fails on a high / critical advisory that is not accepted in `security/audit-allowlist.json` |
 | `npm run test:verify` | Slow (about 6 min, needs network): the REAL compiler and repair loop with a scripted AI: a type error, a failure only `next build` sees, a page that crashes at runtime, and a Fixer that does not fix it |
 | `JOURNEY_DATABASE_URL=... npx vitest run tests/journeys-real.test.ts` | Slow (about 3.5 min, needs PostgreSQL): the reference shop and its 8 flawed variants, built and run for real, checked by the journey tester |
+| `JOURNEY_DATABASE_URL=... npx vitest run tests/browser-real.test.ts` | Slow (needs PostgreSQL and Chromium, see above): the good shop and its 6 page flaws in a real browser |
 | `npm run test:build` | Slow (about 1.5 min, needs network): generates a project, installs it, type-checks and runs `next build`, and proves that a type error fails the build |
 
 The queue's SQL is also tested against a real PostgreSQL and a real MySQL in CI (`tests/queue-store.db.test.ts`, 12 workers

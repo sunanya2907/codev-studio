@@ -31,6 +31,11 @@ export type SecurityProbe = {
 /** One user journey or logged-in check (sandbox/journeys.mjs): same shape as a probe. "skip" = could not judge. */
 export type JourneyCheck = SecurityProbe;
 
+/** One check made with a real browser (sandbox/browser.mjs): same shape, group "browser". */
+export type BrowserCheck = SecurityProbe;
+/** Screenshot (PNG, base64) of a failed browser check. */
+export type BrowserShot = { id: string; route?: string; png: string };
+
 export type AuditFinding = { package: string; id: string; severity: string; title: string; range: string; url: string; directDependency: boolean };
 
 export type SecurityReport = {
@@ -56,6 +61,13 @@ export type RunnerReport = {
   security?: SecurityReport;
   /** Real user journeys against the running site and its database (absent in reports of older runners, and without a database). */
   journeys?: JourneyCheck[];
+  /** What a real browser could do on the running site (absent in reports of older runners). */
+  browser?: BrowserCheck[];
+  browserShots?: BrowserShot[];
+  /** true = this sandbox has Chromium, so missing browser results are not proof. false / absent = it has none. */
+  browserCapable?: boolean;
+  /** false = report only (BROWSER_ENFORCE=0): browser failures are recorded but never fail the check or block the build. */
+  browserEnforced?: boolean;
 };
 
 /** One thing that is wrong, in a form the Fixer agent (and a human) can act on. */
@@ -81,6 +93,8 @@ export type VerifyInput = {
   round: number;
   /** Absolute time (ms since epoch) by which the check must be over. */
   deadline?: number;
+  /** false = browser failures are only reported (BROWSER_ENFORCE=0). Default true. */
+  browserEnforce?: boolean;
   signal?: AbortSignal;
 };
 

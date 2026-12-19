@@ -85,6 +85,63 @@ describe("schema errors (prisma)", () => {
   });
 });
 
+describe("Prisma could not download its engines: the network's fault, not the schema's", () => {
+  // Texts of the real Prisma 5.22.0, captured with one injected fault each (the test mirror's address is written as the real host, long parts are shortened).
+  const ENGINE = "https://binaries.prisma.sh/all_commits/605197351a3c8bdd595af2d2a9bc3025bca48ea2/windows/schema-engine.exe.gz";
+  const STEPS = ["prisma-validate", "prisma-generate", "db-push"];
+  const LOADED = "Prisma schema loaded from prisma/schema.prisma\n"; // printed first when the schema was read before the download
+  const IGNORE = "\n\nIf you need to ignore this error (e.g. in an offline environment), set the PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING environment variable to a truthy value.\nExample: PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING=1";
+  const prisma = (name: string, output: string) => parseStepErrors({ name, status: "failed", ms: 1, output })[0];
+
+  it("the exact output of a check that lost the network is not for the Fixer, and does not blame the schema file", () => {
+    const r = report("engine-download");
+    expect(r.steps.find((s) => s.status === "failed")).toMatchObject({
+      name: "prisma-validate",
+      output: "Error: request to https://binaries.prisma.sh/all_commits/605197351a3c8bdd595af2d2a9bc3025bca48ea2/windows/query_engine.dll.node.gz.sha256 failed, reason: getaddrinfo ENOTFOUND binaries.prisma.sh\n",
+    });
+    expect(parseReport(r, FILES)).toEqual([{ step: "prisma-validate", message: expect.stringContaining("getaddrinfo ENOTFOUND binaries.prisma.sh"), fixable: false }]);
+  });
+
+  const faults: [string, string][] = [
+    ["the name is not found", `Error: request to ${ENGINE}.sha256 failed, reason: getaddrinfo ENOTFOUND binaries.prisma.sh`],
+    ["the name server does not answer", `Error: request to ${ENGINE}.sha256 failed, reason: getaddrinfo EAI_AGAIN binaries.prisma.sh`],
+    ["the connection is reset", `Error: request to ${ENGINE}.sha256 failed, reason: read ECONNRESET`],
+    ["the connection times out", `Error: request to ${ENGINE}.sha256 failed, reason: connect ETIMEDOUT 192.0.2.1:443`],
+    ["the connection is closed (a text without any code)", `Error: request to ${ENGINE}.sha256 failed, reason: Client network socket disconnected before secure TLS connection was established`],
+    ["the download is cut half-way (a text without any address)", "node:internal/process/promises:394\n    triggerUncaughtException(err, true /* fromPromise */);\n    ^\n\nError: aborted\n    at Socket.socketCloseListener (node:_http_client:553:19)\n    at Socket.emit (node:events:521:24)\n    at TCP.<anonymous> (node:net:351:12) {\n  code: 'ECONNRESET',\n  attemptNumber: 1,\n  retriesLeft: 2\n}\n\nNode.js v24.18.0"],
+    ["the connection is cut while the checksum is read", `Error: Invalid response body while trying to fetch ${ENGINE}.sha256: aborted`],
+    ["the request fails for a reason without a code (shortened address)", "Error: request to https://binaries.prisma.sh/... failed, reason: socket hang up"],
+    ["403", `Error: Failed to fetch sha256 checksum at ${ENGINE}.sha256 - 403 Forbidden${IGNORE}`],
+    ["429", `Error: Failed to fetch sha256 checksum at ${ENGINE}.sha256 - 429 Too Many Requests${IGNORE}`],
+    ["500", `Error: Failed to fetch sha256 checksum at ${ENGINE}.sha256 - 500 Internal Server Error${IGNORE}`],
+    ["503 for the engine itself", `Error: Failed to fetch the engine file at ${ENGINE} - 503 Service Unavailable`],
+    ["503 from a mirror of the engine host", `Error: Failed to fetch sha256 checksum at ${ENGINE.replace("https://binaries.prisma.sh", "http://127.0.0.1:50370")}.sha256 - 503 Service Unavailable${IGNORE}`],
+    ["a sign-in page instead of the file", `Error: Unable to parse checksum from ${ENGINE}.sha256 - response body: <html><body>Please sign in to the WiFi</body></html>`],
+    ["a damaged file", `Error: sha256 checksum of ${ENGINE} (zipped) should be b341f2eca922 but is 7c41c38c1970`],
+  ];
+  for (const [cause, output] of faults) {
+    it(`${cause}: not fixable in validate, generate and db push`, () => {
+      for (const step of STEPS) for (const text of [output, LOADED + output]) expect(prisma(step, text)).toMatchObject({ step, fixable: false });
+    });
+  }
+
+  it("a real schema error is still fixable", () => {
+    expect(parseReport(report("schema-error"), FILES)).toEqual([expect.objectContaining({ step: "prisma-validate", file: "prisma/schema.prisma", line: 16, fixable: true })]);
+  });
+  it("a schema that only USES the words of network errors is still fixable (an uptime monitor's own enum)", () => {
+    const output = `${LOADED}\nError: Prisma schema validation - (validate wasm)\nError code: P1012\nerror: Value "ETIMEDOUT" is already defined on enum "CheckError".\n  -->  prisma/schema.prisma:13\n   | \n12 |   ETIMEDOUT\n13 |   ETIMEDOUT\n14 | }\n   | \n\nValidation Error Count: 1\n[Context: validate]\n\nPrisma CLI Version : 5.22.0`;
+    expect(prisma("prisma-validate", output)).toMatchObject({ file: "prisma/schema.prisma", line: 13, fixable: true });
+  });
+  it("404 = a platform in binaryTargets without ready-made engines: the Fixer can remove that line", () => {
+    const output = `${LOADED}Error: Failed to fetch sha256 checksum at ${ENGINE.replace("windows/schema-engine.exe.gz", "linux-static-x64/libquery_engine.so.node.gz")}.sha256 - 404 Not Found${IGNORE}`;
+    expect(prisma("prisma-generate", output)).toMatchObject({ file: "prisma/schema.prisma", fixable: true });
+  });
+  it("a database that refuses the schema is still fixable", () => {
+    const output = `${LOADED}Datasource "db": PostgreSQL database "app", schema "public" at "127.0.0.1:55432"\n\nError: ERROR: type "vector" does not exist\n   0: sql_schema_connector::apply_migration::migration_step\n           with step=CreateTable { table_id: TableId(0) }`;
+    expect(prisma("db-push", output)).toMatchObject({ file: "prisma/schema.prisma", message: expect.stringContaining('type "vector" does not exist'), fixable: true });
+  });
+});
+
 describe("runtime errors found by opening the pages (smoke test)", () => {
   it("a page that returns 500: file of the page and the real error from the server log", () => {
     const errs = parseReport(report("runtime-crash"), FILES);

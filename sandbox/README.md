@@ -8,7 +8,9 @@ build that does not pass is **not** marked DONE: the token is refunded and the c
 | --- | --- |
 | `runner.mjs` | The check itself. Plain Node, no dependencies. Runs on your machine (`VERIFY_SANDBOX=local`) or in the container. |
 | `probes.mjs` | The live security attacks and the audit summary the runner uses (see the README of the studio, "Security gate"). Must be copied next to `runner.mjs`. |
-| `Dockerfile` | The container image: Node 22 + PostgreSQL + `runner.mjs`, running as a normal user. |
+| `journeys.mjs` | HTTP user journeys and logged-in attacks (see the README of the studio). Must be copied next to `runner.mjs`. |
+| `browser.mjs` | The real-browser checks: a headless Chromium uses the site like a person. Needs `playwright-core`; without it the step is skipped ("no browser in this sandbox"). |
+| `Dockerfile` | The container image: Node 22 + PostgreSQL + Chromium + `runner.mjs`, running as a normal user. |
 
 ## Choose where checks run (`VERIFY_SANDBOX`)
 
@@ -94,9 +96,26 @@ sandbox:check` and by the `sandbox-image` job in CI. Run the check once; it is t
 
 install, `npm audit`, schema guard, `prisma validate` / `generate`, a temporary PostgreSQL, `db push`, seed, `tsc`, `next build`, then with
 the production server running: every page and GET API (smoke), the **user journeys and logged-in attacks** (`journeys.mjs`, only with the
-database), and the anonymous **security probes** (`probes.mjs`). The image must contain `psql` (it comes with the `postgresql` package): the
+database), the **real-browser checks** (`browser.mjs`, only with the database and Chromium, at most 90 seconds), and the anonymous **security probes** (`probes.mjs`). The image must contain `psql` (it comes with the `postgresql` package): the
 journeys use it to add a test product and a password-reset token. A project file may say `"checks": { "journeys": false }`; only the small
 compile-test samples in CI do (they are not complete sites). The studio never sends it.
+
+### The browser in the image
+
+`playwright-core` is pinned in the `Dockerfile` (1.66.1), and that version downloads exactly one Chromium build, so both are fixed. To
+raise it, change that one number and let the `sandbox-image` CI job prove the new image. The build runs `node browser.mjs --check`, so an
+image whose browser does not start is never produced.
+
+**The image gets bigger**: the headless Chromium, its system libraries and `playwright-core` are added to it. The CI job prints the real size
+in its step "Image size". A bigger image makes the first start of a new Cloud Run container a little slower; nothing else changes.
+
+**After updating this folder, build the image again and update the job**, or Cloud Run keeps running the old one (old images have no
+browser; the studio then does not expect browser results):
+
+```bash
+gcloud builds submit --tag $REGION-docker.pkg.dev/$PROJECT/build-core/sandbox-runner sandbox/
+gcloud run jobs update $JOB --region $REGION --image $REGION-docker.pkg.dev/$PROJECT/build-core/sandbox-runner
+```
 
 ## Security of the check
 
@@ -104,4 +123,5 @@ The generated project is untrusted code. The runner: gives it a minimal environm
 runs `npm install --ignore-scripts` (no package can execute code while installing), refuses a Prisma schema whose `generator`
 could run an arbitrary command or whose datasource is not the temporary database, uses a fresh database and a fresh directory
 per check, and kills the whole process tree on timeout. In Cloud Run each check is a separate container that is deleted
-afterwards, with a service account that can only touch the one bucket. Locally, none of this isolates it from the machine.
+afterwards (that is why Chromium may run there with `--no-sandbox`, set only in the `Dockerfile`; the browser can open nothing but the site
+under test), with a service account that can only touch the one bucket. Locally, none of this isolates it from the machine.

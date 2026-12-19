@@ -138,6 +138,21 @@ describe("events", () => {
   });
 });
 
+/**
+ * Worker "w2" takes the job over; resolves once this runner's own heartbeat has been told so. No fixed waiting time: on a busy PC a whole
+ * test can pass without one heartbeat.
+ */
+const takenOver = () =>
+  new Promise<void>((noticed) => {
+    const heartbeat = store.heartbeat.bind(store);
+    store.heartbeat = async (...args) => {
+      const mine = await heartbeat(...args);
+      if (!mine) setTimeout(noticed); // after the runner has read the answer
+      return mine;
+    };
+    Object.assign(store.jobs.get(job.id)!, { lockedBy: "w2" });
+  });
+
 describe("heartbeat and lost jobs", () => {
   it("sends heartbeats while the build runs", async () => {
     const before = store.jobs.get(job.id)!.heartbeatAt!.getTime();
@@ -152,7 +167,7 @@ describe("heartbeat and lost jobs", () => {
   it("when another worker takes the job over, this one stops spending money and saves / refunds NOTHING", async () => {
     let aiCallsAfterLoss = 0;
     const pipeline: RunnerDeps["pipeline"] = async (_in, { callAI }) => {
-      await new Promise((r) => setTimeout(r, 60)); // meanwhile the job is reaped and claimed by "w2"
+      await takenOver(); // the job is reaped and claimed by "w2"
       try {
         await callAI("p", { agent: "frontend" });
         aiCallsAfterLoss++;
@@ -162,10 +177,7 @@ describe("heartbeat and lost jobs", () => {
       return RESULT;
     };
     const { d, saveResult, failBuild } = deps({ pipeline, heartbeatMs: 10 });
-    const running = runJob(job, d);
-    await new Promise((r) => setTimeout(r, 20));
-    Object.assign(store.jobs.get(job.id)!, { lockedBy: "w2" }); // takeover
-    expect(await running).toBe("LOST");
+    expect(await runJob(job, d)).toBe("LOST");
     expect(aiCallsAfterLoss).toBe(0);
     expect(saveResult).not.toHaveBeenCalled();
     expect(failBuild).not.toHaveBeenCalled();
@@ -174,14 +186,11 @@ describe("heartbeat and lost jobs", () => {
 
   it("a pipeline that still FINISHES after the job was taken over writes nothing: no save, no refund, no bogus error event", async () => {
     const pipeline: RunnerDeps["pipeline"] = async () => {
-      await new Promise((r) => setTimeout(r, 60)); // never calls the AI again, so only the check after the pipeline can notice
+      await takenOver(); // never calls the AI again, so only the check after the pipeline can notice
       return RESULT;
     };
     const { d, saveResult, failBuild } = deps({ pipeline, heartbeatMs: 10 });
-    const running = runJob(job, d);
-    await new Promise((r) => setTimeout(r, 20));
-    Object.assign(store.jobs.get(job.id)!, { lockedBy: "w2" }); // takeover
-    expect(await running).toBe("LOST");
+    expect(await runJob(job, d)).toBe("LOST");
     expect(saveResult).not.toHaveBeenCalled();
     expect(failBuild).not.toHaveBeenCalled();
     expect(eventsOf().map((e) => e.type)).toEqual(["started"]); // nothing that would confuse the browser following the NEW owner
@@ -220,7 +229,7 @@ describe("payload parsing", () => {
 // Phase 1c: a paid build is only DONE when the compile-and-run check passed
 const PARTS = { frontend: "FIXED-F", backend: "FIXED-B", database: "FIXED-D" };
 const outcome = (over: Partial<VerifyOutcome> = {}): VerifyOutcome => ({
-  status: "passed", ok: true, parts: PARTS, degraded: false, security: null, journeys: null, errors: [], report: null, message: "The build compiled and ran after 1 repair round(s).",
+  status: "passed", ok: true, parts: PARTS, degraded: false, security: null, journeys: null, browser: null, browserShots: [], errors: [], report: null, message: "The build compiled and ran after 1 repair round(s).",
   rounds: [{ round: 0, ok: false, errors: 1, ms: 1, steps: [], fixed: ["app/page.tsx"] }, { round: 1, ok: true, errors: 0, ms: 1, steps: [], fixed: [] }],
   ...over,
 });
@@ -255,6 +264,21 @@ describe("verification (Phase 1c)", () => {
     const done = eventsOf().at(-1)!;
     expect(done).toMatchObject({ type: "done", journeys: { tested: true, passed: 38, failed: 1, skipped: 0, warnings: ["profile-edit"] } });
     expect(JSON.stringify(done)).not.toContain("PATCH answered 400"); // the event stays slim: the full list is in the saved verdict
+  });
+
+  it("Phase 2b-2: browser results are saved with every build, screenshots only with a FAILED draft", async () => {
+    const browser = { tested: true, enforced: true, passed: 34, failed: 1, skipped: 0, warnings: ["modal-close"], checks: [] };
+    const browserShots = [{ id: "modal-close", png: "iVBORw0KGgoAAAA" }];
+    const good = deps({ verify: async () => outcome({ browser, browserShots }) });
+    expect(await runJob(job, good.d)).toBe("DONE");
+    expect(good.saveResult.mock.calls[0][3]).toMatchObject({ status: "passed", browser });
+    expect(JSON.stringify(good.saveResult.mock.calls[0])).not.toContain("iVBOR");
+    expect(eventsOf().at(-1)).toMatchObject({ type: "done", browser: { tested: true, enforced: true, passed: 34, failed: 1, skipped: 0, warnings: ["modal-close"] } });
+
+    const saveDraft = vi.fn(async () => {});
+    const bad = deps({ verify: async () => ({ ...failedOutcome("unfixed"), browser, browserShots }), saveDraft });
+    await runJob(job, bad.d);
+    expect((saveDraft.mock.calls[0] as unknown[])[2]).toMatchObject({ verification: { status: "failed", browser, browserShots } });
   });
 
   it("Phase 2b: a failed build's draft keeps the verdict too (which journeys failed), for the report", async () => {
@@ -321,14 +345,11 @@ describe("verification (Phase 1c)", () => {
 
   it("if the job is taken over while it is being verified, nothing is saved, refunded or reported", async () => {
     const verify: NonNullable<RunnerDeps["verify"]> = async () => {
-      await new Promise((r) => setTimeout(r, 60));
+      await takenOver();
       return failedOutcome("unfixed"); // would normally refund
     };
     const { d, saveResult, failBuild } = deps({ verify, saveDraft: vi.fn(async () => {}), heartbeatMs: 10 });
-    const running = runJob(job, d);
-    await new Promise((r) => setTimeout(r, 20));
-    Object.assign(store.jobs.get(job.id)!, { lockedBy: "w2" });
-    expect(await running).toBe("LOST");
+    expect(await runJob(job, d)).toBe("LOST");
     expect(saveResult).not.toHaveBeenCalled();
     expect(failBuild).not.toHaveBeenCalled();
     expect(eventsOf().map((e) => e.type)).not.toContain("error");

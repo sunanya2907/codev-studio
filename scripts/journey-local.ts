@@ -7,20 +7,30 @@
 //
 //   JOURNEY_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/postgres \
 //   node --conditions=react-server --import tsx scripts/journey-local.ts prepare
+//   ... scripts/journey-local.ts build shop shop-idor ...        (optional: builds only, several may run at the same time)
 //   ... scripts/journey-local.ts run shop shop-idor ...          (prints one JSON line per variant)
+//
+// Works on Linux, macOS and Windows. JOURNEY_WORKDIR = folder for the builds (default: a folder in the system's temp folder).
+// JOURNEY_MODE=browser runs the real-browser checks (sandbox/browser.mjs) instead of the HTTP journeys. They need playwright-core and
+// its Chromium outside of this repository: RUNNER_PLAYWRIGHT = a folder with node_modules/playwright-core, RUNNER_BROWSERS_PATH =
+// where its Chromium was downloaded.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { shopProject, type ShopVariant } from "./shop-project";
 import { parsePrismaSchema, runJourneys, journeyVerdict } from "../sandbox/journeys.mjs";
-import { psqlRunner } from "../sandbox/runner.mjs";
+import { findPgBin, psqlRunner } from "../sandbox/runner.mjs";
+import { runBrowser } from "../sandbox/browser.mjs";
 
 type Field = { name: string; type: string; list: boolean; optional: boolean; id: boolean; unique: boolean; autoincrement: boolean; isRelation: boolean; dbName: string; relationFields: string[] | null; relationRefs: string[] | null; attrs: string };
 type Model = { name: string; dbName: string; fields: Field[]; idFields: string[]; uniques: string[][] };
 
-const ROOT = process.env.JOURNEY_WORKDIR || "/home/claude/.bc-runs";
+const IS_WIN = process.platform === "win32";
+const ROOT = path.resolve(process.env.JOURNEY_WORKDIR || path.join(os.tmpdir(), "bc-journeys"));
 const BASE = path.join(ROOT, "base");
 const ADMIN_URL = process.env.JOURNEY_DATABASE_URL || "";
 const STUB = path.join(ROOT, "stub-engine");
@@ -28,7 +38,8 @@ const STUB = path.join(ROOT, "stub-engine");
 type Env = Record<string, string>;
 const withEnv = (env: Env) => ({ ...process.env, ...env }) as NodeJS.ProcessEnv;
 const sh = (cmd: string, args: string[], cwd: string, env: Env = {}, timeout = 600_000) => {
-  const r = spawnSync(cmd, args, { cwd, env: withEnv(env), encoding: "utf8", timeout, maxBuffer: 64 * 1024 * 1024 });
+  // Windows: npm and npx are .cmd files and need a shell; nothing else may get one (spaces and quotes would break)
+  const r = spawnSync(cmd, args, { cwd, env: withEnv(env), encoding: "utf8", timeout, maxBuffer: 64 * 1024 * 1024, shell: IS_WIN && /^(npm|npx)$/.test(cmd) });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} failed (${r.status}):\n${(r.stdout + r.stderr).slice(-3000)}`);
   return r.stdout;
 };
@@ -105,11 +116,20 @@ const mod = await WebAssembly.compile(fs.readFileSync(new URL("./query_engine_bg
 export default Promise.resolve({ default: mod });
 `;
 
+/** Runs statements that return nothing (CREATE ..., DROP ...): psqlRunner only takes queries that return rows. */
+function execSql(url: string, statements: string) {
+  const bin = findPgBin();
+  return sh(bin ? path.join(bin, IS_WIN ? "psql.exe" : "psql") : "psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", url, "-c", statements], ROOT);
+}
+
 // ---------------------------------------------------------------- prepare: one shared install for every variant
 export function prepare() {
-  const files = shopProject("shop").files;
+  const files = shopProject("shop").files.filter((f) => f.path === "package.json" || f.path === "prisma/schema.prisma");
+  const stamp = createHash("sha256").update(JSON.stringify(files) + LOADER + process.version).digest("hex");
+  const stampFile = path.join(BASE, ".bc-prepared");
+  if (fs.existsSync(stampFile) && fs.readFileSync(stampFile, "utf8") === stamp) return BASE; // same packages and schema as last time
   fs.mkdirSync(BASE, { recursive: true });
-  write(BASE, files.filter((f) => f.path === "package.json" || f.path === "prisma/schema.prisma"));
+  write(BASE, files);
   const env = stubEnv();
   sh("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts", "--loglevel=error"], BASE, env);
   sh("npm", ["install", "--no-save", "--no-audit", "--no-fund", "--ignore-scripts", "--loglevel=error", "@prisma/adapter-pg@5.22.0", "pg@8.13.1"], BASE, env);
@@ -117,6 +137,7 @@ export function prepare() {
   fs.writeFileSync(path.join(BASE, "prisma/wasm.prisma"), schema);
   sh("npx", ["--no-install", "prisma", "generate", "--schema", "prisma/wasm.prisma"], BASE, env);
   fs.writeFileSync(path.join(BASE, "node_modules/.prisma/client/wasm-worker-loader.mjs"), LOADER);
+  fs.writeFileSync(stampFile, stamp);
   return BASE;
 }
 
@@ -130,41 +151,57 @@ async function freePort(): Promise<number> {
   });
 }
 
+const siteEnv = (databaseUrl: string): Env => ({ NODE_ENV: "production", DATABASE_URL: databaseUrl, SESSION_SECRET: randomBytes(24).toString("hex"), ADMIN_EMAIL: "admin@example.com", NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_APP_URL: "http://localhost:3000" });
+
+/** `next build` of one variant. The same project built here before is kept, so a second run takes seconds. Needs no database. */
+export async function buildVariant(variant: ShopVariant, files = shopProject(variant).files): Promise<{ dir: string; buildMs: number }> {
+  const dir = path.join(ROOT, variant);
+  // the shipped tests and documents are no part of the built site: they are always written, but do not cause a new build
+  const isExtra = (f: { path: string }) => /^tests\/|\.md$/.test(f.path);
+  const stamp = createHash("sha256").update(JSON.stringify(files.filter((f) => !isExtra(f))) + LOCAL_DB).digest("hex");
+  const stampFile = path.join(dir, ".bc-built");
+  if (fs.existsSync(stampFile) && fs.readFileSync(stampFile, "utf8") === stamp) {
+    write(dir, files.filter(isExtra));
+    return { dir, buildMs: 0 };
+  }
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  fs.mkdirSync(dir, { recursive: true });
+  write(dir, files);
+  fs.symlinkSync(path.join(BASE, "node_modules"), path.join(dir, "node_modules"), "junction"); // a junction needs no admin rights on Windows
+  fs.writeFileSync(path.join(dir, "lib/db.ts"), LOCAL_DB);
+  const t = Date.now();
+  sh("npx", ["--no-install", "next", "build"], dir, siteEnv("postgresql://u:p@127.0.0.1:1/none"), 600_000);
+  fs.writeFileSync(stampFile, stamp);
+  return { dir, buildMs: Date.now() - t };
+}
+
 // ---------------------------------------------------------------- run one variant
-export async function runVariant(variant: ShopVariant, opts: { keepDb?: boolean } = {}) {
+export async function runVariant(variant: ShopVariant, opts: { keepDb?: boolean; mode?: "journeys" | "browser" } = {}) {
+  const mode = opts.mode ?? (process.env.JOURNEY_MODE === "browser" ? "browser" : "journeys");
   if (!ADMIN_URL) throw new Error("Set JOURNEY_DATABASE_URL to a PostgreSQL server where databases can be created.");
   const t0 = Date.now();
   const project = shopProject(variant);
-  const dir = path.join(ROOT, variant);
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
-  write(dir, project.files);
-  fs.symlinkSync(path.join(BASE, "node_modules"), path.join(dir, "node_modules"));
-  fs.writeFileSync(path.join(dir, "lib/db.ts"), LOCAL_DB);
+  const { dir, buildMs } = await buildVariant(variant, project.files);
 
   // database
   const dbName = `j_${variant.replace(/-/g, "_")}_${randomBytes(3).toString("hex")}`;
   const adminSql = psqlRunner(ADMIN_URL, process.env);
   await adminSql(`SELECT 1 AS ok`);
-  sh("psql", ["-X", "-q", "-d", ADMIN_URL, "-c", `CREATE DATABASE ${dbName}`], ROOT);
+  execSql(ADMIN_URL, `CREATE DATABASE ${dbName}`);
   const url = ADMIN_URL.replace(/\/[^/?]+(\?.*)?$/, `/${dbName}`);
   const schemaText = project.files.find((f) => f.path === "prisma/schema.prisma")!.content;
-  for (const stmt of ddl(schemaText)) sh("psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", url, "-c", stmt], ROOT);
+  execSql(url, ddl(schemaText).join(";\n"));
 
   // seed: the admin account, exactly like the scaffold's seed (bcrypt, role ADMIN)
   const adminPassword = "Verify-" + randomBytes(6).toString("hex");
-  const bcrypt = (await import(path.join(BASE, "node_modules/bcryptjs/index.js"))).default as { hash: (p: string, r: number) => Promise<string> };
+  const bcrypt = (await import(pathToFileURL(path.join(BASE, "node_modules/bcryptjs/index.js")).href)).default as { hash: (p: string, r: number) => Promise<string> };
   const hash = await bcrypt.hash(adminPassword, 12);
   const sql = psqlRunner(url, process.env);
   await sql(`INSERT INTO "User" (id, email, name, "passwordHash", role, "updatedAt") VALUES ('admin0001', 'admin@example.com', 'Admin', '${hash}', 'ADMIN', now()) RETURNING id`);
 
-  const env: Env = { NODE_ENV: "production", DATABASE_URL: url, SESSION_SECRET: randomBytes(24).toString("hex"), ADMIN_EMAIL: "admin@example.com", NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_APP_URL: "http://localhost:3000" };
-  const tb = Date.now();
-  sh("npx", ["--no-install", "next", "build"], dir, env, 600_000);
-  const buildMs = Date.now() - tb;
-
+  const env = siteEnv(url);
   const port = await freePort();
-  const server = spawn("npx", ["--no-install", "next", "start", "-p", String(port), "-H", "127.0.0.1"], { cwd: dir, env: withEnv({ ...env, PORT: String(port) }), detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  const server = spawn("npx", ["--no-install", "next", "start", "-p", String(port), "-H", "127.0.0.1"], { cwd: dir, env: withEnv({ ...env, PORT: String(port) }), detached: !IS_WIN, shell: IS_WIN, stdio: ["ignore", "pipe", "pipe"] });
   let log = "";
   server.stdout!.on("data", (d) => (log = (log + d).slice(-30_000)));
   server.stderr!.on("data", (d) => (log = (log + d).slice(-30_000)));
@@ -181,11 +218,30 @@ export async function runVariant(variant: ShopVariant, opts: { keepDb?: boolean 
     const tj = Date.now();
     if (process.env.JOURNEY_MODE === "project") {
       // what the site's owner runs: the project's own "npm run test:journeys" (tests/run-journeys.mjs + the shipped tests/journeys.mjs)
-      const r = spawnSync("npm", ["run", "--silent", "test:journeys"], { cwd: dir, encoding: "utf8", timeout: 300_000, env: withEnv({ BASE_URL: base, ADMIN_EMAIL: "admin@example.com", ADMIN_PASSWORD: adminPassword, DATABASE_URL: url }) });
+      const r = spawnSync("npm", ["run", "--silent", "test:journeys"], { cwd: dir, encoding: "utf8", timeout: 300_000, shell: IS_WIN, env: withEnv({ BASE_URL: base, ADMIN_EMAIL: "admin@example.com", ADMIN_PASSWORD: adminPassword, DATABASE_URL: url }) });
       const out = (r.stdout || "") + (r.stderr || "");
       const failingLines = out.split(/\r?\n/).filter((l) => /^FAIL/.test(l));
       const skipLines = out.split(/\r?\n/).filter((l) => /^skip/.test(l));
       return { variant, buildMs, journeyMs: Date.now() - tj, totalMs: Date.now() - t0, failing: failingLines, warnings: [] as string[], skipped: skipLines, passed: Number(/(\d+) passed/.exec(out)?.[1] ?? 0), results: [] as unknown[], serverErrors: [] as string[], project: { exitCode: r.status, summary: out.trim().split(/\r?\n/).pop() } };
+    }
+    if (mode === "browser") {
+      const r = await runBrowser({ base, files: project.files, sql });
+      if (!r.available) throw new Error(`${r.reason}: set RUNNER_PLAYWRIGHT and RUNNER_BROWSERS_PATH (see README.md)`);
+      const failed = r.browser.filter((c) => c.status === "fail");
+      return {
+        variant,
+        buildMs,
+        journeyMs: Date.now() - tj,
+        totalMs: Date.now() - t0,
+        // every failure, also the medium ones: a flawed variant must fail exactly its own check
+        failing: failed.map((c) => c.id),
+        warnings: failed.filter((c) => c.severity !== "high" && c.severity !== "critical").map((c) => c.id),
+        skipped: r.browser.filter((c) => c.status === "skip").map((c) => `${c.id}: ${c.evidence}`),
+        passed: r.browser.filter((c) => c.status === "pass").length,
+        results: r.browser,
+        shots: r.shots,
+        serverErrors: log.split(/\r?\n/).filter((l) => /error/i.test(l)).slice(-15),
+      };
     }
     const { journeys, attacks } = await runJourneys({ base, files: project.files, admin: { email: "admin@example.com", password: adminPassword }, sql });
     const all = [...journeys, ...attacks];
@@ -204,11 +260,18 @@ export async function runVariant(variant: ShopVariant, opts: { keepDb?: boolean 
     };
   } finally {
     try {
-      process.kill(-server.pid!, "SIGKILL");
+      if (IS_WIN) spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"]);
+      else process.kill(-server.pid!, "SIGKILL");
     } catch {
       /* gone */
     }
-    if (!opts.keepDb) spawnSync("psql", ["-X", "-q", "-d", ADMIN_URL, "-c", `DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`]);
+    if (!opts.keepDb) {
+      try {
+        execSql(ADMIN_URL, `DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+      } catch (e) {
+        console.error(`could not drop ${dbName}:`, (e as Error).message);
+      }
+    }
   }
 }
 
@@ -216,13 +279,14 @@ if (process.argv[1]?.endsWith("journey-local.ts")) {
   const [cmd, ...rest] = process.argv.slice(2);
   (async () => {
     if (cmd === "prepare") console.log("prepared", prepare());
+    else if (cmd === "build") for (const v of rest as ShopVariant[]) console.log(v, (await buildVariant(v)).buildMs, "ms");
     else if (cmd === "run") {
       for (const v of rest as ShopVariant[]) {
         const r = await runVariant(v);
-        console.log(JSON.stringify({ ...r, results: undefined }));
+        console.log(JSON.stringify({ ...r, results: undefined, shots: undefined }));
         if (process.env.JOURNEY_OUT) fs.writeFileSync(path.join(process.env.JOURNEY_OUT, `${v}.json`), JSON.stringify(r, null, 2));
       }
-    } else console.log("Usage: journey-local.ts prepare | run <variant...>");
+    } else console.log("Usage: journey-local.ts prepare | build <variant...> | run <variant...>");
   })().catch((e) => {
     console.error(e);
     process.exit(1);

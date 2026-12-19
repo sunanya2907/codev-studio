@@ -6,9 +6,10 @@ import { describeErrors, parseReport } from "@/lib/build/error-parser";
 import { requestFix } from "@/lib/build/fixer";
 import type { Parts } from "@/lib/build/fixes";
 import { journeyMarkdown, journeySummary, type JourneySummary } from "@/lib/build/journeys";
+import { browserMarkdown, browserSummary, cappedShots, type BrowserSummary } from "@/lib/build/browser";
 import { securitySummary, type SecuritySummary } from "@/lib/build/security/gate";
 import { blockingSecrets, scanSecrets, secretsToErrors, type SecretFinding } from "@/lib/build/security/secrets";
-import { SandboxError, type BuildError, type RunnerReport, type Sandbox, type VerifyReport } from "@/lib/build/verify-types";
+import { SandboxError, type BrowserShot, type BuildError, type RunnerReport, type Sandbox, type VerifyReport } from "@/lib/build/verify-types";
 import { assembleProject } from "@/lib/project";
 
 export type RoundRecord = {
@@ -36,6 +37,10 @@ export type VerifyOutcome = {
   security: SecuritySummary | null;
   /** What real users could do on the running site (register, login, reset, checkout ...) and the logged-in attacks. */
   journeys: JourneySummary | null;
+  /** What a real browser could do on the running site (cart, checkout, dialogs, leaving the login page ...). */
+  browser: BrowserSummary | null;
+  /** Screenshots of failed browser checks. Only for builds that FAILED: a delivered build never carries any. */
+  browserShots: BrowserShot[];
   message: string;
 };
 
@@ -47,6 +52,8 @@ export type VerifyLoopDeps = {
   deadline: number;
   /** Repair rounds after the first check (so at most maxRepairs + 1 sandbox runs). */
   maxRepairs?: number;
+  /** false = browser failures are only reported (BROWSER_ENFORCE=0). */
+  browserEnforce?: boolean;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   log?: Pick<Console, "log" | "error">;
@@ -78,6 +85,8 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     degraded: !!last?.degraded,
     security: last ? securitySummary(last, lastSecrets) : null,
     journeys: journeySummary(last),
+    browser: browserSummary(last),
+    browserShots: status === "passed" ? [] : cappedShots(last?.browserShots),
     message,
   });
 
@@ -100,7 +109,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     let sandboxError: SandboxError | Error | null = null;
     for (let attempt = 0; attempt < 2 && !raw; attempt++) {
       try {
-        raw = await deps.sandbox.verify({ files: project.files, round, deadline: deps.deadline });
+        raw = await deps.sandbox.verify({ files: project.files, round, deadline: deps.deadline, ...(deps.browserEnforce === false ? { browserEnforce: false } : {}) });
       } catch (e) {
         sandboxError = e as Error;
         log.error("SANDBOX FAILED:", round, attempt, (e as Error).message);
@@ -154,5 +163,6 @@ export function failureReport(o: VerifyOutcome): string {
   for (const r of o.rounds) lines.push(`| ${r.round === 0 ? "first check" : `after repair ${r.round}`} | ${r.ok ? "passed" : "failed"} | ${r.errors} | ${r.fixed.join(", ") || "-"} |`);
   if (o.errors.length) lines.push("", "## What still fails", "", describeErrors(o.errors, 15));
   if (o.journeys?.tested) lines.push("", journeyMarkdown(o.journeys));
+  if (o.browser?.tested) lines.push("", browserMarkdown(o.browser));
   return lines.join("\n");
 }

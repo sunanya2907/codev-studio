@@ -83,7 +83,7 @@ export function createCloudRunSandbox(cfg: CloudRunConfig, deps: CloudRunDeps): 
 
       try {
         // 1. upload
-        const gz = gzipSync(Buffer.from(JSON.stringify({ files: input.files.map((f) => ({ path: f.path, content: f.content })) })));
+        const gz = gzipSync(Buffer.from(JSON.stringify({ files: input.files.map((f) => ({ path: f.path, content: f.content })), ...(input.browserEnforce === false ? { checks: { browserEnforce: false } } : {}) })));
         await call("upload", "POST", `https://storage.googleapis.com/upload/storage/v1/b/${cfg.bucket}/o?uploadType=media&name=${enc(inObj)}`, { body: new Uint8Array(gz), headers: { "Content-Type": "application/gzip" } });
 
         // 2. start the job

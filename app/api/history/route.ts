@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { reconcileStaleBuilds } from "@/lib/builds";
 import { STANDARD_PRICE_LABEL } from "@/lib/plans";
+import { withoutShots } from "@/lib/build/browser";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const dynamic = "force-dynamic"; // per-user data: never cached
@@ -45,6 +46,9 @@ export async function GET(request: Request) {
       me?.tier === "FREE"
         ? rows.map((r: any) => ({ ...r, spec: LOCKED, backend: LOCKED, database: LOCKED, qa: LOCKED, flow: LOCKED }))
         : rows;
+
+    // the list never carries the screenshots of failed builds (up to 400 KB each); the single item (?id=) does
+    if (!oneId) for (const r of history) r.verification = withoutShots(r.verification);
 
     return NextResponse.json({ history });
   } catch (error: unknown) {

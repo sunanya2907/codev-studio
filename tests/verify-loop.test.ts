@@ -109,6 +109,21 @@ describe("verifyAndRepair", () => {
     expect(s.runs).toHaveLength(1);
   });
 
+  it("Prisma's engine download failed (the network): stops as infrastructure without asking the Fixer; a real schema error does reach the Fixer", async () => {
+    const offline = fakeSandbox(() => report("engine-download"));
+    const o = await verifyAndRepair({ spec: "x", parts: parts() }, deps(offline.sandbox, noAI).d);
+    expect(o).toMatchObject({ status: "infrastructure", ok: false, message: expect.stringContaining("request to https://binaries.prisma.sh/") });
+    expect(o.message).not.toContain("schema.prisma"); // the user is not told that their schema is wrong
+    expect(offline.runs).toHaveLength(1);
+
+    const badSchema = fakeSandbox((_files, round) => (round ? GOOD : report("schema-error")));
+    const prompts: string[] = [];
+    const ai: CallAI = async (p) => (prompts.push(p), fixedHome);
+    expect((await verifyAndRepair({ spec: "x", parts: parts() }, deps(badSchema.sandbox, ai).d)).status).toBe("passed");
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain('prisma/schema.prisma:16 [prisma-validate] Type "Owner" is neither a built-in type');
+  });
+
   it("retries a sandbox failure once; a second failure is an infrastructure failure, not a bad build", async () => {
     let n = 0;
     const flaky = fakeSandbox(() => (++n === 1 ? new SandboxError("container crashed", true) : GOOD));
@@ -254,3 +269,33 @@ describe("failureReport", () => {
 });
 
 void parseFiles;
+
+describe("browser checks (Phase 2b-2)", () => {
+  const PNG = "iVBORw0KGgo" + "A".repeat(40);
+  const fail = { id: "cart-keep", title: "Items stay in the cart", severity: "high" as const, status: "fail" as const, route: "/", group: "browser" };
+  const BAD: RunnerReport = { ...GOOD, ok: false, steps: [...GOOD.steps, { name: "browser", status: "failed", ms: 1, output: "x" }], browser: [fail], browserShots: [{ id: "cart-keep", png: PNG }], browserCapable: true, browserEnforced: true };
+
+  it("a failed build carries the browser results and the screenshots, and the Fixer got the page file", async () => {
+    const prompts: string[] = [];
+    const ai: CallAI = async (p) => (prompts.push(p), fixedHome);
+    const { d } = deps(fakeSandbox(() => BAD).sandbox, ai, { maxRepairs: 1 });
+    const o = await verifyAndRepair({ spec: "x", parts: parts() }, d);
+    expect(o).toMatchObject({ ok: false, status: "unfixed", browser: { tested: true, failed: 1 }, browserShots: [{ id: "cart-keep", png: PNG }] });
+    expect(prompts[0]).toMatch(/app\/page\.tsx \[browser cart-keep\]/);
+    expect(failureReport(o)).toMatch(/## Real browser checks/);
+  });
+
+  it("a delivered build never carries screenshots, even when the report has some (report-only mode)", async () => {
+    const { d } = deps(fakeSandbox(() => ({ ...BAD, ok: true, steps: GOOD.steps, browserEnforced: false })).sandbox, noAI);
+    const o = await verifyAndRepair({ spec: "x", parts: parts() }, d);
+    expect(o).toMatchObject({ ok: true, browserShots: [], browser: { enforced: false, failed: 1, warnings: ["cart-keep"] } });
+  });
+
+  it("BROWSER_ENFORCE=0 reaches the sandbox; by default nothing is sent", async () => {
+    const seen: (boolean | undefined)[] = [];
+    const s = fakeSandbox(() => GOOD, { verify: async (i: VerifyInput) => (seen.push(i.browserEnforce), GOOD) });
+    await verifyAndRepair({ spec: "x", parts: parts() }, deps(s.sandbox, noAI).d);
+    await verifyAndRepair({ spec: "x", parts: parts() }, deps(s.sandbox, noAI, { browserEnforce: false }).d);
+    expect(seen).toEqual([undefined, false]);
+  });
+});

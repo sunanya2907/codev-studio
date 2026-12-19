@@ -28,6 +28,13 @@ export function securitySummary(report: RunnerReport | null, secrets: SecretFind
   const hadDatabase = report?.steps?.some((s) => s.name === "db-push" && s.status === "ok");
   if (report?.security && hadDatabase && !report.journeys?.length) reasons.push("The build was not journey-tested (no logged-in attack results).");
 
+  // the same for the real browser, but only when this sandbox HAS one (older images do not) and failures count (BROWSER_ENFORCE)
+  if (report?.security && hadDatabase && report.browserCapable && report.browserEnforced !== false) {
+    const judged = (report.browser ?? []).filter((c) => c.status !== "skip");
+    if (!judged.length) reasons.push("The build was not browser-tested (no browser results).");
+    for (const c of judged) if (c.status === "fail" && (c.severity === "critical" || c.severity === "high")) reasons.push(`[${c.severity}] Browser: ${c.title}${c.route ? ` (${c.route})` : ""}`);
+  }
+
   return {
     probes: {
       passed: probes.filter((p) => p.status === "pass").length,
