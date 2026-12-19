@@ -24,7 +24,12 @@ export type SecurityProbe = {
   status: "pass" | "fail" | "skip";
   route?: string;
   evidence?: string;
+  /** "journey" = a logged-in attack made by the journey tester (IDOR, price tampering ...); absent for anonymous probes */
+  group?: string;
 };
+
+/** One user journey or logged-in check (sandbox/journeys.mjs): same shape as a probe. "skip" = could not judge. */
+export type JourneyCheck = SecurityProbe;
 
 export type AuditFinding = { package: string; id: string; severity: string; title: string; range: string; url: string; directDependency: boolean };
 
@@ -49,6 +54,8 @@ export type RunnerReport = {
   runnerError?: boolean;
   /** Live security probes and the dependency audit (absent in reports of older runners). */
   security?: SecurityReport;
+  /** Real user journeys against the running site and its database (absent in reports of older runners, and without a database). */
+  journeys?: JourneyCheck[];
 };
 
 /** One thing that is wrong, in a form the Fixer agent (and a human) can act on. */

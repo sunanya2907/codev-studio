@@ -6,6 +6,7 @@ import type { Parts } from "@/lib/build/fixes";
 import type { runBuildPipeline, PipelineResult } from "@/lib/build/pipeline";
 import type { BuildQueue, JobRow } from "@/lib/build/queue";
 import type { SecuritySummary } from "@/lib/build/security/gate";
+import type { JourneySummary } from "@/lib/build/journeys";
 import { failureReport, type VerifyOutcome } from "@/lib/build/verify-loop";
 import { AiUnavailableError } from "@/lib/ai/types";
 
@@ -39,13 +40,26 @@ export type JobPayload = {
   tokenBalance: number;
 };
 
+/** What is saved with the build (GenerationHistory.verification, JSON): the proof behind "verified", or why it is not. */
+export type VerificationRecord = {
+  status: "passed" | "failed" | "skipped";
+  /** the verify loop's own result (passed / unfixed / infrastructure / timeout) */
+  outcome?: VerifyOutcome["status"];
+  repairs?: number;
+  degraded?: boolean;
+  message?: string;
+  checkedAt: string;
+  security?: SecuritySummary | null;
+  journeys?: JourneySummary | null;
+};
+
 export type RunnerDeps = {
   queue: BuildQueue;
   workerId: string;
   generate: GenerateFn;
   pipeline: typeof runBuildPipeline;
   /** BUILDING -> DONE with the result. false when the history row is no longer BUILDING (it was failed and refunded meanwhile). */
-  saveResult: (historyId: string, userId: string, result: PipelineResult) => Promise<boolean>;
+  saveResult: (historyId: string, userId: string, result: PipelineResult, verification?: VerificationRecord | null) => Promise<boolean>;
   /** BUILDING -> FAILED and refund, once. */
   failBuild: (userId: string, historyId: string, message: string) => Promise<boolean>;
   /**
@@ -54,7 +68,7 @@ export type RunnerDeps = {
    */
   verify?: ((input: VerifyInput) => Promise<VerifyOutcome>) | null;
   /** Keeps the code of a build that failed verification as a draft (the row is still BUILDING; failBuild closes it right after). */
-  saveDraft?: (historyId: string, userId: string, draft: { spec: string; frontend: string; backend: string; database: string; qa: string }) => Promise<void>;
+  saveDraft?: (historyId: string, userId: string, draft: { spec: string; frontend: string; backend: string; database: string; qa: string; verification?: VerificationRecord | null }) => Promise<void>;
   report?: (err: unknown) => void;
   log?: Pick<Console, "log" | "error">;
   heartbeatMs?: number;
@@ -116,6 +130,9 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
       // ---- prove it: compile it, run it, repair it. A paid build is only DONE when the LAST check passed. ----
       let verified: { status: "passed" | "skipped"; repairs?: number; degraded?: boolean } | undefined;
       let security: SecuritySummary | null = null;
+      let journeys: JourneySummary | null = null;
+      let verification: VerificationRecord | null = null;
+      const checkedAt = () => new Date().toISOString();
       if (payload.tier !== "FREE") {
         if (deps.verify) {
           const outcome = await deps.verify({ buildId: job.historyId, spec: result.spec, parts: { frontend: result.frontend, backend: result.backend, database: result.database }, deadline, emit, callAI });
@@ -124,7 +141,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
             const message = verifyFailureMessage(outcome);
             log.error("BUILD NOT VERIFIED:", job.id, outcome.status, outcome.message);
             try {
-              await deps.saveDraft?.(job.historyId, job.userId, { spec: result.spec, ...outcome.parts, qa: failureReport(outcome) });
+              await deps.saveDraft?.(job.historyId, job.userId, { spec: result.spec, ...outcome.parts, qa: failureReport(outcome), verification: { status: "failed", outcome: outcome.status, message: outcome.message, repairs: Math.max(0, outcome.rounds.length - 1), checkedAt: checkedAt(), security: outcome.security, journeys: outcome.journeys } });
             } catch (e) {
               log.error("SAVING THE DRAFT FAILED:", job.id, e instanceof Error ? e.message : e); // the refund must still happen
             }
@@ -137,15 +154,18 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
           result = { ...result, ...outcome.parts };
           verified = { status: "passed", repairs: Math.max(0, outcome.rounds.length - 1), degraded: outcome.degraded };
           security = outcome.security;
+          journeys = outcome.journeys;
+          verification = { status: "passed", outcome: outcome.status, repairs: verified.repairs, degraded: outcome.degraded, message: outcome.message, checkedAt: checkedAt(), security, journeys };
           if (security?.blocked) log.log("BUILD SECURITY GATE: not publishable", job.id, JSON.stringify(security.reasons));
         } else {
           result = { ...result, qa: UNVERIFIED_NOTICE + result.qa };
           verified = { status: "skipped" };
+          verification = { status: "skipped", checkedAt: checkedAt() };
           emit({ type: "verify", status: "skipped" });
         }
       }
 
-      const saved = await deps.saveResult(job.historyId, job.userId, result);
+      const saved = await deps.saveResult(job.historyId, job.userId, result, verification);
       if (!saved) {
         // The history row was closed (and refunded) while we were working, e.g. by the stale-build cleanup.
         emit({ type: "error", error: "This build was cancelled before it finished. Your tokens were returned." });
@@ -166,6 +186,8 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
         ...(verified ? { verified } : {}),
         // what the security gate found (probes, dependency audit, secrets). blocked = must not be published until fixed.
         ...(security ? { security } : {}),
+        // what real users could do on the running site; the full list is saved with the build (verification)
+        ...(journeys ? { journeys: { tested: journeys.tested, passed: journeys.passed, failed: journeys.failed, skipped: journeys.skipped, warnings: journeys.warnings } } : {}),
       });
       await flush();
       await queue.finish(job.id, workerId, "DONE");

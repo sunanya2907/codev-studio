@@ -5,6 +5,7 @@ import type { CallAI } from "@/lib/build/ai-call";
 import { describeErrors, parseReport } from "@/lib/build/error-parser";
 import { requestFix } from "@/lib/build/fixer";
 import type { Parts } from "@/lib/build/fixes";
+import { journeyMarkdown, journeySummary, type JourneySummary } from "@/lib/build/journeys";
 import { securitySummary, type SecuritySummary } from "@/lib/build/security/gate";
 import { blockingSecrets, scanSecrets, secretsToErrors, type SecretFinding } from "@/lib/build/security/secrets";
 import { SandboxError, type BuildError, type RunnerReport, type Sandbox, type VerifyReport } from "@/lib/build/verify-types";
@@ -33,6 +34,8 @@ export type VerifyOutcome = {
   degraded: boolean;
   /** Everything the security gate knows about the delivered build (probes, dependency audit, secrets). `blocked` = do not publish. */
   security: SecuritySummary | null;
+  /** What real users could do on the running site (register, login, reset, checkout ...) and the logged-in attacks. */
+  journeys: JourneySummary | null;
   message: string;
 };
 
@@ -74,6 +77,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     report: last,
     degraded: !!last?.degraded,
     security: last ? securitySummary(last, lastSecrets) : null,
+    journeys: journeySummary(last),
     message,
   });
 
@@ -149,5 +153,6 @@ export function failureReport(o: VerifyOutcome): string {
   lines.push(`## Check rounds`, "", "| Round | Result | Errors | Files changed by the Fixer |", "| --- | --- | --- | --- |");
   for (const r of o.rounds) lines.push(`| ${r.round === 0 ? "first check" : `after repair ${r.round}`} | ${r.ok ? "passed" : "failed"} | ${r.errors} | ${r.fixed.join(", ") || "-"} |`);
   if (o.errors.length) lines.push("", "## What still fails", "", describeErrors(o.errors, 15));
+  if (o.journeys?.tested) lines.push("", journeyMarkdown(o.journeys));
   return lines.join("\n");
 }

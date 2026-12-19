@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { runSecurityProbes, summarizeAudit } from "./probes.mjs";
+import { journeyVerdict, runJourneys } from "./journeys.mjs";
 
 const IS_WIN = process.platform === "win32";
 const MAX_FILES = 3000;
@@ -200,6 +201,21 @@ async function startTempPostgres(root, env) {
   };
 }
 
+/**
+ * SQL access to the temporary database for the journeys (planting a test product, a reset token): psql, JSON out.
+ * Every query must return rows (SELECT, or INSERT/UPDATE ... RETURNING): it is wrapped as WITH t AS (...) SELECT json_agg(t).
+ */
+export function psqlRunner(url, env, bin = findPgBin()) {
+  const psql = bin ? path.join(bin, "psql" + (IS_WIN ? ".exe" : "")) : "psql";
+  const target = String(url).replace(/\?.*$/, "");
+  return async (query) => {
+    const r = await run(psql, ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", target, "-c", `WITH t AS (${query}) SELECT coalesce(json_agg(t), '[]'::json) FROM t`], { cwd: os.tmpdir(), env, timeoutMs: 30_000 });
+    if (r.code !== 0) throw new Error(tail(r.output, 600));
+    const line = r.output.trim().split(/\r?\n/).filter(Boolean).pop() || "[]";
+    return JSON.parse(line);
+  };
+}
+
 // ---------------------------------------------------------------- schema guard
 /**
  * `prisma generate` RUNS whatever a generator block names as its provider, so an AI-written schema must not be able to pick
@@ -296,6 +312,7 @@ async function verify(project) {
   const pages = [];
   let audit = null;
   let probes = [];
+  let journeys = [];
 
   const record = (name, st, ms, output, extra = {}) => {
     console.error(`[runner] ${name}: ${st} (${ms} ms)`); // visible in the container log (Cloud Run) while the build runs
@@ -377,6 +394,7 @@ async function verify(project) {
         const up = await waitForPort(port, 60_000);
         if (!up) {
           record("smoke", "failed", Date.now() - started, `The production server did not start within 60 s.\n${log}`);
+          skip("journeys", "the production server did not start");
           skip("security", "the production server did not start");
         } else {
           const { pages: pageRoutes, apis } = routesFromFiles(filePaths);
@@ -399,11 +417,25 @@ async function verify(project) {
               if (crashed || missing) bad.push(`GET ${route} -> ${st === 0 ? "no response (" + body.slice(0, 120) + ")" : st}${missing ? " (page exists in the project but is not served)" : ""}`);
             }
           }
+          // real user journeys and logged-in attacks (sandbox/journeys.mjs): only with the real database, before the brute-force
+          // probe (its rate limiting would otherwise make journeys skip)
+          let attacks = [];
+          // checks.journeys === false: only the small compile-test samples (scripts/sample-project.ts), which are not complete sites
+          if (db && needs("seed") && project.checks?.journeys !== false) {
+            const t = Date.now();
+            try {
+              ({ journeys, attacks } = await runJourneys({ base: `http://127.0.0.1:${port}`, files: project.files, admin: { email: envWithDb.ADMIN_EMAIL, password: adminPassword }, sql: psqlRunner(db.url, baseEnv) }));
+            } catch (e) {
+              journeys = [{ id: "journeys", title: "User journeys ran", severity: "medium", status: "skip", evidence: String(e?.message || e).slice(0, 500) }];
+            }
+            const v = journeyVerdict(journeys);
+            record("journeys", v.failing.length ? "failed" : "ok", Date.now() - t, v.failing.length ? v.failing.map((j) => `[${j.severity}] ${j.id}${j.route ? " " + j.route : ""}: ${j.title}. ${j.evidence ?? ""}`).join("\n") : `${v.passed} journeys passed, ${v.skipped} skipped, ${v.warnings.length} warning(s).`);
+          } else skip("journeys", !db ? "no database" : project.checks?.journeys === false ? "turned off for this project (a compile-test sample, not a complete site)" : "seed failed");
           // real attacks against the running site (sandbox/probes.mjs)
           try {
-            probes = await runSecurityProbes({ base: `http://127.0.0.1:${port}`, files: project.files });
+            probes = [...attacks, ...(await runSecurityProbes({ base: `http://127.0.0.1:${port}`, files: project.files }))];
           } catch (e) {
-            probes = [{ id: "probes", title: "Security probes ran", severity: "medium", status: "skip", evidence: String(e?.message || e) }];
+            probes = [...attacks, { id: "probes", title: "Security probes ran", severity: "medium", status: "skip", evidence: String(e?.message || e) }];
           }
           await sleep(300); // let the server flush its error log
           const serverLog = log.split(/\r?\n/).filter((l) => /error|Error|ECONNREFUSED|P\d{4}|Cannot|undefined/.test(l)).slice(-25).join("\n");
@@ -420,6 +452,7 @@ async function verify(project) {
       }
     } else {
       skip("smoke", "build or seed failed");
+      skip("journeys", "build or seed failed");
       skip("security", "build or seed failed");
     }
   } finally {
@@ -429,7 +462,7 @@ async function verify(project) {
 
   const failed = steps.filter((s) => s.status === "failed");
   const skippedDb = steps.some((s) => s.name === "db-push" && s.status === "skipped" && /no PostgreSQL/.test(s.reason || ""));
-  return { version: 1, ok: failed.length === 0, degraded: skippedDb, durationMs: Date.now() - t0, node: process.version, files: filePaths.length, steps, pages, security: { probes, audit } };
+  return { version: 1, ok: failed.length === 0, degraded: skippedDb, durationMs: Date.now() - t0, node: process.version, files: filePaths.length, steps, pages, security: { probes, audit }, journeys };
 }
 
 // ---------------------------------------------------------------- main

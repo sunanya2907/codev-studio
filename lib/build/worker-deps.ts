@@ -24,11 +24,11 @@ export function runnerDeps(workerId: string): RunnerDeps {
     pipeline: runBuildPipeline,
     buildMaxMs: (Number(process.env.BUILD_MAX_MINUTES) || 40) * 60_000,
     failBuild,
-    saveResult: async (historyId, userId, r) =>
+    saveResult: async (historyId, userId, r, verification) =>
       (
         await db.generationHistory.updateMany({
           where: { id: historyId, userId, status: "BUILDING" }, // never overwrite a build that was failed and refunded meanwhile
-          data: { spec: r.spec, frontend: r.frontend, backend: r.backend, database: r.database, qa: r.qa, status: "DONE", error: null },
+          data: { spec: r.spec, frontend: r.frontend, backend: r.backend, database: r.database, qa: r.qa, status: "DONE", error: null, verification: verification ? JSON.stringify(verification) : null },
         })
       ).count === 1,
     report: (err) => void reportError(err, { source: "server", route: "/worker/build", method: "JOB" }),
@@ -38,7 +38,7 @@ export function runnerDeps(workerId: string): RunnerDeps {
       : null,
     // The code of a build that could not be verified stays visible as a draft (the row is closed and refunded right after)
     saveDraft: async (historyId, userId, d) => {
-      await db.generationHistory.updateMany({ where: { id: historyId, userId, status: "BUILDING" }, data: { spec: d.spec, frontend: d.frontend, backend: d.backend, database: d.database, qa: d.qa } });
+      await db.generationHistory.updateMany({ where: { id: historyId, userId, status: "BUILDING" }, data: { spec: d.spec, frontend: d.frontend, backend: d.backend, database: d.database, qa: d.qa, verification: d.verification ? JSON.stringify(d.verification) : null } });
     },
   };
 }

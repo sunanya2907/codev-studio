@@ -52,7 +52,7 @@ describe("a build that works", () => {
     const { d, saveResult, failBuild } = deps();
     expect(await runJob(job, d)).toBe("DONE");
     // verification is off in this test, so the saved QA text carries the visible NOT VERIFIED notice
-    expect(saveResult).toHaveBeenCalledWith("h1", "u1", { ...RESULT, qa: UNVERIFIED_NOTICE + RESULT.qa });
+    expect(saveResult).toHaveBeenCalledWith("h1", "u1", { ...RESULT, qa: UNVERIFIED_NOTICE + RESULT.qa }, { status: "skipped", checkedAt: expect.any(String) });
     expect(failBuild).not.toHaveBeenCalled();
     const ev = eventsOf();
     expect(ev.map((e) => e.type)).toEqual(["started", "agent", "agent", "verify", "done"]); // "verify" = skipped: verification is off in this test
@@ -220,7 +220,7 @@ describe("payload parsing", () => {
 // Phase 1c: a paid build is only DONE when the compile-and-run check passed
 const PARTS = { frontend: "FIXED-F", backend: "FIXED-B", database: "FIXED-D" };
 const outcome = (over: Partial<VerifyOutcome> = {}): VerifyOutcome => ({
-  status: "passed", ok: true, parts: PARTS, degraded: false, security: null, errors: [], report: null, message: "The build compiled and ran after 1 repair round(s).",
+  status: "passed", ok: true, parts: PARTS, degraded: false, security: null, journeys: null, errors: [], report: null, message: "The build compiled and ran after 1 repair round(s).",
   rounds: [{ round: 0, ok: false, errors: 1, ms: 1, steps: [], fixed: ["app/page.tsx"] }, { round: 1, ok: true, errors: 0, ms: 1, steps: [], fixed: [] }],
   ...over,
 });
@@ -244,6 +244,25 @@ describe("verification (Phase 1c)", () => {
     const { d } = deps({ verify: async () => outcome({ security }) });
     await runJob(job, d);
     expect(eventsOf().at(-1)).toMatchObject({ type: "done", security });
+  });
+
+  it("Phase 2b: the verdict is SAVED with the build (journeys, security, repairs), and the done event carries the journey counts", async () => {
+    const journeys = { tested: true, passed: 38, failed: 1, skipped: 0, warnings: ["profile-edit"], checks: [{ id: "profile-edit", title: "A user can edit their profile", severity: "medium" as const, status: "fail" as const, route: "/api/profile", evidence: "PATCH answered 400" }] };
+    const security = { probes: { passed: 20, failed: 0, skipped: 0, warnings: [] }, audit: null, secrets: { blocking: 0, testKeys: 0 }, blocked: false, reasons: [] };
+    const { d, saveResult } = deps({ verify: async () => outcome({ journeys, security }) });
+    expect(await runJob(job, d)).toBe("DONE");
+    expect(saveResult.mock.calls[0][3]).toMatchObject({ status: "passed", outcome: "passed", repairs: 1, degraded: false, journeys, security, checkedAt: expect.any(String) });
+    const done = eventsOf().at(-1)!;
+    expect(done).toMatchObject({ type: "done", journeys: { tested: true, passed: 38, failed: 1, skipped: 0, warnings: ["profile-edit"] } });
+    expect(JSON.stringify(done)).not.toContain("PATCH answered 400"); // the event stays slim: the full list is in the saved verdict
+  });
+
+  it("Phase 2b: a failed build's draft keeps the verdict too (which journeys failed), for the report", async () => {
+    const journeys = { tested: true, passed: 30, failed: 1, skipped: 0, warnings: [], checks: [{ id: "idor-order", title: "A customer cannot open another customer's order", severity: "critical" as const, status: "fail" as const }] };
+    const saveDraft = vi.fn(async () => {});
+    const { d } = deps({ verify: async () => ({ ...failedOutcome("unfixed"), journeys }), saveDraft });
+    await runJob(job, d);
+    expect((saveDraft.mock.calls[0] as unknown[])[2]).toMatchObject({ verification: { status: "failed", outcome: "unfixed", repairs: 5, journeys } });
   });
 
   it("a build that FAILS the check is never DONE: draft kept, token refunded once, clear message, job FAILED", async () => {

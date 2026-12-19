@@ -124,6 +124,9 @@ jobs:
           for v in good type-error schema-error runtime-crash api-crash secure sec-admin-open sec-login sec-leak; do
             node --conditions=react-server --import tsx scripts/sample-project.ts out/$v.json $v
           done
+          for v in shop shop-idor shop-logout; do
+            node --conditions=react-server --import tsx scripts/shop-project.ts out/$v.json $v
+          done
           chmod 666 out/*.json
       - name: A good project passes every step, database included
         run: |
@@ -145,18 +148,6 @@ jobs:
         run: |
           docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/api-crash.json --out /data/api-crash-report.json
           node scripts/assert-report.mjs out/api-crash-report.json fail db-push seed build --failed=smoke
-  scaffold-audit:
-    # Dependencies of every generated website: fails on a high / critical advisory that is not accepted in security/audit-allowlist.json.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run audit:scaffold
       - name: A secured site passes every attack, database included
         run: |
           docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/secure.json --out /data/secure-report.json
@@ -173,3 +164,30 @@ jobs:
         run: |
           docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/sec-leak.json --out /data/sec-leak-report.json
           node scripts/assert-report.mjs out/sec-leak-report.json fail build smoke --failed=security
+      - name: "Journeys: the complete reference shop passes every user journey and logged-in attack (real engine, db push, seed)"
+        run: |
+          docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/shop.json --out /data/shop-report.json
+          node scripts/assert-report.mjs out/shop-report.json ok install db-push seed build smoke journeys security
+          node scripts/assert-journeys.mjs out/shop-report.json
+      - name: "Journeys: a customer opening another customer's order (IDOR) is caught"
+        run: |
+          docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/shop-idor.json --out /data/shop-idor-report.json
+          node scripts/assert-report.mjs out/shop-idor-report.json fail build smoke journeys --failed=security
+          node scripts/assert-journeys.mjs out/shop-idor-report.json idor-order
+      - name: "Journeys: a logout that does not sign out is caught"
+        run: |
+          docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/shop-logout.json --out /data/shop-logout-report.json
+          node scripts/assert-report.mjs out/shop-logout-report.json fail build smoke security --failed=journeys
+          node scripts/assert-journeys.mjs out/shop-logout-report.json logout
+  scaffold-audit:
+    # Dependencies of every generated website: fails on a high / critical advisory that is not accepted in security/audit-allowlist.json.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run audit:scaffold

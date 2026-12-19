@@ -24,6 +24,9 @@ export function securitySummary(report: RunnerReport | null, secrets: SecretFind
   for (const s of blockingSecretsFound) reasons.push(`Hardcoded secret in ${s.file}:${s.line} (${s.rule})`);
   for (const b of verdict?.blocking ?? []) reasons.push(`Dependency ${b.package} ${b.id} [${b.severity}]: ${b.why}`);
   if (!report?.security) reasons.push("The build was not security-tested (no probe results).");
+  // with a database the logged-in attacks (IDOR, price tampering ...) must have run: their absence is not a pass
+  const hadDatabase = report?.steps?.some((s) => s.name === "db-push" && s.status === "ok");
+  if (report?.security && hadDatabase && !report.journeys?.length) reasons.push("The build was not journey-tested (no logged-in attack results).");
 
   return {
     probes: {

@@ -1,7 +1,7 @@
 // Turns the raw output of the runner's steps into a short list of "file:line: what is wrong".
 // Written against REAL outputs (tests/fixtures/runner-reports/*.json, captured by running the runner on projects with known
 // defects). Anything it does not recognise still becomes an error with the tail of the output, so nothing is ever lost.
-import type { BuildError, RunnerReport, SecurityProbe, StepResult } from "@/lib/build/verify-types";
+import type { BuildError, JourneyCheck, RunnerReport, SecurityProbe, StepResult } from "@/lib/build/verify-types";
 
 const MAX_ERRORS = 25;
 const MAX_MESSAGE = 700;
@@ -191,6 +191,17 @@ export function securityErrors(probes: SecurityProbe[], files: string[] = []): B
   return out;
 }
 
+/** Failed critical / high user journeys as errors: what a real user could not do, with the request and the answer. */
+export function journeyErrors(journeys: JourneyCheck[], files: string[] = []): BuildError[] {
+  const out: BuildError[] = [];
+  for (const j of journeys) {
+    if (j.status !== "fail" || !(j.severity === "critical" || j.severity === "high")) continue;
+    const route = j.route?.replace(/^(GET|POST|PUT|PATCH|DELETE)\s+/, "");
+    out.push(err("journeys", `User journey failed: ${j.title}. ${j.evidence ?? ""}`.trim(), { file: route ? fileOfRoute(route, files) : undefined, code: j.id }));
+  }
+  return out;
+}
+
 /** All errors of a report: de-duplicated, most useful first, capped. */
 export function parseReport(report: RunnerReport, files: string[] = []): BuildError[] {
   if (report.ok) return [];
@@ -199,6 +210,7 @@ export function parseReport(report: RunnerReport, files: string[] = []): BuildEr
     if (step.status !== "failed") continue;
     // The security step is described by the structured probe results, not by its text.
     if (step.name === "security" && report.security) all.push(...securityErrors(report.security.probes, files));
+    else if (step.name === "journeys" && report.journeys?.length) all.push(...journeyErrors(report.journeys, files));
     else all.push(...parseStepErrors(step, files));
   }
   if (!all.length) all.push(err("runner", "The check failed without a reason.", { fixable: false }));

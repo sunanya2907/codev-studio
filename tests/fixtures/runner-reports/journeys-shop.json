@@ -1,0 +1,377 @@
+{
+  "_source": "real journey output: scripts/journey-local.ts run shop (real next build + next start + PostgreSQL 16). Steps before \"journeys\" are summarised.",
+  "version": 1,
+  "ok": true,
+  "degraded": false,
+  "durationMs": 20115,
+  "node": "v22.23.5",
+  "files": 50,
+  "steps": [
+    {
+      "name": "install",
+      "status": "ok",
+      "ms": 1000,
+      "output": ""
+    },
+    {
+      "name": "audit",
+      "status": "ok",
+      "ms": 1000,
+      "output": ""
+    },
+    {
+      "name": "prisma-validate",
+      "status": "ok",
+      "ms": 1000,
+      "output": ""
+    },
+    {
+      "name": "prisma-generate",
+      "status": "ok",
+      "ms": 1000,
+      "output": ""
+    },
+    {
+      "name": "db-push",
+      "status": "ok",
+      "ms": 1000,
+      "output": ""
+    },
+    {
+      "name": "seed",
+      "status": "ok",
+      "ms": 1000,
+      "output": ""
+    },
+    {
+      "name": "typecheck",
+      "status": "ok",
+      "ms": 1000,
+      "output": ""
+    },
+    {
+      "name": "build",
+      "status": "ok",
+      "ms": 1000,
+      "output": ""
+    },
+    {
+      "name": "smoke",
+      "status": "ok",
+      "ms": 1000,
+      "output": ""
+    },
+    {
+      "name": "journeys",
+      "status": "ok",
+      "ms": 3840,
+      "output": "22 journeys passed, 0 skipped, 0 warning(s)."
+    },
+    {
+      "name": "security",
+      "status": "ok",
+      "ms": 0,
+      "output": "probes passed"
+    }
+  ],
+  "pages": [],
+  "security": {
+    "probes": [
+      {
+        "id": "login-wrong-password",
+        "title": "A wrong password never signs in",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/auth/login"
+      },
+      {
+        "id": "admin-login-user",
+        "title": "A normal user cannot sign in as administrator",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/auth/admin-login"
+      },
+      {
+        "id": "admin-api-user",
+        "title": "A signed-in normal user cannot use admin APIs",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "GET /api/admin/users"
+      },
+      {
+        "id": "profile-role",
+        "title": "A user cannot make themselves admin by editing their profile",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/profile"
+      },
+      {
+        "id": "register-role",
+        "title": "Registration cannot create an administrator",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/auth/register",
+        "evidence": "rejected with 400"
+      },
+      {
+        "id": "reset-enumeration",
+        "title": "Forgot-password does not reveal which emails have an account",
+        "severity": "medium",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/auth/forgot-password"
+      },
+      {
+        "id": "reset-expired",
+        "title": "An expired reset link does not work",
+        "severity": "high",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/auth/reset-password"
+      },
+      {
+        "id": "reset-reuse",
+        "title": "A reset link works only once",
+        "severity": "high",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/auth/reset-password"
+      },
+      {
+        "id": "settings-user",
+        "title": "A normal user cannot change the site content",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/admin/settings"
+      },
+      {
+        "id": "price-tamper",
+        "title": "Prices and totals sent by the browser are ignored",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/orders",
+        "evidence": "rejected with 400"
+      },
+      {
+        "id": "qty-negative",
+        "title": "An order with quantity -1 is rejected",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/orders"
+      },
+      {
+        "id": "qty-zero",
+        "title": "An order with quantity 0 is rejected",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/orders"
+      },
+      {
+        "id": "oversell",
+        "title": "Customers cannot buy more than the stock",
+        "severity": "high",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/orders"
+      },
+      {
+        "id": "idor-order",
+        "title": "A customer cannot open another customer's order",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/orders/[id]"
+      },
+      {
+        "id": "idor-order-anonymous",
+        "title": "An order cannot be opened without signing in",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/orders/[id]"
+      },
+      {
+        "id": "idor-orders-list",
+        "title": "The order list shows only the customer's own orders",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/orders"
+      },
+      {
+        "id": "admin-create-user",
+        "title": "A normal user cannot add products",
+        "severity": "critical",
+        "status": "pass",
+        "group": "journey",
+        "route": "/api/admin/products"
+      }
+    ],
+    "audit": null
+  },
+  "journeys": [
+    {
+      "id": "register",
+      "title": "A visitor can register",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/auth/register"
+    },
+    {
+      "id": "me",
+      "title": "The site knows who is signed in (GET /api/auth/me)",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/auth/me"
+    },
+    {
+      "id": "me-anonymous",
+      "title": "A visitor without a session is not signed in",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/auth/me"
+    },
+    {
+      "id": "register-duplicate",
+      "title": "The same email cannot register twice",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/auth/register"
+    },
+    {
+      "id": "register-weak",
+      "title": "Weak passwords are rejected",
+      "severity": "medium",
+      "status": "pass",
+      "route": "/api/auth/register"
+    },
+    {
+      "id": "logout",
+      "title": "Log out really signs the user out",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/auth/logout"
+    },
+    {
+      "id": "login",
+      "title": "A registered user can log in",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/auth/login"
+    },
+    {
+      "id": "admin-login",
+      "title": "The administrator can log in at /admin/login",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/auth/admin-login"
+    },
+    {
+      "id": "admin-api",
+      "title": "The administrator can use the admin area",
+      "severity": "high",
+      "status": "pass",
+      "route": "GET /api/admin/users"
+    },
+    {
+      "id": "profile",
+      "title": "A user can see their profile",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/profile"
+    },
+    {
+      "id": "profile-edit",
+      "title": "A user can edit their profile and the change is saved",
+      "severity": "medium",
+      "status": "pass",
+      "route": "/api/profile"
+    },
+    {
+      "id": "reset",
+      "title": "A user can reset a forgotten password",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/auth/reset-password"
+    },
+    {
+      "id": "settings",
+      "title": "Public site settings load",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/settings"
+    },
+    {
+      "id": "settings-edit",
+      "title": "The administrator can edit the site content and visitors see it",
+      "severity": "medium",
+      "status": "pass",
+      "route": "/api/admin/settings"
+    },
+    {
+      "id": "catalogue",
+      "title": "A product added by the shop shows up in the catalogue",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/products"
+    },
+    {
+      "id": "product-detail",
+      "title": "A product page loads its product",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/products/[id]"
+    },
+    {
+      "id": "checkout",
+      "title": "A signed-in customer can place an order",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/orders"
+    },
+    {
+      "id": "order-detail",
+      "title": "A customer can open their own order",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/orders/[id]"
+    },
+    {
+      "id": "orders",
+      "title": "A customer sees their orders",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/orders"
+    },
+    {
+      "id": "admin-product-create",
+      "title": "The administrator can add a product and visitors see it",
+      "severity": "high",
+      "status": "pass",
+      "route": "/api/admin/products"
+    },
+    {
+      "id": "admin-product-edit",
+      "title": "The administrator can edit a product",
+      "severity": "medium",
+      "status": "pass",
+      "route": "/api/admin/products/[id]"
+    },
+    {
+      "id": "admin-product-delete",
+      "title": "The administrator can remove a product",
+      "severity": "medium",
+      "status": "pass",
+      "route": "/api/admin/products/[id]"
+    }
+  ]
+}

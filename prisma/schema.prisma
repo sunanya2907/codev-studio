@@ -120,6 +120,7 @@ model GenerationHistory {
   database  String   @db.Text
   qa        String   @db.Text
   flow      String?  @db.Text // Agent 6: pseudocode + flowcharts (Markdown with mermaid blocks)
+  verification String? @db.Text // build verification verdict (JSON): compile, user journeys, security gate. null = not verified
   status    String   @default("DONE") // BUILDING | DONE | FAILED
   error     String?  @db.Text
   cost      Int      @default(1) // tokens charged for this build (1 normal, 3 advanced); refunded if it fails

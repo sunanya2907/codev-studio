@@ -59,6 +59,7 @@ export function sampleProject(variant: Variant = "good") {
 if (process.argv[1]?.endsWith("sample-project.ts")) {
   const [out, variant] = process.argv.slice(2);
   if (!out) throw new Error("Usage: sample-project.ts <out.json> [variant]");
-  fs.writeFileSync(out, JSON.stringify({ files: sampleProject((variant as Variant) || "good").files }));
+  // these samples test compiling, running and the probes; they are not complete sites (no register / login), so no journeys
+  fs.writeFileSync(out, JSON.stringify({ files: sampleProject((variant as Variant) || "good").files, checks: { journeys: false } }));
   console.log(`wrote ${out} (${variant || "good"})`);
 }
