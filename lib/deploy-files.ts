@@ -32,14 +32,16 @@ npm-debug.log
 `;
 
   const compose = `# Runs the website AND its PostgreSQL database with one command:  docker compose up -d --build
-# Put SESSION_SECRET and ADMIN_EMAIL in a file named .env next to this file (see .env.example).
+# Put the settings in a file named .env next to this file (see .env.example; Build_Core's "Deploy" window makes it for you).
+# Without DATABASE_URL in .env the site uses the database below; with it, your own database (any PostgreSQL).
 services:
   app:
     build: .
     ports:
       - "3000:3000"
+    env_file: .env
     environment:
-      DATABASE_URL: postgresql://app:app@db:5432/app
+      DATABASE_URL: \${DATABASE_URL:-postgresql://app:app@db:5432/app}
       SESSION_SECRET: \${SESSION_SECRET:?Set SESSION_SECRET in .env}
       ADMIN_EMAIL: \${ADMIN_EMAIL:-admin@example.com}
       ADMIN_PASSWORD: \${ADMIN_PASSWORD:-}

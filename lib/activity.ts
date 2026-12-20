@@ -148,7 +148,9 @@ export type ActivityKind =
   | "TESTER_REDEEM"
   | "REQUEST"
   | "CHAT"
-  | "GITHUB_PUSH";
+  | "GITHUB_PUSH"
+  | "DEPLOY"
+  | "DEPLOY_DOMAIN";
 
 export async function logActivity(userId: string | null | undefined, kind: ActivityKind, detail?: string | null, tokens = 0) {
   if (!userId) return;

@@ -401,3 +401,28 @@ model BuildVersion {
   @@index([userId, createdAt])
   @@index([status, createdAt])
 }
+
+// ---- One-click deploy (Phase 3) ------------------------------------------------------------------------------------
+// A website deployed to the person's OWN Vercel account with a database in their OWN Neon account (lib/deploy). Only ids
+// and addresses are kept: the person's tokens, the database connection string and the admin password are never stored.
+model SiteDeployment {
+  id              String   @id @default(cuid())
+  userId          String
+  historyId       String
+  projectName     String
+  vercelProjectId String
+  vercelTeamId    String?
+  neonProjectId   String?
+  region          String
+  deploymentId    String?
+  url             String? // the live address (https://<name>.vercel.app)
+  status          String   @default("QUEUED") // QUEUED | BUILDING | READY | ERROR | CANCELED
+  health          String?  @db.Text // JSON: the last health check
+  domains         String?  @db.Text // JSON: connected domains and their state
+  error           String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, historyId])
+  @@index([userId, updatedAt])
+}

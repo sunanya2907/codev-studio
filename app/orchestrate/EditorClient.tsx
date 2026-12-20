@@ -38,6 +38,7 @@ import VoiceBuilder, { type ApplyResult } from "@/components/VoiceBuilder";
 import FlowView from "@/components/FlowView";
 import AttachButton, { AttachChips } from "@/components/AttachButton";
 import GithubPush from "@/components/GithubPush";
+import DeployDialog from "@/components/DeployDialog";
 import { toPayload, type Attached } from "@/lib/attachments-client";
 import BuildQuestions, { type BuildQuestion } from "@/components/BuildQuestions";
 import type { PaymentProvider } from "@/lib/plans";
@@ -76,6 +77,7 @@ import {
   Settings,
   FileText,
   ChevronDown,
+  Rocket,
 } from "lucide-react";
 
 // GoDaddy links for the sidebar "Domain & Hosting" plugin.
@@ -333,6 +335,7 @@ export default function EditorClient({
   };
   const [showPricingModal, setShowPricingModal] = useState(false);
   const [showGithub, setShowGithub] = useState(false);
+  const [showDeploy, setShowDeploy] = useState(false);
   // Agent list in the sidebar: open/close, remembered across refreshes
   const PIPELINE_OPEN_KEY = "buildcore:pipelineOpen";
   const [pipelineOpen, setPipelineOpenState] = useState(true);
@@ -1225,6 +1228,15 @@ export default function EditorClient({
   // builds it, so the ZIP, GitHub and the build sandbox always see exactly the same project.
   const collectProjectFiles = () => assembleProject(buffers);
 
+  // "Deploy live": the site goes live on the person's own Vercel + Neon accounts (components/DeployDialog.tsx)
+  const openDeploy = () => {
+    if (tier === "FREE") {
+      setShowPricingModal(true);
+      return;
+    }
+    setShowDeploy(true);
+  };
+
   const openGithub = () => {
     if (tier === "FREE") {
       setShowPricingModal(true);
@@ -2039,6 +2051,18 @@ export default function EditorClient({
               </button>
             </div>
             <div className="p-5">
+              {currentHistoryId && (
+                <button
+                  onClick={() => {
+                    setDomainOpen(false);
+                    openDeploy();
+                  }}
+                  className="mb-3 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white transition flex items-center justify-center gap-2"
+                >
+                  <Rocket className="w-4 h-4" />
+                  Deploy live (any host, any database)
+                </button>
+              )}
               <div className="rounded-xl border border-slate-700 bg-slate-800/40 p-4 flex items-center gap-3">
                 <div className="w-10 h-10 shrink-0 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center">
                   <Github className="w-5 h-5 text-white" />
@@ -2114,6 +2138,20 @@ export default function EditorClient({
           />
         );
       })()}
+
+      {showDeploy && currentHistoryId && (
+        <DeployDialog
+          historyId={currentHistoryId}
+          defaultName={collectProjectFiles().appName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "my-site"}
+          onClose={() => setShowDeploy(false)}
+          onLocked={() => setShowPricingModal(true)}
+          onGithub={() => {
+            setShowDeploy(false);
+            openGithub();
+          }}
+          onExportZip={() => void handleExportZip()}
+        />
+      )}
 
       {showPricingModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">

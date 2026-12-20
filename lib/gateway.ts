@@ -54,6 +54,22 @@ export function buildTrialEnv(opts: { token: string; origin: string; expiresAt: 
   ].join("\n");
 }
 
+/**
+ * A new trial token for one build (`tag` is the build id, or "deploy:<build id>" for a deployed site, so exporting a ZIP does
+ * not switch off the live site's trial services and the other way round). The earlier token with the same tag is revoked.
+ * null when the person already has too many active trial tokens.
+ */
+export async function issueTrialToken(userId: string, tag: string): Promise<{ token: string; expiresAt: Date } | null> {
+  const now = new Date();
+  const active = await db.gatewayToken.count({ where: { userId, revokedAt: null, expiresAt: { gt: now } } });
+  if (active >= 20) return null;
+  await db.gatewayToken.updateMany({ where: { userId, historyId: tag, revokedAt: null }, data: { revokedAt: now } });
+  const { token, hash } = newGatewayToken();
+  const expiresAt = new Date(now.getTime() + gatewayLimits().ttlHours * 3_600_000);
+  await db.gatewayToken.create({ data: { userId, historyId: tag, tokenHash: hash, expiresAt } });
+  return { token, expiresAt };
+}
+
 // ---- burst limit per token (in memory, per instance) -----------------------------------------------------------
 const bursts = new Map<string, { n: number; reset: number }>();
 function burstOk(id: string): boolean {

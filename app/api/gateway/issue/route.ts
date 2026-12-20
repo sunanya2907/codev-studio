@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/debug-agent";
-import { buildTrialEnv, gatewayLimits, newGatewayToken, publicOrigin } from "@/lib/gateway";
+import { buildTrialEnv, gatewayLimits, issueTrialToken, publicOrigin } from "@/lib/gateway";
 
 export const dynamic = "force-dynamic";
 
@@ -27,14 +27,9 @@ export async function POST(req: Request) {
     if (user.tier === "FREE") return NextResponse.json({ error: "Exporting is a paid feature." }, { status: 403 });
     if (!row) return NextResponse.json({ error: "Build not found." }, { status: 404 });
 
-    const now = new Date();
-    const active = await db.gatewayToken.count({ where: { userId, revokedAt: null, expiresAt: { gt: now } } });
-    if (active >= 20) return NextResponse.json({ error: "Too many active trial keys. Revoke old exports first." }, { status: 429 });
-
-    await db.gatewayToken.updateMany({ where: { userId, historyId, revokedAt: null }, data: { revokedAt: now } });
-    const { token, hash } = newGatewayToken();
-    const expiresAt = new Date(now.getTime() + gatewayLimits().ttlHours * 3_600_000);
-    await db.gatewayToken.create({ data: { userId, historyId, tokenHash: hash, expiresAt } });
+    const issued = await issueTrialToken(userId, historyId);
+    if (!issued) return NextResponse.json({ error: "Too many active trial keys. Revoke old exports first." }, { status: 429 });
+    const { token, expiresAt } = issued;
 
     return NextResponse.json(
       { env: buildTrialEnv({ token, origin: publicOrigin(req), expiresAt }), expiresAt: expiresAt.toISOString(), limits: gatewayLimits() },

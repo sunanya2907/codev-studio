@@ -276,6 +276,36 @@ Studio setting (optional): `PAGE_BUDGET_KB` = the JavaScript budget per page in 
 
 The results are saved with each build (`verification.audit`) and added to the report of a failed build.
 
+## Deploy anywhere (Phase 3)
+
+The editor's **Deploy live** window (`components/DeployDialog.tsx`, `lib/deploy/`) puts a generated website online on the
+person's OWN accounts. Build_Core pays nothing for hosting. Every host is in the list (`lib/deploy/catalog.ts`), in one of three
+groups:
+
+| Group | Hosts | What happens |
+| --- | --- | --- |
+| One click | Vercel | Build_Core creates the project, the database (or uses theirs), all settings and a production deployment, follows the build, runs a health check (home page, robots.txt, database) and connects a domain they already own (DNS records shown, re-check button). |
+| Guided | Netlify, Render, Railway, Heroku, DigitalOcean App Platform, Koyeb, Fly.io, any VPS with Docker (Hostinger / GoDaddy VPS, DigitalOcean, AWS, Google Cloud, Azure ...), Node.js panels (Hostinger / GoDaddy Node.js, cPanel, Plesk), AWS Amplify / Cloud Run / Azure | A personal "deploy kit": a ready settings block (database, fresh session secret and admin password, site address, trial key, own provider keys) and the steps for that host, plus Push to GitHub / Download ZIP. Hosts marked "one-click coming" get one-click next. |
+| Unsupported | Shared PHP hosting, static-only hosts | Said clearly, with the reason and what to use instead. |
+
+Databases: a new free PostgreSQL on Neon (created with the person's Neon API key), **any PostgreSQL by URL** (Supabase, AWS RDS,
+Google Cloud SQL, Azure, DigitalOcean, Railway, Render, their own server; private addresses only when the site runs on the same
+server), or, on a VPS, the PostgreSQL in docker-compose.yml. MySQL / MariaDB, SQL Server, CockroachDB, MongoDB and SQLite are
+listed as coming (the schema and code must be converted and checked against a real one first).
+
+Security: the person's Vercel token, Neon key and database URL are used for the request that needs them and never stored or logged
+(provider errors are scrubbed of tokens and connection strings). The admin password is shown once. The studio keeps only ids,
+the address, the state, the health check and the domains (`SiteDeployment`). If a first deploy cannot start, the new project and
+database are removed again; a database the person brought is never touched. The health check only fetches the site's own
+`*.vercel.app` address or a domain they connected.
+
+After pulling this change run `npx prisma db push` once on the studio database (new table `SiteDeployment`).
+
+Manual checklist: with a free Vercel token and a Neon key, deploy a built shop -> the admin password appears once, the status
+goes Building -> Live with three green checks, the site opens and /admin/login works; deploy again -> no new database; connect
+a domain you own -> the A or CNAME record is shown, "Check again" turns it to Working after the DNS change. Pick "Any VPS" ->
+the kit shows the .env block and the docker compose steps.
+
 ## Quality gates
 
 | Command | What it checks |

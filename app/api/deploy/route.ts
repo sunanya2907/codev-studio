@@ -1,0 +1,78 @@
+import { db } from "@/lib/db";
+import { logActivity } from "@/lib/activity";
+import { assembleProject } from "@/lib/project";
+import { issueTrialToken, publicOrigin } from "@/lib/gateway";
+import { neonClient, isNeonRegion, DEFAULT_REGION } from "@/lib/deploy/neon";
+import { cleanSiteKeys, optionalSiteKeys, projectNameError, suggestProjectName } from "@/lib/deploy/plan";
+import { NEON_REGIONS } from "@/lib/deploy/neon";
+import { publicView, startDeploy } from "@/lib/deploy/service";
+import { checkPostgresUrl } from "@/lib/deploy/catalog";
+import { dbDeployStore } from "@/lib/deploy/store-db";
+import { deployer, failure, json, neonKeyFrom, readBody, vercelAuthFrom, vercelFor } from "@/lib/deploy/route-helpers";
+
+// One-click deploy to the person's OWN Vercel + Neon accounts (lib/deploy/service.ts). Their tokens are used for this request
+// only, never saved or logged. GET: the saved deployment of a build (no secrets). POST: deploy (first time or again).
+export const maxDuration = 120;
+export const dynamic = "force-dynamic";
+
+export async function GET(req: Request) {
+  const who = await deployer();
+  if (!who.ok) return who.res;
+  const historyId = new URL(req.url).searchParams.get("historyId") || "";
+  if (!historyId) return json({ error: "Missing build id." }, 400);
+  const rec = await dbDeployStore.find(who.userId, historyId);
+  return json({ deployment: rec ? publicView(rec) : null, optionalKeys: optionalSiteKeys(), regions: Object.entries(NEON_REGIONS).map(([id, r]) => ({ id, label: r.label })), adminEmail: who.email });
+}
+
+export async function POST(req: Request) {
+  try {
+    const who = await deployer();
+    if (!who.ok) return who.res;
+    const body = await readBody(req);
+    if (!body) return json({ error: "Invalid request." }, 400);
+    const historyId = typeof body.historyId === "string" ? body.historyId : "";
+    const row = historyId ? await db.generationHistory.findFirst({ where: { id: historyId, userId: who.userId } }) : null;
+    if (!row) return json({ error: "Build not found." }, 404);
+    if (row.status !== "DONE") return json({ error: "This build is not finished yet." }, 409);
+
+    const existing = await dbDeployStore.find(who.userId, historyId);
+    const vAuth = vercelAuthFrom(body, existing?.vercelTeamId);
+    if ("error" in vAuth) return json({ error: vAuth.error }, 400);
+    const projectName = existing?.projectName ?? (typeof body.projectName === "string" ? body.projectName.trim() : "");
+    const nameError = projectNameError(projectName);
+    if (nameError) return json({ error: nameError }, 400);
+    // the database: one the person already has (any PostgreSQL URL), or a new one on Neon
+    const dbChoice = body.database as { mode?: unknown; url?: unknown } | undefined;
+    let database: { mode: "neon" } | { mode: "url"; url: string } = { mode: "neon" };
+    if (!existing && dbChoice?.mode === "url") {
+      const checked = checkPostgresUrl(dbChoice.url);
+      if ("error" in checked) return json({ error: checked.error }, 400);
+      database = { mode: "url", url: checked.url };
+    }
+    const neonKey = database.mode === "neon" ? neonKeyFrom(body) : null;
+    if (!existing && database.mode === "neon" && !neonKey) return json({ error: "Paste your Neon API key (console.neon.tech, Account settings, API keys), or use your own database URL." }, 400);
+    const region = isNeonRegion(body.region) ? body.region : DEFAULT_REGION;
+    const own = cleanSiteKeys(body.keys);
+    if (own.error) return json({ error: own.error }, 400);
+    const adminEmail = typeof body.adminEmail === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.adminEmail.trim()) ? body.adminEmail.trim().toLowerCase() : who.email;
+
+    const project = assembleProject({ spec: row.spec, qa: row.qa, flow: row.flow ?? "", frontend: row.frontend, backend: row.backend, database: row.database });
+    const origin = publicOrigin(req);
+    const result = await startDeploy(
+      { userId: who.userId, historyId, files: project.files, projectName, region, teamId: vAuth.teamId ?? null, adminEmail, ownKeys: own.keys, database },
+      {
+        store: dbDeployStore,
+        vercel: vercelFor(vAuth),
+        neon: neonKey ? neonClient(neonKey) : null,
+        trialKey: async () => {
+          const t = await issueTrialToken(who.userId, "deploy:" + historyId);
+          return t ? { url: origin + "/api/gateway/v1", token: t.token } : null;
+        },
+      }
+    );
+    await logActivity(who.userId, "DEPLOY", `Deploy ${result.firstDeploy ? "(first)" : "(update)"}: ${result.record.projectName} (${project.files.length} files)`, 0);
+    return json({ deployment: publicView(result.record), adminEmail: result.firstDeploy ? adminEmail : null, adminPassword: result.adminPassword, firstDeploy: result.firstDeploy, suggestedName: suggestProjectName(project.appName) });
+  } catch (e) {
+    return failure(e, "/api/deploy");
+  }
+}
