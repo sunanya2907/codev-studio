@@ -152,13 +152,36 @@ Two more settings for local checks (the sandbox image and CI always use the pinn
   every start of it (then 90 seconds are not enough for all checks), and Smart App Control can block it.
 - **`RUNNER_NPM_CACHE`** = a folder: keeps the downloaded packages between checks. Without it every check downloads them again.
 
+## Version history (Phase 3)
+
+Every saved state of a build is a numbered version (table `BuildVersion`; run `npx prisma db push` once after updating). Paid
+plans see a **Versions** button in the editor: the list of versions, **What changed** (a line-by-line diff of every file against the
+version before), **Restore** any saved version (this adds a new version, so nothing is ever lost) and **Undo**.
+
+- **A customization is checked before it is saved.** Editing the frontend, backend or database creates a *Checking* version and a
+  worker job (`VERIFY_VERSION`) that installs, builds, runs and repairs the site exactly like a new build. If it passes, the repaired
+  code is saved and becomes the current version. If it fails, the saved build is left untouched, the version is marked *Not saved*
+  with the reason, and the customization's token is returned. Only one change can be checked at a time per build.
+- Edits to the spec, QA report and flowcharts are saved straight away (there is no code to check).
+- If no worker is running, a checked customization is refused (and refunded) rather than saved unchecked.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `CHECK_CUSTOMIZATIONS` | on in production; in development only when `VERIFY_SANDBOX` is set and not `off` | `1` forces the check on, `0` turns it off (changes are then saved straight away, as before) |
+| `MAX_VERSIONS_PER_BUILD` | `50` | Older versions beyond this are deleted (never version 1, never one being checked) |
+| `VERSION_CHECK_MAX_MINUTES` | `30` | A check that runs longer is stopped, not saved, and refunded |
+
+Manual checklist: customize a frontend → the header shows "Checking your change…" with progress → the Versions panel shows the new
+version as *Checking*, then *Current · Verified*; break the code on purpose in a customization → *Not saved*, tokens back, the editor
+still shows the old code; Restore v1 → the editor shows the original; Undo → back to the version before.
+
 ## Quality gates
 
 | Command | What it checks |
 | --- | --- |
 | `npm run typecheck` | TypeScript, whole studio including tests |
 | `npm run lint:ratchet` | ESLint; fails if the error count rises above `.lint-baseline.json` (lower it as you fix things) |
-| `npm test` | Unit tests (AI router and adapters with mocked providers, build queue, worker, runner, pipeline, end-to-end build flow with a scripted AI, project assembly, scaffold, schema parity) |
+| `npm test` | Unit tests (AI router and adapters with mocked providers, build queue, worker, runner, pipeline, end-to-end build flow with a scripted AI, project assembly, scaffold, schema parity, version history and diffs) |
 | `npm run audit:scaffold` | Dependencies of every generated website (needs network): fails on a high / critical advisory that is not accepted in `security/audit-allowlist.json` |
 | `npm run test:verify` | Slow (about 6 min, needs network): the REAL compiler and repair loop with a scripted AI: a type error, a failure only `next build` sees, a page that crashes at runtime, and a Fixer that does not fix it |
 | `JOURNEY_DATABASE_URL=... npx vitest run tests/journeys-real.test.ts` | Slow (about 3.5 min, needs PostgreSQL): the reference shop and its 8 flawed variants, built and run for real, checked by the journey tester |

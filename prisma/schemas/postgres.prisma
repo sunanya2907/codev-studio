@@ -373,3 +373,31 @@ model WorkerNode {
 
   @@index([lastSeenAt])
 }
+
+// Every saved state of a build (the original, each customization, each restore): version history with diff, undo and restore.
+// A customization of the UI, API or database is CHECKED before it replaces the saved build: its version is CHECKING while a
+// worker job (kind VERIFY_VERSION, historyId = this row's id) compiles and tests it, then SAVED (applied) or FAILED (not applied).
+model BuildVersion {
+  id           String   @id @default(cuid())
+  historyId    String
+  userId       String
+  number       Int
+  parent       Int? // the version that was current when this one was made: undo goes back along this
+  kind         String // BUILD | CUSTOMIZE | RESTORE
+  agent        String?
+  label        String   @db.Text
+  status       String   @default("SAVED") // SAVED | CHECKING | FAILED
+  spec         String   @db.Text
+  frontend     String   @db.Text
+  backend      String   @db.Text
+  database     String   @db.Text
+  qa           String?  @db.Text
+  flow         String?  @db.Text
+  verification String?  @db.Text
+  error        String?  @db.Text
+  createdAt    DateTime @default(now())
+
+  @@unique([historyId, number])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}

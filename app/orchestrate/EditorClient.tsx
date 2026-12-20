@@ -11,6 +11,8 @@ import { saveAs } from "file-saver";
 import { buildPreviewHtml } from "@/lib/preview";
 import { assembleProject } from "@/lib/project";
 import { fetchBuildItem, followBuildJob } from "./followBuildJob";
+import { followVersionCheck } from "./versionCheck";
+import VersionsPanel, { type RestoredVersion } from "@/components/VersionsPanel";
 
 // Current time for EVENT HANDLERS (not for render): a plain function, so it is not mistaken for an impure call during render.
 const nowMs = () => Date.now();
@@ -541,6 +543,10 @@ export default function EditorClient({
   const [voiceMode, setVoiceMode] = useState<"build" | "edit">("build");
   const [customInstruction, setCustomInstruction] = useState("");
   const [customNotice, setCustomNotice] = useState(""); // "also update Backend / Database" hint after a customize
+  // Version history (Phase 3): the panel, a key that reloads it, and "a change is being checked before it is saved"
+  const [showVersions, setShowVersions] = useState(false);
+  const [versionsKey, setVersionsKey] = useState(0);
+  const [checkingVersion, setCheckingVersion] = useState(false);
   const [customFiles, setCustomFiles] = useState<Attached[]>([]); // images / files next to Customize (any agent)
   const [isGenerating, setIsGenerating] = useState(false);
   const [isBuilding, setIsBuilding] = useState(false); // full build only (shows the progress screen)
@@ -1053,8 +1059,51 @@ export default function EditorClient({
     return list.length ? `Done. To keep the app working together, also customize: ${list.map((m) => names[m]).join(", ")} (for example: "match the latest changes").` : "";
   };
 
+  // A change of the UI, API or database is tested before it is saved (the server answers version.status "CHECKING").
+  // Follow that check in the background; afterwards the editor shows exactly what is saved (the repaired code, or the old code).
+  type VersionAnswer = { number: number; status: "SAVED" | "CHECKING"; jobId?: string } | null | undefined;
+  const watchVersionCheck = (version: VersionAnswer, alsoNotice: string): boolean => {
+    const hid = currentHistoryId;
+    if (!version || version.status !== "CHECKING" || !version.jobId || !hid) {
+      if (version) setVersionsKey((k) => k + 1);
+      return false;
+    }
+    setCheckingVersion(true);
+    setCustomNotice("Checking your change: it is being built and tested, and is saved only if it passes. This usually takes a few minutes.");
+    void (async () => {
+      const r = await followVersionCheck(version.jobId as string, hid, { onProgress: (line) => setCustomNotice(line) });
+      const item = r.item;
+      if (item && currentHistoryIdRef.current === hid) {
+        const str = (v: unknown, fallback: string) => (typeof v === "string" ? v : fallback);
+        setBuffers((prev) => ({ ...prev, spec: str(item.spec, prev.spec), frontend: str(item.frontend, prev.frontend), backend: str(item.backend, prev.backend), database: str(item.database, prev.database) }));
+      }
+      if (r.kind === "saved") {
+        const fixed = r.repairs ? ` The checker repaired ${r.repairs === 1 ? "one problem" : `${r.repairs} problems`} automatically.` : "";
+        setCustomNotice(`Your change passed every check and is saved as version ${version.number}.${fixed} ${alsoNotice}`.trim());
+      } else if (r.kind === "failed") {
+        setCustomNotice(r.error);
+        fetchBillingStatus(); // the token was returned
+      } else {
+        setCustomNotice("Your change is still being checked in the background. Open Versions to see when it is saved.");
+      }
+      setCheckingVersion(false);
+      setVersionsKey((k) => k + 1);
+    })();
+    return true;
+  };
+
+  // Version history: a restored (or undone) version becomes what the editor shows
+  const showRestoredVersion = (v: RestoredVersion) => {
+    setBuffers((prev) => ({ ...prev, spec: v.spec, frontend: v.frontend, backend: v.backend, database: v.database, qa: v.qa ?? prev.qa, flow: v.flow ?? prev.flow }));
+    setCustomNotice(`Version ${v.number} is now your current version: ${v.label}`);
+  };
+
   // Single-Agent Customize Handler (Bottom Bar)
   const handleCustomizeAgent = async () => {
+    if (checkingVersion) {
+      setCustomNotice("Your previous change is still being checked. Please wait until it is saved.");
+      return;
+    }
     if (isCurrentAgentLocked) {
       setShowPricingModal(true);
       return;
@@ -1105,7 +1154,7 @@ export default function EditorClient({
       }
       setCustomInstruction("");
       setCustomFiles([]);
-      setCustomNotice(alsoUpdateNotice(data.alsoUpdate));
+      if (!watchVersionCheck(data.version, alsoUpdateNotice(data.alsoUpdate))) setCustomNotice(alsoUpdateNotice(data.alsoUpdate));
     } catch (e: any) {
       alert(e.message || "Failed to customize");
     } finally {
@@ -1161,6 +1210,8 @@ export default function EditorClient({
       setBuffers((prev) => ({ ...prev, [key]: updated }));
       if (typeof data.tokenBalance === "number") setTokenBalance(data.tokenBalance);
       setActiveAgentIndex(AGENTS.findIndex((a) => a.key === key));
+      if (watchVersionCheck(data.version, alsoUpdateNotice(data.alsoUpdate)))
+        return { ok: true, message: `I made the change to the ${agent.role || agent.name}. It is being tested now and will be saved only if it passes; watch the note under the editor.` };
       setCustomNotice(alsoUpdateNotice(data.alsoUpdate));
       return { ok: true, message: `Done. I updated the ${agent.role || agent.name}. ${alsoUpdateNotice(data.alsoUpdate) ? "Other parts need a matching change too, see the note under the editor. " : ""}Check the result, or tell me the next change.` };
     } catch (e: any) {
@@ -1709,6 +1760,16 @@ export default function EditorClient({
           </div>
 
           <div className="flex items-center gap-3">
+            {currentHistoryId && tier !== "FREE" && (
+              <button
+                type="button"
+                onClick={() => setShowVersions(true)}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 text-violet-200 text-xs font-bold transition"
+              >
+                <History className="w-3.5 h-3.5" />
+                Versions
+              </button>
+            )}
             <button
               onClick={handleExportZip}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition"
@@ -2002,6 +2063,9 @@ export default function EditorClient({
         </div>
       )}
 
+      {showVersions && currentHistoryId && (
+        <VersionsPanel historyId={currentHistoryId} refreshKey={versionsKey} onClose={() => setShowVersions(false)} onRestored={showRestoredVersion} />
+      )}
       <ProfileModal
         key={showProfile ? "open" : "closed"}
         open={showProfile}

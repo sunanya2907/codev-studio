@@ -17,6 +17,9 @@ import { ensureInlineWorker, inlineWorkerEnabled } from "@/lib/build/inline";
 import { AGENT_KEYS, type AgentKey } from "@/lib/build/pipeline";
 import { queue } from "@/lib/build/queue-store";
 import { customizePrompt } from "@/lib/agents";
+import { CHECKED_AGENTS, customizationChecksOn, finishCheck, recordCustomization, VersionError } from "@/lib/versions";
+import { versionStore } from "@/lib/versions-db";
+import { VERSION_JOB_KIND } from "@/lib/build/version-job";
 
 // Full builds run in a worker (lib/build/*, `npm run worker`): this request only queues them, so it is quick.
 // Single-agent customization still runs inside this request, which is why the limit stays.
@@ -202,20 +205,41 @@ export async function POST(req: Request) {
         if (agent === "frontend") updatedCode = applyQualityFrontend(updatedCode, isCommerceText(`${idea}\n${contract}`));
         if (agent === "backend") updatedCode = applyQualityBackend(updatedCode);
 
-        // Persist the edit so it survives a refresh / closing the tab.
+        // Save it as a new version (version history: diff, undo, restore). A change of the UI, API or database is CHECKED
+        // first: it becomes a CHECKING version that a worker compiles and tests (with the Fixer), and it replaces the saved
+        // build only when it passes. The token is returned if it does not.
+        let version: { number: number; status: "SAVED" | "CHECKING"; jobId?: string } | null = null;
         if (historyId) {
-          await db.generationHistory
-            .updateMany({
-              where: { id: historyId, userId: session.user.id }, // ownership check
-              data: { [agent]: updatedCode },
-            })
-            .catch((e: unknown) => console.error("HISTORY UPDATE FAILED:", e));
+          const check = CHECKED_AGENTS.has(agent) && customizationChecksOn();
+          try {
+            if (check && !(await queue.hasLiveWorker())) {
+              throw new VersionError("The checking service is offline right now, so your change was not saved and your token was returned. Please try again in a few minutes.", "NOT_READY", 503);
+            }
+            const r = await recordCustomization(versionStore, { historyId, userId: session.user.id, agent, instruction, code: updatedCode, check });
+            if (r.applied) version = { number: r.version.number, status: "SAVED" };
+            else {
+              try {
+                const job = await queue.enqueue({ userId: session.user.id, historyId: r.version.id, kind: VERSION_JOB_KIND, payload: { versionId: r.version.id } });
+                version = { number: r.version.number, status: "CHECKING", jobId: job.id };
+                if (inlineWorkerEnabled()) await ensureInlineWorker();
+              } catch (e) {
+                await finishCheck(versionStore, r.version.id, { ok: false, error: "The check could not be started.", verification: null });
+                throw e;
+              }
+            }
+          } catch (e) {
+            if (!(e instanceof VersionError)) throw e; // refunded by the catch below
+            await refundTokens(session.user.id, CUSTOMIZE_COST);
+            return NextResponse.json({ error: e.message, code: e.code }, { status: e.status });
+          }
         }
 
         return NextResponse.json({
           updatedCode,
           alsoUpdate: result.also, // other modules that need a matching change
           warnings: issues,
+          // CHECKING: the change is being tested and is NOT saved yet; follow jobId like a build (GET /api/orchestrate/jobs/<id>)
+          version,
           tier: user.tier,
           tokenBalance: balanceAfterReserve,
           aiProviders: providersUsed,

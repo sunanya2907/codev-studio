@@ -13,6 +13,11 @@ import { queue } from "@/lib/build/queue-store";
 import { createWorker } from "@/lib/build/worker";
 import { verifyAndRepair } from "@/lib/build/verify-loop";
 import { sandboxFromEnv } from "@/lib/sandbox";
+import { failAbandonedVersionJob, runVersionJob, VERSION_JOB_KIND, type VersionJobDeps } from "@/lib/build/version-job";
+import { versionStore } from "@/lib/versions-db";
+import { refundTokens } from "@/lib/tokens";
+import { CUSTOMIZE_COST } from "@/lib/plans";
+import type { JobRow } from "@/lib/build/queue";
 
 export const newWorkerId = () => process.env.WORKER_ID?.trim() || `${hostname()}-${process.pid}-${randomBytes(3).toString("hex")}`;
 
@@ -44,16 +49,38 @@ export function runnerDeps(workerId: string): RunnerDeps {
   };
 }
 
+/** Deps of the job that checks a customization before it is saved (see lib/build/version-job.ts). */
+export function versionJobDeps(workerId: string, verify: RunnerDeps["verify"]): VersionJobDeps {
+  return {
+    queue,
+    workerId,
+    generate: generateText,
+    verify,
+    store: versionStore,
+    refund: (userId) => refundTokens(userId, CUSTOMIZE_COST),
+    maxMs: (Number(process.env.VERSION_CHECK_MAX_MINUTES) || 30) * 60_000,
+  };
+}
+
+/** One worker takes both kinds of job: builds, and checks of customizations. */
+export function dispatch(deps: RunnerDeps, vdeps: VersionJobDeps) {
+  return {
+    runJob: (job: JobRow) => (job.kind === VERSION_JOB_KIND ? runVersionJob(job, vdeps) : runJob(job, deps)),
+    onAbandoned: (job: JobRow) => (job.kind === VERSION_JOB_KIND ? failAbandonedVersionJob(job, vdeps) : failAbandonedJob(job, { queue, failBuild })),
+  };
+}
+
 export function createRealWorker(opts: { workerId?: string; info?: string } = {}) {
   const workerId = opts.workerId ?? newWorkerId();
   const deps = runnerDeps(workerId);
+  const jobs = dispatch(deps, versionJobDeps(workerId, deps.verify));
   return createWorker({
     queue,
     workerId,
     info: opts.info,
     concurrency: Number(process.env.WORKER_CONCURRENCY) || 2,
     pollMs: Number(process.env.WORKER_POLL_MS) || 2000,
-    runJob: (job) => runJob(job, deps),
-    onAbandoned: (job) => failAbandonedJob(job, { queue, failBuild }),
+    runJob: jobs.runJob,
+    onAbandoned: jobs.onAbandoned,
   });
 }
