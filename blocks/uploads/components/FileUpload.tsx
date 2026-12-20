@@ -90,7 +90,7 @@ export default function FileUpload({ label = "Upload a file", accept = ".png,.jp
           {progress !== null ? "Uploading… " + progress + "%" : "Choose a file"}
         </button>
         <p className="text-xs text-gray-500">Up to {maxMb} MB. PDF, Word, Excel, PowerPoint, images, TXT or CSV.</p>
-        <input ref={input} type="file" accept={accept} className="sr-only" onChange={(e) => void upload(e.target.files?.[0])} />
+        <input ref={input} type="file" accept={accept} className="sr-only" aria-label="Choose a file to upload" tabIndex={-1} onChange={(e) => void upload(e.target.files?.[0])} />
       </div>
       {progress !== null && (
         <div className="h-2 w-full overflow-hidden rounded bg-gray-200" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>

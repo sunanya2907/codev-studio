@@ -33,11 +33,13 @@ export const PINNED_VERSIONS = {
 } as const;
 
 // Project files + the files that let the project be hosted anywhere (Docker, Render, Railway, Vercel ...).
-export function scaffoldFiles(appName: string): GenFile[] {
-  return [...baseScaffoldFiles(appName), ...secureScaffoldFiles(), ...deployFiles(appName), ...projectTestFiles()];
+export function scaffoldFiles(appName: string, opts: { description?: string } = {}): GenFile[] {
+  return [...baseScaffoldFiles(appName, opts.description), ...secureScaffoldFiles(), ...deployFiles(appName), ...projectTestFiles()];
 }
 
-function baseScaffoldFiles(appName: string): GenFile[] {
+function baseScaffoldFiles(appName: string, description?: string): GenFile[] {
+  const siteName = appName || "My App";
+  const desc = description || `${siteName}: website`;
   const name =
     appName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "my-app";
   return [
@@ -138,7 +140,7 @@ function baseScaffoldFiles(appName: string): GenFile[] {
     { path: THEME_PATH, content: themeCss(THEMES.indigo) },
     {
       path: "app/layout.tsx",
-      content: `import "./globals.css";\nimport "./theme.css";\nimport type { Metadata, Viewport } from "next";\nimport type { ReactNode } from "react";\nimport PwaRegister from "@/components/PwaRegister";\n\nexport const metadata: Metadata = {\n  title: ${JSON.stringify(appName || "My App")},\n  manifest: "/manifest.webmanifest",\n  appleWebApp: { capable: true, title: ${JSON.stringify(appName || "My App")}, statusBarStyle: "black-translucent" },\n};\n\nexport const viewport: Viewport = { width: "device-width", initialScale: 1 };\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang="en">\n      <body>\n        {children}\n        <PwaRegister />\n      </body>\n    </html>\n  );\n}\n`,
+      content: `import "./globals.css";\nimport "./theme.css";\nimport type { Metadata, Viewport } from "next";\nimport type { ReactNode } from "react";\nimport PwaRegister from "@/components/PwaRegister";\n\nfunction siteUrl(): URL {\n  try {\n    return new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000");\n  } catch {\n    return new URL("http://localhost:3000");\n  }\n}\n\nexport const metadata: Metadata = {\n  metadataBase: siteUrl(),\n  title: { default: ${JSON.stringify(siteName)}, template: ${JSON.stringify("%s | " + siteName)} },\n  description: ${JSON.stringify(desc)},\n  openGraph: { type: "website", siteName: ${JSON.stringify(siteName)}, title: ${JSON.stringify(siteName)}, description: ${JSON.stringify(desc)} },\n  twitter: { card: "summary_large_image", title: ${JSON.stringify(siteName)}, description: ${JSON.stringify(desc)} },\n  robots: { index: true, follow: true },\n  manifest: "/manifest.webmanifest",\n  appleWebApp: { capable: true, title: ${JSON.stringify(appName || "My App")}, statusBarStyle: "black-translucent" },\n};\n\nexport const viewport: Viewport = { width: "device-width", initialScale: 1 };\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang="en">\n      <body>\n        {children}\n        <PwaRegister />\n      </body>\n    </html>\n  );\n}\n`,
     },
     {
       path: "components/PwaRegister.tsx",

@@ -10,6 +10,9 @@ import { assembleProject } from "@/lib/project";
 import { applyQualityBackend, applyQualityFrontend } from "@/lib/quality";
 import { applyBlockFiles, applyBlockSchema, BLOCKS } from "@/lib/blocks";
 import { applyDesign } from "@/lib/design";
+import { a11yFindings, pageWeights } from "@/lib/build/audit";
+
+let projectFiles: { path: string; content: string }[] = [];
 
 const enabled = process.env.SMOKE_BUILD === "1";
 const dir = path.join(os.tmpdir(), `buildcore-blocks-${process.pid}`);
@@ -189,6 +192,7 @@ describe.skipIf(!enabled)("a generated project with every integration block real
     fs.rmSync(dir, { recursive: true, force: true });
     const project = assembleProject({ spec: "# Chai Shop\n", qa: "qa", flow: "", frontend, backend, database });
     expect(project.rejected).toEqual([]);
+    projectFiles = project.files;
     for (const f of project.files) {
       const t = path.join(dir, f.path);
       fs.mkdirSync(path.dirname(t), { recursive: true });
@@ -225,5 +229,13 @@ describe.skipIf(!enabled)("a generated project with every integration block real
     expect(css).toMatch(/rgb\(var\(--bc-primary,\s*67 56 202\)\s*\/\s*var\(--tw-bg-opacity/);
     expect(css).toContain("--bc-primary:194 65 12");
     expect(css).toMatch(/\.rounded-theme\{border-radius:var\(--bc-radius/);
+    // SEO written by code compiles and is served: sitemap, robots, page titles of client pages
+    for (const r of ["/sitemap.xml", "/robots.txt"]) expect(out).toContain(r);
+    expect(projectFiles.some((f) => f.path === "app/contact/layout.tsx")).toBe(true);
+    // the page-weight budget can read this build's route table, and the pages written by the rules pass accessibility
+    const weights = pageWeights(out);
+    expect(weights.map((w) => w.route)).toEqual(expect.arrayContaining(["/", "/contact", "/login"]));
+    expect(weights.every((w) => w.firstLoadKb > 50 && w.firstLoadKb < 400)).toBe(true);
+    expect(a11yFindings(projectFiles).filter((f) => f.blocking)).toEqual([]);
   }, 420_000);
 });

@@ -2,7 +2,7 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   // Tell Next.js not to bundle Prisma
-  serverExternalPackages: ['@prisma/client'],
+  serverExternalPackages: ['@prisma/client', 'typescript'],
 
   // Use the WebAssembly compiler only on your local machine
   // (the native SWC binary is blocked there by Windows Application Control).

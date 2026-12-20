@@ -11,6 +11,8 @@ import { securitySummary, type SecuritySummary } from "@/lib/build/security/gate
 import { blockingSecrets, scanSecrets, secretsToErrors, type SecretFinding } from "@/lib/build/security/secrets";
 import { SandboxError, type BrowserShot, type BuildError, type RunnerReport, type Sandbox, type VerifyReport } from "@/lib/build/verify-types";
 import { assembleProject } from "@/lib/project";
+import { a11yErrors, a11yFindings, auditMarkdown, siteAudit, type SiteAudit } from "@/lib/build/audit";
+import type { GenFile } from "@/lib/files";
 
 export type RoundRecord = {
   round: number;
@@ -41,6 +43,8 @@ export type VerifyOutcome = {
   browser: BrowserSummary | null;
   /** Screenshots of failed browser checks. Only for builds that FAILED: a delivered build never carries any. */
   browserShots: BrowserShot[];
+  /** Accessibility, SEO and page-weight findings of the LAST checked project (null when nothing was checked). */
+  audit?: SiteAudit | null;
   message: string;
 };
 
@@ -60,6 +64,8 @@ export type VerifyLoopDeps = {
 };
 
 export const DEFAULT_MAX_REPAIRS = 5;
+/** At most this many repair rounds are spent on accessibility alone; what is left after them is reported, it does not fail the build. */
+export const A11Y_REPAIR_ROUNDS = 2;
 const MIN_TIME_FOR_CHECK_MS = 120_000;
 const MIN_TIME_FOR_FIX_MS = 90_000;
 
@@ -74,6 +80,8 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
   let noChangeStreak = 0;
   let last: VerifyReport | null = null;
   let lastSecrets: SecretFinding[] = [];
+  let lastFiles: GenFile[] | null = null;
+  let a11yRounds = 0;
 
   const finish = (status: VerifyOutcome["status"], message: string): VerifyOutcome => ({
     status,
@@ -87,6 +95,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     journeys: journeySummary(last),
     browser: browserSummary(last),
     browserShots: status === "passed" ? [] : cappedShots(last?.browserShots),
+    audit: lastFiles ? siteAudit(lastFiles, last) : null,
     message,
   });
 
@@ -100,12 +109,19 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
 
     // ---- cheap first: a hardcoded key is repaired before any sandbox time is spent on a project that must change anyway ----
     lastSecrets = scanSecrets(project.files);
+    lastFiles = project.files;
     const leaked = blockingSecrets(lastSecrets);
+    // Accessibility problems the Fixer can always repair (alt text, labels, names ...) are fixed before sandbox time is spent,
+    // for at most A11Y_REPAIR_ROUNDS rounds and only while a repair round is left; after that they are only reported.
+    const a11y = !leaked.length && a11yRounds < A11Y_REPAIR_ROUNDS && round < maxRepairs ? a11yErrors(a11yFindings(project.files)) : [];
+    if (a11y.length) a11yRounds++;
 
     // ---- one check in the sandbox (one retry when the sandbox itself fails in a way that can pass) ----
     let raw: RunnerReport | null = leaked.length
       ? { version: 1, ok: false, degraded: false, durationMs: 0, node: process.version, files: project.files.length, pages: [], steps: [{ name: "secrets", status: "failed", ms: 0, output: leaked.map((l) => `${l.file}:${l.line} ${l.rule} ${l.masked}`).join("\n") }] }
-      : null;
+      : a11y.length
+        ? { version: 1, ok: false, degraded: false, durationMs: 0, node: process.version, files: project.files.length, pages: [], steps: [{ name: "accessibility", status: "failed", ms: 0, output: a11y.map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`).join("\n") }] }
+        : null;
     let sandboxError: SandboxError | Error | null = null;
     for (let attempt = 0; attempt < 2 && !raw; attempt++) {
       try {
@@ -119,7 +135,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     }
     if (!raw) return finish("infrastructure", `The build sandbox failed: ${sandboxError?.message ?? "unknown problem"}`);
 
-    const errors = leaked.length ? secretsToErrors(leaked) : parseReport(raw, paths);
+    const errors = leaked.length ? secretsToErrors(leaked) : a11y.length ? a11y : parseReport(raw, paths);
     last = { ...raw, errors };
     const record: RoundRecord = { round, ok: raw.ok, errors: errors.length, ms: now() - t0, steps: raw.steps.map((s) => ({ name: s.name, status: s.status })), fixed: [] };
     rounds.push(record);
@@ -164,5 +180,6 @@ export function failureReport(o: VerifyOutcome): string {
   if (o.errors.length) lines.push("", "## What still fails", "", describeErrors(o.errors, 15));
   if (o.journeys?.tested) lines.push("", journeyMarkdown(o.journeys));
   if (o.browser?.tested) lines.push("", browserMarkdown(o.browser));
+  if (o.audit) lines.push("", auditMarkdown(o.audit));
   return lines.join("\n");
 }

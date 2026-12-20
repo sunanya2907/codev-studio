@@ -17,6 +17,7 @@ import { isHealthcareIdea } from "@/lib/healthcare";
 import { addDemoFile, applyQualityBackend, applyQualityFrontend, demoDataPrompt, isCommerceText, mergeRepair, missingPages, parseDemoData, qualityIssues, repairPrompt } from "@/lib/quality";
 import { addTrackingBackendFiles, addTrackingFrontendFiles, isTrackingIdea } from "@/lib/tracking";
 import { applyBlockFiles, applyBlockSchema, blockIds, blockIssues, blocksFor } from "@/lib/blocks";
+import { a11yIssues } from "@/lib/build/audit";
 import { applyDesign, designIssues, pickTheme, type ImageSlot, type SiteImage } from "@/lib/design";
 import { findImages, imageProvider, imageQueriesPrompt, parseImageQueries } from "@/lib/design/images";
 import { industryContractIssues, industryPages, pickIndustry, withIndustryBlocks } from "@/lib/industries";
@@ -290,7 +291,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     const inspect = (fe: string, be: string) => {
       const q = qualityIssues(fe, be, isShop);
       const b = blockIssues(fe, be, blocks);
-      return { frontend: [...q.frontend, ...b.frontend, ...designIssues(fe)], backend: [...q.backend, ...b.backend] };
+      return { frontend: [...q.frontend, ...b.frontend, ...designIssues(fe), ...a11yIssues(fe)], backend: [...q.backend, ...b.backend] };
     };
 
     // Automatic inspection (plain code). Anything it finds is fixed by ONE focused repair call per module, only for the affected

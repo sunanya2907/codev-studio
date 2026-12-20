@@ -227,7 +227,7 @@ export default function ImageUpload({ value, onChange, label = "Image" }: { valu
             </button>
           ) : null}
         </div>
-        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" aria-label={label || "Image"} onChange={(e) => pick(e.target.files?.[0])} />
       </div>
       {error ? <p className="text-sm text-red-400" role="alert">{error}</p> : null}
     </div>

@@ -28,6 +28,7 @@ import {
 } from "@/lib/quality";
 import { blockRules, type Block } from "@/lib/blocks/catalog";
 import { DESIGN_RULES, type ThemeId } from "@/lib/design";
+import { A11Y_SEO_RULES } from "@/lib/seo";
 import { industryRules, type Industry } from "@/lib/industries";
 
 /** What a build adds to the agents' instructions: integration blocks, the design theme and the industry template. */
@@ -145,7 +146,7 @@ Rules:
 
 ${COMPLETE_SITE}
 ${UX_RULES}${isCommerceText(srs) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}
-${FILE_FORMAT}${tracking ? FRONTEND_TRACKING_ADDENDUM : ""}${healthcare ? FRONTEND_HEALTH_ADDENDUM(tracking) : ""}${industryRules("frontend", x.industry ?? null)}${DESIGN_RULES(x.theme ?? "indigo")}${blockRules("frontend", x.blocks ?? [])}
+${FILE_FORMAT}${tracking ? FRONTEND_TRACKING_ADDENDUM : ""}${healthcare ? FRONTEND_HEALTH_ADDENDUM(tracking) : ""}${industryRules("frontend", x.industry ?? null)}${DESIGN_RULES(x.theme ?? "indigo")}${A11Y_SEO_RULES}${blockRules("frontend", x.blocks ?? [])}
 
 SRS:
 ${srs}`;
@@ -304,7 +305,7 @@ APP IDEA: ${c.idea || "(not given)"}
 
 ${CUSTOMIZE_COMMON}
 
-${CUSTOMIZE_RULES[agent] || ""}${agent === "frontend" || agent === "backend" || agent === "database" ? industryRules(agent, c.industry ?? null) : ""}${agent === "frontend" ? DESIGN_RULES(c.theme ?? "indigo") : ""}${agent === "frontend" || agent === "backend" || agent === "database" ? blockRules(agent, c.blocks ?? []) : ""}
+${CUSTOMIZE_RULES[agent] || ""}${agent === "frontend" || agent === "backend" || agent === "database" ? industryRules(agent, c.industry ?? null) : ""}${agent === "frontend" ? DESIGN_RULES(c.theme ?? "indigo") + A11Y_SEO_RULES : ""}${agent === "frontend" || agent === "backend" || agent === "database" ? blockRules(agent, c.blocks ?? []) : ""}
 
 ${c.contract ? `CONTRACT (SRS sections 5, 6, 7: the data model, API and pages this app is built from):\n${c.contract}\n\n` : ""}${c.siblings ? `${c.siblings}\n\n` : ""}CURRENT ${agent.toUpperCase()} MODULE:
 ${c.currentCode}
@@ -325,7 +326,7 @@ RULES:
 - Every file using hooks, state or events starts with "use client";. Allowed imports ONLY: react, next/link, next/navigation, lucide-react and your own files via "@/...". Responsive mobile-first UI built with the design system components and theme colours, loading/empty/error states, working forms with validation, real data through the API paths of CONTRACT section 6 (credentials: "include"). A page for a dynamic route reads its id with useParams from next/navigation.
 - A "(404 page)" entry means app/not-found.tsx: a friendly page with a link back to home.
 - Admin pages use the existing admin shell component (AdminShell) when it exists, and require role ADMIN.
-${UX_RULES}${isCommerceText(contract) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}${ADMIN_CONTENT_RULES}${industryRules("frontend", x.industry ?? null)}${DESIGN_RULES(x.theme ?? "indigo")}${blockRules("frontend", x.blocks ?? [])}
+${UX_RULES}${isCommerceText(contract) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}${ADMIN_CONTENT_RULES}${industryRules("frontend", x.industry ?? null)}${DESIGN_RULES(x.theme ?? "indigo")}${A11Y_SEO_RULES}${blockRules("frontend", x.blocks ?? [])}
 ${FILE_FORMAT}
 
 EXISTING FILE PATHS: ${existingPaths.join(", ")}

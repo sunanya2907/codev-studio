@@ -254,6 +254,28 @@ required entity, endpoint or page, the contract agent gets one more try naming e
 pages are written by the page-completion pass. Customizations keep the template's rules. Shops and clinics build on the existing
 commerce and healthcare rules. An idea that fits none of the six is built as before.
 
+## Accessibility, SEO and page speed (Phase 3)
+
+Every generated website is checked for the basics of accessibility (WCAG 2.1 A/AA), gets its SEO files by code, and has the
+JavaScript of each page measured (`lib/build/audit.ts`, `lib/seo.ts`).
+
+- **Accessibility, read from the code's structure** (the TypeScript parser, not text patterns). These problems block delivery until
+  they are fixed: an image without alt text, a form field without a label, a button or link with only an icon and no name, a
+  positive `tabIndex`, a page without a language. They are first sent to the one-pass quality repair, and then, before any sandbox
+  time is spent, to the Fixer with file, line and rule. At most 2 repair rounds go to accessibility alone: whatever is left after
+  that is reported and does not fail a build that works. A clickable `<div>` and a page without a main heading are hints only.
+  Build_Core's own components and blocks pass every rule (tested).
+- **SEO by code**: `app/sitemap.ts` (public pages only, never admin, dashboard, checkout, account or `[id]` pages),
+  `app/robots.ts` (keeps search engines out of those areas), a title for every client page ("Doctors | Sunrise Clinic", through a
+  small `layout.tsx` next to it), and root metadata with a title template, a description taken from the SRS, Open Graph and
+  `metadataBase` from `NEXT_PUBLIC_APP_URL`. A file the AI wrote itself is never replaced.
+- **Page weight**: the "First Load JS" of every page is read from the sandbox's `next build` output. Pages over the budget are
+  reported in the verification record and the build's done event (not blocking).
+
+Studio setting (optional): `PAGE_BUDGET_KB` = the JavaScript budget per page in kB (default 250, never below 100).
+
+The results are saved with each build (`verification.audit`) and added to the report of a failed build.
+
 ## Quality gates
 
 | Command | What it checks |

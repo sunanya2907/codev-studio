@@ -7,6 +7,7 @@
 // Pure functions only: no database, no network, no "server-only", so it runs in the browser and in the worker.
 import { cleanPath, parseFiles, type GenFile } from "@/lib/files";
 import { scaffoldFiles } from "@/lib/scaffold";
+import { seoFiles, siteDescription } from "@/lib/seo";
 import { blockProtectedPaths } from "@/lib/blocks/catalog";
 import { designProtectedPaths, THEME_PATH } from "@/lib/design/catalog";
 
@@ -83,7 +84,7 @@ function projectPath(raw: string): string | null {
 
 export function assembleProject(parts: ProjectParts, opts: { appName?: string } = {}): AssembledProject {
   const appName = opts.appName || appNameFromSpec(parts.spec);
-  const scaffold = scaffoldFiles(appName);
+  const scaffold = scaffoldFiles(appName, { description: siteDescription(parts.spec, appName) });
   const owned = scaffoldOwnedPaths(appName);
 
   const byPath = new Map<string, GenFile>();
@@ -109,6 +110,9 @@ export function assembleProject(parts: ProjectParts, opts: { appName?: string } 
 
   // The database agent's schema is always the project's schema.
   byPath.set("prisma/schema.prisma", { path: "prisma/schema.prisma", content: parts.database });
+
+  // Sitemap, robots and a title for every client page (lib/seo.ts): written by code, never replacing a file the AI wrote.
+  for (const f of seoFiles([...byPath.values()])) byPath.set(f.path, f);
 
   return { appName, files: [...byPath.values()], rejected: [...new Set(rejected)] };
 }
