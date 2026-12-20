@@ -191,7 +191,7 @@ describe("pictures", () => {
 
 describe("what the agents are told, and the Live Preview", () => {
   it("the frontend agent gets the design system and its theme; no more 'dark UI' for every site", () => {
-    const p = frontendPrompt("CONTRACT", false, false, false, 0, [], "rose");
+    const p = frontendPrompt("CONTRACT", false, false, false, 0, { theme: "rose" });
     expect(p).toContain('This site uses the "rose" theme');
     expect(p).toContain('import Modal from "@/components/ui/Modal"');
     expect(p).toContain('<SmartImage slot="hero"');

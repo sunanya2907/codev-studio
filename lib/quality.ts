@@ -1034,8 +1034,9 @@ const cleanRoute = (raw: string): string | null => {
 };
 
 /** Every page route that SRS section 7 lists, plus the standard pages (and the shop pages for shops). */
-export function expectedRoutes(contract: string, commerce: boolean): string[] {
-  const out = new Set<string>([...STANDARD_ROUTES, ...(commerce ? SHOP_ROUTES : [])]);
+export function expectedRoutes(contract: string, commerce: boolean, extra: readonly string[] = []): string[] {
+  // extra: the pages of the industry template (lib/industries)
+  const out = new Set<string>([...STANDARD_ROUTES, ...(commerce ? SHOP_ROUTES : []), ...extra]);
   const start = contract.search(/^#{1,3}\s*7[.\s]/m);
   if (start >= 0) {
     const rest = contract.slice(start);
@@ -1055,13 +1056,13 @@ export function expectedRoutes(contract: string, commerce: boolean): string[] {
 }
 
 /** Pages that the contract promises but the frontend does not have yet (also app/not-found.tsx). */
-export function missingPages(contract: string, frontend: string, commerce: boolean): MissingPage[] {
+export function missingPages(contract: string, frontend: string, commerce: boolean, extra: readonly string[] = []): MissingPage[] {
   const files = parseFiles(frontend, "app/page.tsx");
   if (!files.length) return [];
   const routes = pageRoutes(files);
   const has = (r: string) => routes.some((re) => re.test(r.replace(/\[[^\]]+\]/g, "x")));
   const missing: MissingPage[] = [];
-  for (const route of expectedRoutes(contract, commerce)) {
+  for (const route of expectedRoutes(contract, commerce, extra)) {
     if (!has(route)) missing.push({ route, file: route === "/" ? "app/page.tsx" : `app${route}/page.tsx` });
   }
   if (!files.some((f) => /(^|\/)app\/not-found\.(tsx|jsx)$/.test(f.path))) missing.push({ route: "(404 page)", file: "app/not-found.tsx" });

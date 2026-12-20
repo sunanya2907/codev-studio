@@ -19,6 +19,7 @@ import { addTrackingBackendFiles, addTrackingFrontendFiles, isTrackingIdea } fro
 import { applyBlockFiles, applyBlockSchema, blockIds, blockIssues, blocksFor } from "@/lib/blocks";
 import { applyDesign, designIssues, pickTheme, type ImageSlot, type SiteImage } from "@/lib/design";
 import { findImages, imageProvider, imageQueriesPrompt, parseImageQueries } from "@/lib/design/images";
+import { industryContractIssues, industryPages, pickIndustry, withIndustryBlocks } from "@/lib/industries";
 import { AiNotConfiguredError, AiUnavailableError } from "@/lib/ai/types";
 import type { CallAI } from "@/lib/build/ai-call";
 import { contractPrompt, srsPrompt, frontendPrompt, FRONTEND_PARTS, backendPrompt, databasePrompt } from "@/lib/agents";
@@ -74,7 +75,10 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   const tracking = isTrackingIdea(prompt); // GPS / live-tracking apps get extra rules + a ready-made map
   const commerce = isCommerceText(prompt); // shops get the cart rules + the shared cart store
   // integration blocks (payments, notifications, uploads, maps, Google login): tested code written by code, the AI only uses it
-  let blocks = blocksFor({ idea: prompt, shop: commerce });
+  // industry template (shop, clinic, school, bookings, portfolio, SaaS): standard parts, business rules and the blocks it needs
+  const industry = pickIndustry(prompt);
+  const withIndustry = (bs: Parameters<typeof withIndustryBlocks>[0]) => withIndustryBlocks(bs, industry);
+  let blocks = withIndustry(blocksFor({ idea: prompt, shop: commerce }));
   // design system: the colour theme for this idea (lib/design); pictures are looked up while the agents write the code
   const theme = pickTheme(prompt);
   const warnings: string[] = [];
@@ -117,22 +121,29 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   // Agent 1, step 1: ONLY the contract (SRS sections 5, 6, 7). Agents 2, 3 and 4 start from it immediately, in parallel with
   // the writing of the full SRS (step 2).
   event("spec", "start");
-  const contractBase = contractPrompt(prompt, tracking, healthcare, blocks);
+  const contractBase = contractPrompt(prompt, tracking, healthcare, { blocks, industry });
   let contract = await callAI(contractBase, { thinkingBudget: THINK.spec, agent: "contract" });
-  let contractIssues = validateContract(contract);
+  // the industry's required parts count as problems for the one retry, but only a broken contract fails the build
+  // (paid builds only: a free build is a quick preview and does not pay for a second try over a missing admin page)
+  const checkContract = (t: string) => [...validateContract(t), ...(isFree ? [] : industryContractIssues(t, industry))];
+  let contractIssues = checkContract(contract);
   if (contractIssues.length) {
     event("spec", "retry");
     const again = await callAI(`${contractBase}\n\nYOUR PREVIOUS ANSWER HAD THESE PROBLEMS. Fix all of them and return the COMPLETE corrected answer:\n- ${contractIssues.join("\n- ")}`, { agent: "contract" });
-    const again2 = validateContract(again);
+    const again2 = checkContract(again);
     if (again2.length <= contractIssues.length) {
       contract = again;
       contractIssues = again2;
     }
   }
-  if (contractIssues.length) throw new Error(`Agent 1 could not produce a usable contract (${contractIssues[0]}). Please try again.`);
+  const broken = validateContract(contract);
+  if (broken.length) throw new Error(`Agent 1 could not produce a usable contract (${broken[0]}). Please try again.`);
+  if (!isFree) for (const i of industryContractIssues(contract, industry)) warnings.push(`Agent 1: ${i}`);
   log.log("BUILD TIMING", JSON.stringify({ buildId, agent: "contract", seconds: Math.round((now() - buildStartedAt) / 1000) }));
   // a contract that turned out to be a shop also gets online payments
-  blocks = blocksFor({ idea: prompt, shop: commerce || isCommerceText(contract) });
+  blocks = withIndustry(blocksFor({ idea: prompt, shop: commerce || isCommerceText(contract) }));
+  const extras = { blocks, theme, industry };
+  const pagesOfIndustry = industryPages(industry, contract);
   if (blocks.length) log.log("BUILD BLOCKS", JSON.stringify({ buildId, blocks: blockIds(blocks) }));
 
   // Full size (paid): three engineers write different pages at the same time. Every part is REQUIRED: a failed part is retried,
@@ -141,7 +152,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     event("frontend", "start");
     const t0 = now();
     const onePart = async (i: number): Promise<GenFile[]> => {
-      const text = await callAI(frontendPrompt(contract, tracking, healthcare, false, i, blocks, theme), { thinkingBudget: THINK.frontend, agent: "frontend" });
+      const text = await callAI(frontendPrompt(contract, tracking, healthcare, false, i, extras), { thinkingBudget: THINK.frontend, agent: "frontend" });
       if (!/^=== FILE: /m.test(text)) throw new Error(`Frontend part ${i + 1} had no files.`);
       return parseFiles(text, "app/page.tsx");
     };
@@ -182,7 +193,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     return merged;
   };
   // Free builds only: the compact frontend (home, login, register, admin login, dashboard) for the Live Preview.
-  const frontendCompactRun = () => runAgent("frontend", frontendPrompt(contract, tracking, healthcare, true, undefined, blocks, theme), (t) => normalizeFiles(t, "app/page.tsx"), validateFrontend);
+  const frontendCompactRun = () => runAgent("frontend", frontendPrompt(contract, tracking, healthcare, true, undefined, extras), (t) => normalizeFiles(t, "app/page.tsx"), validateFrontend);
   const frontendRun = () => (isFree ? frontendCompactRun() : frontendFullRun());
   log.log("FRONTEND SIZE", JSON.stringify({ buildId, compact: isFree, minutesLeft: Math.round(timeLeft() / 60000) }));
 
@@ -191,7 +202,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   const specRun = async (): Promise<string> => {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        const full = await runAgent("spec", srsPrompt(prompt, tracking, healthcare, contract, blocks), (t) => t, validateSrs, false);
+        const full = await runAgent("spec", srsPrompt(prompt, tracking, healthcare, contract, extras), (t) => t, validateSrs, false);
         return mergeContract(full, contract);
       } catch (e) {
         if (e instanceof AiNotConfiguredError) throw e;
@@ -246,8 +257,8 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     // Agents 2, 3, 4 and the full SRS all run at the same time, from the same contract
     const jobs: (() => Promise<string>)[] = [
       () => frontendRun(),
-      () => runAgent("backend", backendPrompt(contract, tracking, healthcare, blocks), (t) => normalizeFiles(t, "app/api/route.ts"), validateBackend),
-      () => runAgent("database", databasePrompt(contract, tracking, healthcare, blocks), (t) => t, validateSchema),
+      () => runAgent("backend", backendPrompt(contract, tracking, healthcare, extras), (t) => normalizeFiles(t, "app/api/route.ts"), validateBackend),
+      () => runAgent("database", databasePrompt(contract, tracking, healthcare, extras), (t) => t, validateSchema),
       () => specRun(),
     ];
     // Several AI calls at once can hit a rate limit / overload on ONE of them. Re-run only the ones that failed (once, while
@@ -327,6 +338,6 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     warnings,
     qaPending: !isFree,
     flowPending: !isFree,
-    pagesPending: missingPages(contractSections(contract) || contract, frontend, commerce || isCommerceText(contract)).length > 0,
+    pagesPending: missingPages(contractSections(contract) || contract, frontend, commerce || isCommerceText(contract), pagesOfIndustry).length > 0,
   };
 }

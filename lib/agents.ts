@@ -28,6 +28,10 @@ import {
 } from "@/lib/quality";
 import { blockRules, type Block } from "@/lib/blocks/catalog";
 import { DESIGN_RULES, type ThemeId } from "@/lib/design";
+import { industryRules, type Industry } from "@/lib/industries";
+
+/** What a build adds to the agents' instructions: integration blocks, the design theme and the industry template. */
+export type PromptExtras = { blocks?: readonly Block[]; theme?: ThemeId; industry?: Industry | null };
 
 // Prompts for the 5 agents. Agent 1's SRS contains two BINDING contracts (data model and
 // API contract). Agents 2, 3 and 4 all read them, so the frontend, the API and the
@@ -67,7 +71,7 @@ ${ADMIN_CONTENT_RULES}
 
 // Step 1 of Agent 1 (about 15 to 20 seconds): ONLY the three binding sections. Agents 2, 3 and 4 start from this
 // immediately, while the full SRS (srsPrompt) is written at the same time.
-export const contractPrompt = (idea: string, tracking = false, healthcare = false, blocks: readonly Block[] = []) => `You are Agent 1, a senior business analyst. For this web app idea:
+export const contractPrompt = (idea: string, tracking = false, healthcare = false, x: PromptExtras = {}) => `You are Agent 1, a senior business analyst. For this web app idea:
 "${idea}"
 write ONLY the binding contract of its Software Requirements Specification, as Markdown. Other engineers start building the frontend, the API and the database from your text at once, so every name must be precise and consistent. Use exactly these headings, in this order:
 # Contract: <app name>
@@ -75,9 +79,9 @@ write ONLY the binding contract of its Software Requirements Specification, as M
 ## 6. API Contract  (BINDING CONTRACT. A table per resource: method | path | auth required | request JSON | success JSON | error cases. Paths under /api/..., consistent names that match section 5.)
 ## 7. Pages & UI Flows  (BINDING CONTRACT. For every page: route | purpose | main components | API endpoints it calls. List EVERY page in the PAGE ORDER given below (home "/" first, then /login, /register, /forgot-password, /reset-password, /admin/login, /dashboard, /profile, /settings, every feature page, admin pages, support pages). The User entity always has email (unique), passwordHash, name, role (USER/ADMIN) and a PasswordReset entity (token, userId, expiresAt). Section 5 also always has the SiteSetting entity (key unique, value). Section 6 also always includes GET /api/settings, PUT /api/admin/settings and POST /api/upload. Section 7 also always lists /admin/content. Section 6 always includes /api/auth/register, /api/auth/login, /api/auth/admin-login, /api/auth/logout, /api/auth/me, /api/auth/forgot-password, /api/auth/reset-password, /api/profile and admin endpoints.)
 
-Rules: be specific and realistic for THIS idea, no placeholders, no filler, no other sections. Think carefully and cover every screen and data field. Keep it under about 1,800 words. Return only the Markdown.${COMPLETE_SITE}${isCommerceText(idea) ? COMMERCE_CONTRACT : ""}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}${blockRules("contract", blocks)}`;
+Rules: be specific and realistic for THIS idea, no placeholders, no filler, no other sections. Think carefully and cover every screen and data field. Keep it under about 1,800 words. Return only the Markdown.${COMPLETE_SITE}${isCommerceText(idea) ? COMMERCE_CONTRACT : ""}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}${industryRules("contract", x.industry ?? null)}${blockRules("contract", x.blocks ?? [])}`;
 
-export const srsPrompt = (idea: string, tracking = false, healthcare = false, contract = "", blocks: readonly Block[] = []) => `You are Agent 1, a senior business analyst. Write a complete Software Requirements Specification (SRS) in Markdown, in the style of IEEE 830, for this web app idea:
+export const srsPrompt = (idea: string, tracking = false, healthcare = false, contract = "", x: PromptExtras = {}) => `You are Agent 1, a senior business analyst. Write a complete Software Requirements Specification (SRS) in Markdown, in the style of IEEE 830, for this web app idea:
 "${idea}"
 
 Use exactly these sections, in this order:
@@ -91,7 +95,7 @@ Use exactly these sections, in this order:
 ## 7. Pages & UI Flows  (BINDING CONTRACT. For every page: route | purpose | main components | API endpoints it calls. List EVERY page in the PAGE ORDER given below (home "/" first, then user login/register/forgot/reset, /admin/login, dashboard, profile, settings, every feature page, admin pages, support pages).)
 ## 8. Out of Scope
 
-Rules: be specific and realistic for THIS idea, no placeholders, no filler. Sections 5, 6 and 7 will be used verbatim by other engineers, so every name must be precise and consistent. Keep the whole document under about 3,500 words. Return only the Markdown.${COMPLETE_SITE}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}${blockRules("contract", blocks)}${contract ? `\n\nSECTIONS 5, 6 AND 7 ARE ALREADY FIXED: the frontend, API and database are being built from them right now. Reproduce the contract below VERBATIM as sections 5, 6 and 7 (do not rename or change anything in it), and write sections 1 to 4 and 8 so that they agree with it.\n\nCONTRACT:\n${contract}` : ""}`;
+Rules: be specific and realistic for THIS idea, no placeholders, no filler. Sections 5, 6 and 7 will be used verbatim by other engineers, so every name must be precise and consistent. Keep the whole document under about 3,500 words. Return only the Markdown.${COMPLETE_SITE}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}${industryRules("contract", x.industry ?? null)}${blockRules("contract", x.blocks ?? [])}${contract ? `\n\nSECTIONS 5, 6 AND 7 ARE ALREADY FIXED: the frontend, API and database are being built from them right now. Reproduce the contract below VERBATIM as sections 5, 6 and 7 (do not rename or change anything in it), and write sections 1 to 4 and 8 so that they agree with it.\n\nCONTRACT:\n${contract}` : ""}`;
 
 // compact = a smaller answer that fits a short time budget (Live Preview builds, or Vercel Hobby's 300 second limit).
 const FRONTEND_SIZE_FULL = `Build EVERY page in SRS section 7 (typically 20 to 35 files) in the PAGE ORDER above: home first, then /login, /register, /forgot-password, /reset-password, /admin/login, dashboard, profile, settings, feature pages, admin pages, support pages, not-found, plus shared components. Output the files in that same order, so app/page.tsx is the FIRST file. Complete and working, never stubs, never "coming soon".`;
@@ -116,7 +120,7 @@ ${SHARED_FILES}
 Import Navbar and api from those shared files; do NOT write them. Write: components/admin/AdminShell.tsx (wraps every admin page: calls /api/auth/me, redirects to /admin/login when not signed in and to /dashboard when the role is not ADMIN, shows a sidebar with links to every admin page), app/admin/page.tsx (real stats and recent activity), app/admin/users/page.tsx (search, change role, block/unblock), one app/admin/<resource>/page.tsx management page for EVERY main resource of the idea (list, search, create, edit, delete, status changes), further components ONLY under components/admin/, and your own types in lib/types-admin.ts. Do not write app/admin/login/page.tsx, public, user or auth pages, lib/api.ts or lib/types.ts.`,
 ];
 
-export const frontendPrompt = (srs: string, tracking = false, healthcare = false, compact = false, part?: number, blocks: readonly Block[] = [], theme: ThemeId = "indigo") => `You are Agent 2, a senior frontend engineer. Using ONLY the SRS below, build ${part === undefined ? "the WHOLE frontend" : "your part of the frontend"} as a multi-page Next.js 15 App Router + TypeScript + Tailwind CSS app.
+export const frontendPrompt = (srs: string, tracking = false, healthcare = false, compact = false, part?: number, x: PromptExtras = {}) => `You are Agent 2, a senior frontend engineer. Using ONLY the SRS below, build ${part === undefined ? "the WHOLE frontend" : "your part of the frontend"} as a multi-page Next.js 15 App Router + TypeScript + Tailwind CSS app.
 
 ${
   part !== undefined
@@ -141,12 +145,12 @@ Rules:
 
 ${COMPLETE_SITE}
 ${UX_RULES}${isCommerceText(srs) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}
-${FILE_FORMAT}${tracking ? FRONTEND_TRACKING_ADDENDUM : ""}${healthcare ? FRONTEND_HEALTH_ADDENDUM(tracking) : ""}${DESIGN_RULES(theme)}${blockRules("frontend", blocks)}
+${FILE_FORMAT}${tracking ? FRONTEND_TRACKING_ADDENDUM : ""}${healthcare ? FRONTEND_HEALTH_ADDENDUM(tracking) : ""}${industryRules("frontend", x.industry ?? null)}${DESIGN_RULES(x.theme ?? "indigo")}${blockRules("frontend", x.blocks ?? [])}
 
 SRS:
 ${srs}`;
 
-export const backendPrompt = (srs: string, tracking = false, healthcare = false, blocks: readonly Block[] = []) => `You are Agent 3, a senior backend engineer. Using ONLY the SRS below, build the WHOLE backend as Next.js 15 App Router route handlers with TypeScript and Prisma.
+export const backendPrompt = (srs: string, tracking = false, healthcare = false, x: PromptExtras = {}) => `You are Agent 3, a senior backend engineer. Using ONLY the SRS below, build the WHOLE backend as Next.js 15 App Router route handlers with TypeScript and Prisma.
 
 Deliver:
 - app/api/<resource>/route.ts (GET list and POST create) and app/api/<resource>/[id]/route.ts (GET one, PATCH, DELETE) for every resource in SRS section 6, with EXACTLY the paths, methods, request and response JSON from the contract.
@@ -166,12 +170,12 @@ Rules:
 ${COMPLETE_SITE}
 ${BACKEND_PROVIDED}
 ${SECURITY_BACKEND_RULES}
-${FILE_FORMAT}${tracking ? BACKEND_TRACKING_ADDENDUM : ""}${healthcare ? BACKEND_HEALTH_ADDENDUM(tracking) : ""}${blockRules("backend", blocks)}
+${FILE_FORMAT}${tracking ? BACKEND_TRACKING_ADDENDUM : ""}${healthcare ? BACKEND_HEALTH_ADDENDUM(tracking) : ""}${industryRules("backend", x.industry ?? null)}${blockRules("backend", x.blocks ?? [])}
 
 SRS:
 ${srs}`;
 
-export const databasePrompt = (srs: string, tracking = false, healthcare = false, blocks: readonly Block[] = []) => `You are Agent 4, a senior database architect. Using ONLY section 5 (Data Model) of the SRS below, write the complete Prisma schema (prisma/schema.prisma) for PostgreSQL.
+export const databasePrompt = (srs: string, tracking = false, healthcare = false, x: PromptExtras = {}) => `You are Agent 4, a senior database architect. Using ONLY section 5 (Data Model) of the SRS below, write the complete Prisma schema (prisma/schema.prisma) for PostgreSQL.
 
 Rules:
 - Include: generator client { provider = "prisma-client-js" } and datasource db { provider = "postgresql"  url = env("DATABASE_URL") }.
@@ -179,7 +183,7 @@ Rules:
 - Every model: id String @id @default(cuid()), createdAt DateTime @default(now()), updatedAt DateTime @updatedAt (unless the SRS says otherwise).
 - Proper relations with onDelete behaviour, @@index on foreign keys and common filters, @unique where the SRS requires it, and enums for fixed value sets.
 - Always include User (email unique, passwordHash, name, role enum USER/ADMIN default USER, blockedAt optional), PasswordReset (token unique, userId, expiresAt, usedAt) and SiteSetting (key String @unique, value String @db.Text) even if the SRS data model is short.
-- Return ONLY the schema code, no fences, no explanation.${tracking ? DATABASE_TRACKING_ADDENDUM : ""}${healthcare ? DATABASE_HEALTH_ADDENDUM : ""}${blockRules("database", blocks)}
+- Return ONLY the schema code, no fences, no explanation.${tracking ? DATABASE_TRACKING_ADDENDUM : ""}${healthcare ? DATABASE_HEALTH_ADDENDUM : ""}${industryRules("database", x.industry ?? null)}${blockRules("database", x.blocks ?? [])}
 
 SRS:
 ${srs}`;
@@ -252,6 +256,8 @@ export type CustomizeContext = {
   blocks?: readonly Block[];
   /** the design system's theme of this app (frontend customizations) */
   theme?: ThemeId;
+  /** the industry template of this app: its business rules stay in force */
+  industry?: Industry | null;
 };
 
 const CUSTOMIZE_COMMON = `HOW TO CUSTOMIZE: do EXACTLY what the instruction asks, completely and working, never a placeholder or "coming soon". Scale the work to the request: a small tweak (a colour, a text, a layout) changes only what it names; a new feature is built the way the original build would build it (every page, API route and data field it needs, plus its admin management where it fits). Everything that already works must keep working, and names, paths and shapes must stay consistent with the CONTRACT.`;
@@ -298,7 +304,7 @@ APP IDEA: ${c.idea || "(not given)"}
 
 ${CUSTOMIZE_COMMON}
 
-${CUSTOMIZE_RULES[agent] || ""}${agent === "frontend" ? DESIGN_RULES(c.theme ?? "indigo") : ""}${agent === "frontend" || agent === "backend" || agent === "database" ? blockRules(agent, c.blocks ?? []) : ""}
+${CUSTOMIZE_RULES[agent] || ""}${agent === "frontend" || agent === "backend" || agent === "database" ? industryRules(agent, c.industry ?? null) : ""}${agent === "frontend" ? DESIGN_RULES(c.theme ?? "indigo") : ""}${agent === "frontend" || agent === "backend" || agent === "database" ? blockRules(agent, c.blocks ?? []) : ""}
 
 ${c.contract ? `CONTRACT (SRS sections 5, 6, 7: the data model, API and pages this app is built from):\n${c.contract}\n\n` : ""}${c.siblings ? `${c.siblings}\n\n` : ""}CURRENT ${agent.toUpperCase()} MODULE:
 ${c.currentCode}
@@ -309,7 +315,7 @@ ${output}`;
 };
 
 // Completeness pass: writes the pages of the contract that the first build did not produce (every page must exist).
-export const completePagesPrompt = (contract: string, pages: MissingPage[], existingPaths: string[], shared: string, blocks: readonly Block[] = [], theme: ThemeId = "indigo") => `You are a senior frontend engineer finishing an EXISTING Next.js App Router + TypeScript + Tailwind website. The first build is missing the pages listed below. Write EVERY one of them, complete and working (never a stub, never "coming soon"), consistent with the CONTRACT (SRS sections 5, 6, 7) and with the files that already exist.
+export const completePagesPrompt = (contract: string, pages: MissingPage[], existingPaths: string[], shared: string, x: PromptExtras = {}) => `You are a senior frontend engineer finishing an EXISTING Next.js App Router + TypeScript + Tailwind website. The first build is missing the pages listed below. Write EVERY one of them, complete and working (never a stub, never "coming soon"), consistent with the CONTRACT (SRS sections 5, 6, 7) and with the files that already exist.
 
 PAGES TO WRITE (one file each, exactly these paths):
 ${pages.map((p) => `- ${p.route}  ->  ${p.file}`).join("\n")}
@@ -319,7 +325,7 @@ RULES:
 - Every file using hooks, state or events starts with "use client";. Allowed imports ONLY: react, next/link, next/navigation, lucide-react and your own files via "@/...". Responsive mobile-first UI built with the design system components and theme colours, loading/empty/error states, working forms with validation, real data through the API paths of CONTRACT section 6 (credentials: "include"). A page for a dynamic route reads its id with useParams from next/navigation.
 - A "(404 page)" entry means app/not-found.tsx: a friendly page with a link back to home.
 - Admin pages use the existing admin shell component (AdminShell) when it exists, and require role ADMIN.
-${UX_RULES}${isCommerceText(contract) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}${ADMIN_CONTENT_RULES}${DESIGN_RULES(theme)}${blockRules("frontend", blocks)}
+${UX_RULES}${isCommerceText(contract) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}${ADMIN_CONTENT_RULES}${industryRules("frontend", x.industry ?? null)}${DESIGN_RULES(x.theme ?? "indigo")}${blockRules("frontend", x.blocks ?? [])}
 ${FILE_FORMAT}
 
 EXISTING FILE PATHS: ${existingPaths.join(", ")}

@@ -147,17 +147,17 @@ describe("blocks: what the agents are told", () => {
   it("each agent gets the rules of the selected blocks only, and no rules when there are none", () => {
     const blocks = all("payments", "google-login");
     expect(blockRules("frontend", [])).toBe("");
-    const fe = frontendPrompt("CONTRACT", false, false, false, 0, blocks);
+    const fe = frontendPrompt("CONTRACT", false, false, false, 0, { blocks });
     expect(fe).toContain('import PayButton from "@/components/PayButton"');
     expect(fe).toContain('import GoogleButton from "@/components/GoogleButton"');
     expect(fe).not.toContain("NotificationBell");
-    const be = backendPrompt("CONTRACT", false, false, blocks);
+    const be = backendPrompt("CONTRACT", false, false, { blocks });
     expect(be).toContain('import { startPayment, siteOrigin } from "@/lib/payments"');
     expect(be).toMatch(/NEVER set a status to PAID anywhere else/);
     expect(be).not.toMatch(/createCheckoutSession\(\{ items from the order lines/); // the old card-only rule is gone
-    expect(databasePrompt("CONTRACT", false, false, blocks)).toMatch(/do NOT define a Payment model/);
-    expect(contractPrompt("idea", false, false, blocks)).toMatch(/POST \/api\/webhooks\/razorpay/);
-    expect(frontendPrompt("CONTRACT", false, false, false, 0, [])).not.toContain("INTEGRATIONS PROVIDED BY CODE");
+    expect(databasePrompt("CONTRACT", false, false, { blocks })).toMatch(/do NOT define a Payment model/);
+    expect(contractPrompt("idea", false, false, { blocks })).toMatch(/POST \/api\/webhooks\/razorpay/);
+    expect(frontendPrompt("CONTRACT", false, false, false, 0, {})).not.toContain("INTEGRATIONS PROVIDED BY CODE");
   });
   it("customizations get the same rules for code modules, not for the spec", () => {
     const c = { idea: "x", instruction: "y", currentCode: "z", blocks: all("uploads") };

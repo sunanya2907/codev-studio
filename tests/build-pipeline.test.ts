@@ -3,6 +3,7 @@ import { AiNotConfiguredError } from "@/lib/ai/types";
 import { FRONTEND_PART_ATTEMPTS, runBuildPipeline } from "@/lib/build/pipeline";
 import { CONTRACT, SCHEMA, scriptedAI, type Script } from "./fixtures/scripted-ai";
 import { applyBlockSchema, blockById } from "@/lib/blocks";
+import { industryById } from "@/lib/industries";
 
 const quiet = { log: () => {}, error: () => {} };
 const run = (tier: string, script: Script = {}, extra: { timeLeftMs?: number } = {}) => {
@@ -26,8 +27,10 @@ describe("paid build", () => {
     expect(r.frontend).toContain("components/AuthShell.tsx"); // injected by code, not by the AI
     expect(r.backend).toContain("app/api/items/route.ts");
     expect(r.backend).toContain("lib/session.ts"); // secure session injected by code
-    // a shop gets the payments block: tested payment code and its Payment table, written by code (lib/blocks)
-    expect(r.database).toBe(applyBlockSchema(SCHEMA, [blockById("payments")]));
+    // a shop (industry template "shop") gets payments and notifications: tested code and its tables, written by code (lib/blocks)
+    expect(industryById("shop").blocks).toEqual(["payments", "notifications"]);
+    expect(r.database).toBe(applyBlockSchema(SCHEMA, [blockById("payments"), blockById("notifications")]));
+    expect(ai.prompts.filter((p) => p.agent === "contract")).toHaveLength(2); // one more try for the shop template's missing parts
     for (const p of ["lib/payments.ts", "app/api/webhooks/razorpay/route.ts", "app/api/webhooks/stripe/route.ts", "INTEGRATIONS.md"]) expect(r.backend).toContain(`=== FILE: ${p} ===`);
     expect(r.frontend).toContain("=== FILE: components/PayButton.tsx ===");
     expect(ai.prompts.find((p) => p.agent === "backend")?.prompt).toContain('import { startPayment, siteOrigin } from "@/lib/payments"');

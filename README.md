@@ -235,6 +235,25 @@ Manual checklist: build "a mithai shop in Jaipur" -> warm saffron colours, a her
 (with a key) or a soft generated picture (without); upload a hero image on /admin/content -> it replaces the stock photo, without a
 credit; customize "use the forest theme" -> the whole site turns green.
 
+## Industry templates (Phase 3)
+
+For six kinds of website, every build follows a template of what a complete site of that kind has (`lib/industries.ts`):
+
+| Template | Picked for | Always gets |
+| --- | --- | --- |
+| Clinic | clinic, hospital, doctor, dentist, diagnostics ... | doctors with specialties, availability, appointment booking without double booking, the clinic's map and timings |
+| School / coaching | school, college, coaching, courses, admissions ... | courses with seats, enrolment with a capacity check, notices, admission inquiries, teachers |
+| Bookings | salon, spa, yoga or gym classes, turf, consultations, rentals ... | services with duration and price, business hours, free-time search, bookings without overlaps, optional advance payment |
+| Shop | shop, store, products, cart, grocery ... | categories, filters and search, reviews from real buyers, order status updates |
+| Portfolio | portfolio, photographer, designer, agency ... | projects with galleries, testimonials, services, a protected contact form |
+| SaaS dashboard | SaaS, CRM, project or task management, inventory management ... | workspaces, team roles and invitations, strict per-team data separation, activity log, dashboard charts |
+
+Each template gives every agent the standard data model, API, pages, home-page sections and business rules, switches on the
+integration blocks it needs (for example maps and notifications for a clinic), and is checked by code: when the contract misses a
+required entity, endpoint or page, the contract agent gets one more try naming exactly what is missing (paid builds), and missing
+pages are written by the page-completion pass. Customizations keep the template's rules. Shops and clinics build on the existing
+commerce and healthcare rules. An idea that fits none of the six is built as before.
+
 ## Quality gates
 
 | Command | What it checks |

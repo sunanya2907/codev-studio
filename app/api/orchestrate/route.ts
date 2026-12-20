@@ -13,6 +13,7 @@ import { contractSections } from "@/lib/contract";
 import { applyQualityBackend, applyQualityFrontend, isCommerceText } from "@/lib/quality";
 import { applyBlockFiles, applyBlockSchema, blocksFor } from "@/lib/blocks";
 import { applyDesign, designFor } from "@/lib/design";
+import { pickIndustry, withIndustryBlocks } from "@/lib/industries";
 import { AiNotConfiguredError, AiUnavailableError, aiConfigured, generateText } from "@/lib/ai";
 import { makeCallAI } from "@/lib/build/ai-call";
 import { ensureInlineWorker, inlineWorkerEnabled } from "@/lib/build/inline";
@@ -147,10 +148,11 @@ export async function POST(req: Request) {
         if (agent === "backend" && saved?.database) siblings = `DATABASE SCHEMA (read-only):\n${saved.database.slice(0, 30000)}`;
 
         // the integration blocks this app uses (the same rule as the build, plus blocks its code already uses)
-        const blocks = blocksFor({ idea, shop: isCommerceText(`${idea}\n${contract}`), code: [saved?.frontend ?? "", saved?.backend ?? "", agent === "frontend" || agent === "backend" ? currentCode : ""] });
+        const industry = pickIndustry(idea);
+        const blocks = withIndustryBlocks(blocksFor({ idea, shop: isCommerceText(`${idea}\n${contract}`), code: [saved?.frontend ?? "", saved?.backend ?? "", agent === "frontend" || agent === "backend" ? currentCode : ""] }), industry);
         // the design system's theme this app already uses (its app/theme.css), else the one for its idea
         const theme = designFor(agent === "frontend" ? currentCode : saved?.frontend ?? "", idea).theme;
-        const basePrompt = customizePrompt(agent, { idea, instruction, currentCode, contract, siblings, attachmentsText: attached.textBlock, blocks, theme });
+        const basePrompt = customizePrompt(agent, { idea, instruction, currentCode, contract, siblings, attachmentsText: attached.textBlock, blocks, theme, industry });
         const think = isFileModule ? 4096 : 2048;
 
         // Pull the "ALSO UPDATE" line and the DELETE lines out of the answer.
