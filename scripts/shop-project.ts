@@ -6,14 +6,14 @@
 import fs from "node:fs";
 import { assembleProject } from "@/lib/project";
 import { applyQualityBackend, applyQualityFrontend } from "@/lib/quality";
-import { BROWSER_VARIANTS, MEMORY_CART, shopPages, type BrowserVariant, type UnmarkedVariant } from "./shop-pages";
+import { BROWSER_VARIANTS, MEMORY_CART, shopPages, type BrowserVariant, type DesignVariant } from "./shop-pages";
 
 export { BROWSER_VARIANTS };
-export type ShopVariant = BrowserVariant | UnmarkedVariant | "shop" | "shop-idor" | "shop-price" | "shop-role" | "shop-reset-reuse" | "shop-logout" | "shop-admin-open" | "shop-qty" | "shop-oversell";
+export type ShopVariant = BrowserVariant | DesignVariant | "shop" | "shop-idor" | "shop-price" | "shop-role" | "shop-reset-reuse" | "shop-logout" | "shop-admin-open" | "shop-qty" | "shop-oversell";
 /** The good shop and the variants with an API flaw (caught by sandbox/journeys.mjs). BROWSER_VARIANTS have a flaw in their pages. */
-export const SHOP_VARIANTS: Exclude<ShopVariant, BrowserVariant | UnmarkedVariant>[] = ["shop", "shop-idor", "shop-price", "shop-role", "shop-reset-reuse", "shop-logout", "shop-admin-open", "shop-qty", "shop-oversell"];
+export const SHOP_VARIANTS: Exclude<ShopVariant, BrowserVariant | DesignVariant>[] = ["shop", "shop-idor", "shop-price", "shop-role", "shop-reset-reuse", "shop-logout", "shop-admin-open", "shop-qty", "shop-oversell"];
 /** The journey / attack / browser check that each flawed variant must fail (and the good shop must pass), and nothing else. */
-export const EXPECTED_FAILURE: Record<Exclude<ShopVariant, "shop" | UnmarkedVariant>, string[]> = {
+export const EXPECTED_FAILURE: Record<Exclude<ShopVariant, "shop" | DesignVariant>, string[]> = {
   "shop-idor": ["idor-order"],
   "shop-price": ["price-tamper"],
   "shop-role": ["profile-role"],

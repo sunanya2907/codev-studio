@@ -53,7 +53,7 @@ up to 5 repair rounds, with a stronger model from round 3 when `AI_ROUTING` defi
   (not the code's fault, so the Fixer is not asked, but nothing unverified is delivered).
 - **Verification off is visible.** With `VERIFY_SANDBOX=off` (development) a paid build carries a NOT VERIFIED notice. In production
   the worker refuses to start without `VERIFY_SANDBOX` (or an explicit `ALLOW_UNVERIFIED_BUILDS=1`).
-- `npm run sandbox:check` verifies your sandbox setup end to end with a sample project. Free builds are not verified (preview only).
+- `npm run sandbox:check` verifies your sandbox setup end to end with a complete sample shop (database, user journeys, browser). Free builds are not verified (preview only).
 
 ## Security gate (Phase 2a)
 
@@ -120,8 +120,8 @@ headless Chromium** uses the running site like a person (`sandbox/browser.mjs`),
 - **Markers, not wording.** The prompts ask for `data-cart-add`, `data-cart-count`, `data-cart-line`, `data-cart-qty`, `data-cart-remove`,
   `data-checkout-submit` and `data-close`. The browser looks for these first and falls back to roles and text. A check that failed after
   using the fallback is only "medium" and says so: a different wording never costs a repair round or a refund.
-- High failures go to the Fixer with the page file. What cannot be judged is **skipped with a reason**, never passed. The browser gets 90
-  seconds at most and can open nothing but the site under test.
+- High failures go to the Fixer with the page, its layouts and the components they use. What cannot be judged is **skipped with a
+  reason**, never passed. The browser gets 90 seconds at most and can open nothing but the site under test.
 - **`BROWSER_ENFORCE`** (environment of the worker, default `1`). With `0` browser failures are recorded and shown in the verdict, but never
   fail the check or block the build. Use `0` for the first real builds, read the results, then switch to `1`.
 - The gate: with a database and a runner that has Chromium, a report without browser results is not proof. Older images are not blocked.
@@ -129,7 +129,9 @@ headless Chromium** uses the running site like a person (`sandbox/browser.mjs`),
   with failed drafts**, never with a finished build.
 
 The reference shop has real pages (`scripts/shop-pages.ts`) and 6 variants with one page flaw each; the good shop must pass all 35 checks and
-each variant must fail exactly its own. To run that on this machine (Windows, macOS or Linux) you need a PostgreSQL server where databases can
+each variant must fail exactly its own. Two more correct shops guard against false alarms and must pass everything too: one with other words
+and no markers, and one with other design choices (buttons that only show under the mouse, a cart drawer, sizes, a confirm dialog,
+recommendations in the cart, a login form that appears late). To run that on this machine (Windows, macOS or Linux) you need a PostgreSQL server where databases can
 be created (**never the studio's own database**) and the pinned browser in a folder outside of this repository:
 
 ```bash
@@ -152,7 +154,7 @@ JOURNEY_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres RUNNER_PLAYWR
 | `npm run audit:scaffold` | Dependencies of every generated website (needs network): fails on a high / critical advisory that is not accepted in `security/audit-allowlist.json` |
 | `npm run test:verify` | Slow (about 6 min, needs network): the REAL compiler and repair loop with a scripted AI: a type error, a failure only `next build` sees, a page that crashes at runtime, and a Fixer that does not fix it |
 | `JOURNEY_DATABASE_URL=... npx vitest run tests/journeys-real.test.ts` | Slow (about 3.5 min, needs PostgreSQL): the reference shop and its 8 flawed variants, built and run for real, checked by the journey tester |
-| `JOURNEY_DATABASE_URL=... npx vitest run tests/browser-real.test.ts` | Slow (needs PostgreSQL and Chromium, see above): the good shop and its 6 page flaws in a real browser |
+| `JOURNEY_DATABASE_URL=... npx vitest run tests/browser-real.test.ts` | Slow (needs PostgreSQL and Chromium, see above): the good shop, the same shop with other words and another design, and its 6 page flaws in a real browser |
 | `npm run test:build` | Slow (about 1.5 min, needs network): generates a project, installs it, type-checks and runs `next build`, and proves that a type error fails the build |
 
 The queue's SQL is also tested against a real PostgreSQL and a real MySQL in CI (`tests/queue-store.db.test.ts`, 12 workers

@@ -17,15 +17,21 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
-import { fieldOf, findModel, ident, lit, parsePrismaSchema, rowInserter, valueFor } from "./journeys.mjs";
+import { contractShape, fieldOf, fillShape, findModel, ident, lit, parsePrismaSchema, rowInserter, valueFor } from "./journeys.mjs";
 
 export const MAX_SHOTS = 6;
 export const MAX_SHOT_CHARS = 400_000; // all screenshots together, base64
 const WAIT = 5_000; // longest wait for something that should appear
+const PART = 45_000; // longest time for one part of the run (one login page, the cart, the checkout ...)
 const VIEWPORT = { width: 1100, height: 760 };
 const rand = () => randomBytes(4).toString("hex");
 const pw = () => `Br-${rand()}${rand()}-Aa1!`;
 const short = (v, n = 200) => (String(v).length > n ? String(v).slice(0, n) + "..." : String(v));
+/** The promise's value, or null when it fails or takes longer than `ms`: a page whose code never ends must not stop the run. */
+const within = (promise, ms) => {
+  let timer;
+  return Promise.race([Promise.resolve(promise).catch(() => null), new Promise((r) => { timer = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(timer));
+};
 
 // ---------------------------------------------------------------- what the project contains
 
@@ -124,10 +130,22 @@ function pageTools() {
   const CLICKABLE = "button,[role=button],a[href],input[type=submit],input[type=button]";
   const ADD = /\badd(ed)?\s*(to|in)\s*(the\s*|my\s*|your\s*)?(cart|bag|basket)\b|^\s*\+?\s*add\s*$|\badd\b.*\b(cart|bag|basket)\b/i;
 
+  const BUY = /\badd\b|\bbuy\b|\border now\b|warenkorb|kaufen|panier|acheter|carrito|comprar|carrello|acquista/i;
+
+  /** Visible ones first, then those that only show while the mouse is over their card ("opacity-0 group-hover:opacity-100"). */
+  const clickable = (els) => {
+    const list = [...els];
+    const onHover = (e) => {
+      const r = e.getBoundingClientRect();
+      const s = getComputedStyle(e);
+      return r.width >= 2 && r.height >= 2 && s.visibility !== "hidden" && s.pointerEvents !== "none";
+    };
+    return [...list.filter(visible), ...list.filter((e) => !visible(e) && onHover(e))];
+  };
   const adds = () => {
-    const marked = [...document.querySelectorAll("[data-cart-add]")].filter(visible);
+    const marked = clickable(document.querySelectorAll("[data-cart-add]"));
     if (marked.length) return { weak: false, list: marked };
-    return { weak: true, list: [...document.querySelectorAll(CLICKABLE)].filter((b) => visible(b) && ADD.test(label(b))) };
+    return { weak: true, list: clickable(document.querySelectorAll(CLICKABLE)).filter((b) => ADD.test(label(b))) };
   };
   /** The smallest visible elements whose text contains `name`. */
   const named = (name) => {
@@ -149,14 +167,66 @@ function pageTools() {
       // a button marked with ANOTHER product's id (related products) is not this product's button
       const list = all.filter((b) => /^(true)?$/.test(b.getAttribute("data-cart-add") || ""));
       const weak = byText || list.length < all.length;
+      // a box with another test product is a list of cards: while this card says "Added", its neighbour's button must not be taken
+      const others = (window.__bcProducts || []).filter((n) => n !== name);
+      const isList = (box) => others.some((n) => (box.textContent || "").includes(n));
       for (const start of named(name)) {
-        for (let box = start; box && box !== document.documentElement; box = box.parentElement) {
+        for (let box = start; box && box !== document.documentElement && !isList(box); box = box.parentElement) {
           const inside = list.filter((b) => box.contains(b));
           if (inside.length) return { el: inside[0], weak, many: inside.length };
         }
       }
+      // other words ("Quick add", "Buy now", another language): a guess, the cart shows whether it was right
+      for (const start of named(name)) {
+        for (let box = start; box && box !== document.body && !isList(box); box = box.parentElement) {
+          const guess = clickable(box.querySelectorAll(CLICKABLE)).filter((b) => BUY.test(label(b)) && !b.closest("nav,header,footer") && !/^\/(cart|checkout|orders)\b/.test(b.getAttribute("href") || ""));
+          if (guess.length === 1) return { el: guess[0], weak: true, many: 1 };
+          if (guess.length) break; // several products: whose button is it?
+        }
+      }
       return { el: null, weak, many: 0 };
     },
+    /** A button in the product's card that is of no known other kind: perhaps "Add to cart" in words nobody expected. */
+    unknownButton(name) {
+      const known = /view|detail|guide|wish|favou?rite|\blike\b|save|share|compare|close|remove|review|\bsee\b|^\s*[-+\u2212]\s*$/i;
+      for (const start of named(name)) {
+        for (let box = start.parentElement; box && !box.matches("body,main,ul,ol"); box = box.parentElement) {
+          const b = clickable(box.querySelectorAll("button,[role=button]")).find((x) => !known.test(label(x)));
+          if (b) return label(b).slice(0, 40) || "(no text)";
+        }
+      }
+      return null;
+    },
+    /** What the shop wants to know before "Add to cart" (size, colour): the first free option of every group without a choice. */
+    openChoices(id, name) {
+      const SIZE = /^(one size|x{0,3}[sl]|m|\d{1,3}(\.\d)?\s?(cm|mm|ml|kg|g|l|oz|in|")?)$/i;
+      const button = bc.findAdd(id, name).el;
+      for (let box = button && button.parentElement; box && box !== document.body; box = box.parentElement) {
+        if (box.querySelectorAll("[data-cart-add]").length > 1) break; // other products
+        const groups = new Map();
+        const put = (key, e, chosen) => {
+          const g = groups.get(key) || { chosen: false, free: null };
+          g.chosen = g.chosen || chosen;
+          if (!g.free && !e.disabled && e.getAttribute("aria-disabled") !== "true") g.free = e;
+          groups.set(key, g);
+        };
+        for (const e of box.querySelectorAll("input[type=radio]")) put("radio " + e.name, e, e.checked);
+        for (const e of box.querySelectorAll("[role=radio]")) put(e.closest("[role=radiogroup]") || e.parentElement, e, e.getAttribute("aria-checked") === "true");
+        for (const e of box.querySelectorAll("button[aria-pressed]")) put(e.parentElement, e, e.getAttribute("aria-pressed") === "true");
+        for (const e of box.querySelectorAll("select")) put(e, e, !!e.value);
+        for (const e of box.querySelectorAll("button")) if (!e.hasAttribute("aria-pressed") && !e.hasAttribute("role") && SIZE.test(label(e))) put(e.parentElement, e, false);
+        const free = [...groups.values()].filter((g) => !g.chosen && g.free).map((g) => g.free);
+        if (free.length) return free;
+        if (box.matches("main,[role=main]")) break;
+      }
+      return [];
+    },
+    /** "Please choose a size": what the page says when a choice is missing. */
+    asks() {
+      const hit = [...document.querySelectorAll("body *")].find((e) => !e.children.length && visible(e) && /\b(choose|select|pick)\b.{0,30}\b(size|colou?r|option|variant|flavou?r|style)/i.test(e.textContent || ""));
+      return hit ? hit.textContent.trim().slice(0, 100) : null;
+    },
+    named: (name) => named(name)[0] || null,
     shows: (name) => named(name).length > 0,
     /** The cart badge: { found, weak, count }. */
     badge() {
@@ -168,17 +238,20 @@ function pageTools() {
       const link = [...document.querySelectorAll('a[href="/cart"],a[href^="/cart?"],button[aria-label*="cart" i]')].find((a) => visible(a) && a.closest("nav,header"));
       return link ? { found: true, weak: true, count: numberIn(link.textContent) ?? numberIn(link.getAttribute("aria-label")) ?? 0 } : { found: false, weak: true, count: null };
     },
-    /** One line of the cart page. */
-    line(id, name, others) {
+    /** One line of the cart page. onlyMarked = this /cart marks its lines, so the same product elsewhere ("You may also like") is not one. */
+    line(id, name, others, onlyMarked) {
       const marked = [...document.querySelectorAll("[data-cart-line]")].filter(visible);
       const hit = marked.find((l) => l.getAttribute("data-cart-line") === id) || marked.find((l) => (l.textContent || "").includes(name));
       if (hit) return { el: hit, weak: false };
+      if (onlyMarked) return { el: null, weak: false };
       // no marker: the largest box around the name that has buttons and does not contain another product
       for (const start of named(name)) {
+        if (start.closest("[role=status],[role=alert]")) continue; // a message about the product
         let best = null;
         for (let box = start; box && box !== document.body; box = box.parentElement) {
           if ((others || []).some((o) => (box.textContent || "").includes(o))) break;
           if (box.matches("main,[role=main]")) break;
+          if ([...box.querySelectorAll(CLICKABLE)].some((b) => b.hasAttribute("data-cart-add") || ADD.test(label(b)))) break; // a product card
           if (box.querySelector("button,input,select")) {
             best = box;
             break;
@@ -223,6 +296,33 @@ function pageTools() {
       if (marked) return { el: marked, weak: false };
       const el = [...root.querySelectorAll("button,[role=button]")].find((b) => visible(b) && (/\b(close|dismiss)\b/i.test(b.getAttribute("aria-label") || b.getAttribute("title") || "") || /^\s*(x|\u00d7|\u2715|\u2716|close)\s*$/i.test(b.innerText || "")));
       return { el: el || null, weak: true };
+    },
+    /** The button of an open confirm dialog that says yes, never the one that cancels. Null when that is not clear. */
+    confirmButton() {
+      const no = /\b(no|not|cancel|keep|close|dismiss|back|abort|nein|abbrechen|behalten|annuler|non|cancelar|annulla)\b|^\s*(x|\u00d7|\u2715|\u2716)\s*$/i;
+      const yes = /\b(yes|remove|delete|confirm|ok|clear|ja|entfernen|oui|supprimer|eliminar|elimina)\b|l\u00f6schen|s\u00ed\b/i;
+      const all = [...new Set(bc.opened().flatMap((o) => [...o.querySelectorAll("button,[role=button]")]))].filter((b) => visible(b) && !b.disabled && !b.matches("[data-close]") && label(b) && !no.test(label(b)));
+      const sure = all.filter((b) => yes.test(label(b)));
+      return sure[sure.length - 1] || (all.length === 1 ? all[0] : null);
+    },
+    /** A "please log in" link that belongs to the page: the Login link of the navbar does not send a visitor anywhere. */
+    loginLink() {
+      const main = document.querySelector("main,[role=main]");
+      const own = (a) => /[?&](next|redirect|return|callback)\w*=/i.test(a.getAttribute("href")) || (main ? main.contains(a) : !a.closest("nav,header,footer"));
+      return [...document.querySelectorAll('a[href^="/login"]')].find((a) => visible(a) && own(a)) || null;
+    },
+    /** The form with the password field: a search form in the header has a submit button too. */
+    loginForm() {
+      const pass = [...document.querySelectorAll("input[type=password]")].find(visible) || null;
+      const form = pass && pass.closest("form");
+      if (!form) return { pass, email: null, submit: null };
+      const fields = [...form.querySelectorAll("input")].filter(visible);
+      const submits = [...form.querySelectorAll("button,input[type=submit]")].filter((b) => visible(b) && b.type === "submit");
+      return {
+        pass,
+        email: fields.find((i) => i.type === "email" || /e-?mail/i.test(i.name || "")) || fields.find((i) => i.type === "text") || null,
+        submit: submits.find((b) => /log\s?in|sign\s?in|continue|submit/i.test(label(b))) || submits[0] || null,
+      };
     },
     /** Covers (nearly) the whole window and takes clicks: a dialog's root or its dark backdrop. */
     covers(el) {
@@ -307,6 +407,7 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
 
   const pageProblems = new Map(); // route -> { crash, errors[] }
   const visited = new Set();
+  const testProducts = []; // names of the products that shopFlow() adds
   const templateOf = (pathname) => {
     if (has(pathname)) return pathname;
     const segs = pathname.split("/");
@@ -322,6 +423,7 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
     await context.route((url) => /^(https?|wss?):$/.test(url.protocol) && url.origin !== new URL(base).origin, (r) => r.abort());
     await context.addInitScript({ content: "globalThis.__name ??= (f) => f;" }); // a name helper some TypeScript loaders add to functions sent into the page
     await context.addInitScript(pageTools);
+    await context.addInitScript({ content: `window.__bcProducts = ${JSON.stringify(testProducts)};` });
     const page = await context.newPage();
     page.on("dialog", (d) => d.accept().catch(() => {}));
     page.on("pageerror", (e) => {
@@ -339,10 +441,14 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
     await page.waitForFunction(() => window.__bc && window.__bc.hydrated(), null, { timeout: WAIT }).catch(() => {});
     await noteVisit(page);
   }
+  /** False when the page gives no answer (its code never ends). */
   async function noteVisit(page) {
     const r = templateOf(where(page));
+    const crash = await within(page.evaluate(() => /Application error: a (server|client)-side exception has occurred/.test(document.body?.innerText || "")), WAIT);
+    if (crash === null) return false;
     visited.add(r);
-    if (await page.evaluate(() => /Application error: a (server|client)-side exception has occurred/.test(document.body?.innerText || "")).catch(() => false)) pageProblems.set(r, { ...(pageProblems.get(r) ?? { errors: [] }), crash: true });
+    if (crash) pageProblems.set(r, { ...(pageProblems.get(r) ?? { errors: [] }), crash: true });
+    return true;
   }
   async function open(page, url) {
     await page.goto(base + url, { waitUntil: "load" });
@@ -365,7 +471,14 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
   /** Polls inside the page until fn(arg) is true; false after the time is up. */
   const until = (page, fn, arg, timeout = 2_500) => page.waitForFunction(fn, arg, { timeout, polling: 50 }).then(() => true, () => false);
   const badge = (page) => page.evaluate(() => window.__bc.badge());
-  const hasLine = (page, p, timeout = 2_500) => until(page, ([id, name]) => !!window.__bc.line(id, name, []).el, [p.id, p.name], timeout);
+  let marksLines = false; // /cart uses data-cart-line: from then on only marked boxes are lines
+  const hasLine = async (page, p, timeout = 2_500) => {
+    const ok = await until(page, ([id, name, only]) => !!window.__bc.line(id, name, [], only).el, [p.id, p.name, marksLines], timeout);
+    if (ok && !marksLines) marksLines = await page.evaluate(() => window.__bc.lineCount() > 0);
+    return ok;
+  };
+  /** True as soon as none of the products has a line on /cart any more. */
+  const noLine = (page, list) => until(page, ([all, only]) => all.every((p) => !window.__bc.line(p.id, p.name, [], only).el), [list, marksLines]);
 
   const snap = (page) => page.screenshot({ type: "png", scale: "css", timeout: 4_000 }).catch(() => null);
   /** Records a result; a failure also gets a screenshot (`proof` = one that was taken earlier, at the right moment). */
@@ -390,6 +503,7 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
    */
   async function scenario(promised, fn) {
     const list = [];
+    let got = [];
     let reason = "";
     const skipRest = (why) => { reason = why; throw new Stop(); };
     if (left() < 3_000) reason = "the time for browser checks was used up";
@@ -397,18 +511,20 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
       let ctx = null;
       let timer;
       try {
-        ctx = await newPage();
-        const run = fn(ctx.page, { report: (spec) => report(list, ctx.page, spec), skipRest });
+        const run = (async () => {
+          ctx = await newPage();
+          await fn(ctx.page, { report: (spec) => report(list, ctx.page, spec), skipRest, context: ctx.context });
+        })();
         run.catch(() => {}); // when the time is up first, its late error must not crash the runner
-        await Promise.race([run, new Promise((_, no) => { timer = setTimeout(() => no(new Stop("the time for browser checks was used up")), left()); })]);
+        await Promise.race([run, new Promise((_, no) => { timer = setTimeout(() => no(new Stop(left() > 100 ? `no result after ${PART / 1000} s` : "the time for browser checks was used up")), Math.min(left(), PART)); })]);
       } catch (e) {
         if (!reason) reason = e instanceof Stop ? e.message : `could not be judged: ${short(String(e?.message || e).split("\n")[0], 200)}`;
       } finally {
         clearTimeout(timer);
-        await ctx?.context.close().catch(() => {});
+        got = [...list]; // before the window closes: a step that is cut off by that is no failure
+        await within(ctx?.context.close(), WAIT);
       }
     }
-    const got = [...list]; // anything recorded after this moment is too late
     for (const p of promised) if (!got.some((c) => c.id === p.id)) got.push(finding({ ...p, status: "skip", evidence: reason || "the check was not reached" }));
     checks.push(...got);
     return got;
@@ -423,9 +539,9 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
     await otherPages();
     pageVerdict();
   } finally {
-    await browser.close().catch(() => {});
+    await within(browser.close(), WAIT);
   }
-  return { available: true, browser: checks, shots };
+  return { available: true, browser: checks, shots: shots.filter((s) => checks.some((c) => c.id === s.id && c.status === "fail")) };
 
   // ---------------------------------------------------------------- 1. leaving the auth pages
   async function authPages() {
@@ -525,6 +641,7 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
         const name = `Browser ${word} ${rand()}`;
         const slug = name.toLowerCase().replace(/\s+/g, "-");
         const made = await insert(Product, { [nameF.name]: name, [price.name]: /Int/.test(price.type) ? 25900 : 259, ...(stock ? { [stock.name]: 10 } : {}), ...(slugF ? { slug } : {}) });
+        testProducts.push(name);
         products.push({ id: String(made.id), name, slug, slugOnly: !!detailTpl && /slug/i.test(detailTpl) });
       }
     } catch (e) {
@@ -533,16 +650,70 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
     }
     const [A, B] = products;
 
+    /** A cart drawer may have opened over the page: closes it like a person, so that the next click reaches the page. */
+    async function settle(page) {
+      const shut = () => until(page, () => !window.__bc.opened().length, null, 1_200);
+      if (await page.evaluate(() => !window.__bc.opened().length)) return;
+      await page.keyboard.press("Escape");
+      if (await shut()) return;
+      const x = (await page.evaluateHandle(() => window.__bc.opened().map((o) => window.__bc.closeButton(o).el).find(Boolean) || null)).asElement();
+      await x?.click({ timeout: 1_500 }).catch(() => {});
+      if (!(await shut())) await page.reload({ waitUntil: "load" }).then(() => ready(page));
+    }
+
     /** Clicks "Add to cart" for a product on the open page. */
     async function add(page, p) {
-      await until(page, ([id, name]) => !!window.__bc.findAdd(id, name).el, [p.id, p.name], WAIT);
+      const there = (timeout) => until(page, ([id, name]) => !!window.__bc.findAdd(id, name).el, [p.id, p.name], timeout);
+      const at = where(page);
+      if (!(await there(1_000))) {
+        if (where(page) !== at) return { clicked: false, weak: false };
+        const name = (await page.evaluateHandle((n) => window.__bc.named(n), p.name)).asElement();
+        await name?.hover({ timeout: 1_000 }).catch(() => {}); // some shops show the button only while the mouse is over the card
+        await there(WAIT - 1_000);
+      }
       const h = await page.evaluateHandle(([id, name]) => window.__bc.findAdd(id, name), [p.id, p.name]);
       const weak = await h.evaluate((r) => r.weak);
       const el = (await h.getProperty("el")).asElement();
       if (!el) return { clicked: false, weak };
+      for (const end = Date.now() + 2_500; !(await el.isEnabled()) && Date.now() < end; ) await page.waitForTimeout(100); // "Added" for a moment
       if (!(await el.isEnabled())) return { clicked: false, weak, disabled: short(await el.innerText().catch(() => ""), 40) || "(no text)" };
-      await el.click();
+      await el.click({ timeout: 2_000 }).catch(async () => {
+        await settle(page); // something lies over the button
+        await el.click();
+      });
       return { clicked: true, weak };
+    }
+
+    /** Takes the first size, colour ... of every group without a choice. False when there is nothing to choose. */
+    async function choose(page, p) {
+      const h = await page.evaluateHandle(([id, name]) => window.__bc.openChoices(id, name), [p.id, p.name]);
+      const n = await h.evaluate((l) => l.length);
+      for (let i = 0; i < n; i++) {
+        const el = (await h.getProperty(String(i))).asElement();
+        const option = await el.evaluate((e) => (e.tagName === "SELECT" ? [...e.options].find((o) => o.value && !o.disabled)?.value || "" : null));
+        if (option) await el.selectOption(option);
+        else if (option === null) await el.click({ timeout: 1_000 }).catch(() => el.evaluate((e) => (e.closest("label") || e).click())); // a radio hidden inside its label
+      }
+      return n > 0;
+    }
+
+    /** Adds the product once, like a person: a size is chosen when the shop wants one. up = the badge counted it. */
+    async function addOnce(page, p, wait) {
+      const at = where(page);
+      await page.evaluate(() => window.__bc.remember());
+      const before = await badge(page);
+      const counted = async (r) => r.clicked && before.found && (await until(page, (n) => window.__bc.badge().count === n + 1, before.count, wait));
+      let r = await add(page, p);
+      let up = await counted(r);
+      let asks = null;
+      if (!up && (r.clicked || r.disabled)) {
+        asks = await page.evaluate(() => window.__bc.asks()).catch(() => null); // (the click may have led to another page)
+        if (where(page) === at && (await choose(page, p).catch(() => false))) {
+          r = await add(page, p);
+          up = await counted(r);
+        }
+      }
+      return { ...r, before, up, asks };
     }
 
     // ---- every place a product can be added from, each in a clean profile
@@ -559,24 +730,26 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
           await quiet(page);
           if (!(await page.evaluate((name) => window.__bc.shows(name), A.name))) skipRest(s.key === "home" ? "the home page does not show the test product" : `${s.title} does not show the test product "${A.name}"`);
         }
-        const before = await badge(page);
-        const r = await add(page, A);
-        // no button: certain when the site uses the marker elsewhere, only a guess when it uses no markers at all
-        const weak = r.weak && (r.clicked || r.disabled || !strong("data-cart-add")) ? ["data-cart-add"] : [];
+        const r = await addOnce(page, A);
+        const { before, up } = r;
+        // no button: certain when the site uses the marker elsewhere and the product's card has no button with unknown words
+        const other = r.clicked || r.disabled || s.key === "detail" ? null : await page.evaluate((n) => window.__bc.unknownButton(n), A.name);
+        const weak = r.weak && (r.clicked || r.disabled || other || !strong("data-cart-add")) ? ["data-cart-add"] : [];
         if (r.disabled) {
           if (!/out of stock|sold out|unavailable/i.test(r.disabled)) skipRest(`the button "${r.disabled}" is disabled (perhaps an option must be chosen first)`);
           await report({ ...spec, status: "fail", weak, evidence: `${s.route} shows "${r.disabled}" for a product with 10 in stock.` });
           return;
         }
         if (!r.clicked) {
-          await report({ ...spec, status: "fail", weak, evidence: `${s.route} shows the product but has no "Add to cart" button for it. Add one that calls add() from useCart() in @/lib/cart.` });
+          await report({ ...spec, status: "fail", weak, evidence: other ? `${s.route} shows the product with a button "${other}" that is not marked as "Add to cart". If it adds the product, give it data-cart-add={product.id}.` : `${s.route} shows the product but has no "Add to cart" button for it. Add one that calls add() from useCart() in @/lib/cart.` });
           return;
         }
-        const up = before.found && (await until(page, (n) => window.__bc.badge().count === n + 1, before.count));
         const proof = up ? null : await snap(page); // the badge as it was right after the click
-        await page.keyboard.press("Escape"); // a cart drawer may have opened over the page
+        await settle(page);
+        await page.keyboard.press("Escape");
         await follow(page, "/cart");
         const inCart = await hasLine(page, A);
+        if (!up && !inCart && r.asks) skipRest(`${s.route} wants a choice first that could not be made: "${r.asks}"`);
         if (!up && !inCart) {
           await report({ ...spec, status: "fail", weak, evidence: `Clicking "Add to cart" on ${s.route} changes nothing: the badge stays and /cart does not list the product.` });
           return;
@@ -591,7 +764,8 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
         else {
           lost.push(s.route);
           const lineWeak = strong("data-cart-line") ? [] : ["data-cart-line"];
-          await report({ ...keepSpec, status: "fail", weak: lineWeak, evidence: `A product added on ${s.route} (the badge went up) is not on /cart. The cart is kept in that page only: use useCart() from @/lib/cart.` });
+          const shared = (await badge(page)).count > 0; // the store knows the item, so it is /cart that does not show it
+          await report({ ...keepSpec, route: shared ? "/cart" : s.route, status: "fail", weak: lineWeak, evidence: shared ? `A product added on ${s.route} is counted in the badge, but /cart does not list it. Show every item of useCart().items.` : `A product added on ${s.route} (the badge went up) is not on /cart. The cart is kept in that page only: use useCart() from @/lib/cart.` });
         }
       });
     }
@@ -607,27 +781,38 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
       await modalScan(["/", "/products"].filter(has), null);
       return;
     }
-    /** Fills the cart ([product, times] ...) and ends on /cart. */
+    /** Fills the cart ([product, times] ...) and ends on /cart. Returns how many of each were added. */
     async function fill(page, wanted) {
+      const added = new Map();
       let at = null;
       for (const [p, times] of wanted) {
+        const url = source.url(p);
         for (let i = 0; i < times; i++) {
-          const url = source.url(p);
-          if (at !== url) await open(page, url);
+          if (at !== url || where(page) !== url) await open(page, url);
           at = url;
-          const before = (await badge(page)).count;
-          if (!(await add(page, p)).clicked) throw new Error(`could not add "${p.name}" again`);
-          await until(page, (n) => window.__bc.badge().count !== n, before, 1_000);
+          const once = () => addOnce(page, p, 1_000).catch((e) => { if (where(page) === url) throw e; return { clicked: false }; });
+          let r = await once();
+          if (!r.clicked && where(page) !== url) { // some shops go to /cart a moment after every click
+            await open(page, url);
+            r = await once();
+          }
+          if (!r.clicked) {
+            if (i) break; // after the first one the card may show - 1 + instead of the button
+            throw new Error(`could not add "${p.name}" again`);
+          }
+          added.set(p, i + 1);
+          await settle(page);
         }
       }
       await page.keyboard.press("Escape");
       await follow(page, "/cart");
+      return added;
     }
     const lineOf = async (page, p) => {
-      const h = await page.evaluateHandle(([id, name, others]) => {
-        const l = window.__bc.line(id, name, others);
+      const h = await page.evaluateHandle(([id, name, others, only]) => {
+        const l = window.__bc.line(id, name, others, only);
         return l.el ? { ...window.__bc.stepper(l.el), remove: window.__bc.removeButton(l.el), lineWeak: l.weak } : null;
-      }, [p.id, p.name, products.filter((x) => x !== p).map((x) => x.name)]);
+      }, [p.id, p.name, products.filter((x) => x !== p).map((x) => x.name), marksLines]);
       if (await h.evaluate((x) => !x)) return null;
       const info = await h.evaluate((x) => ({ qty: x.qty, weak: x.weak, lineWeak: x.lineWeak, removeWeak: x.remove.weak }));
       const el = async (k) => (await h.getProperty(k)).asElement();
@@ -645,7 +830,7 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
     // ---- /cart
     await scenario(flow, async (page, { report, skipRest }) => {
       const [lines, stepper, remove, reload] = flow;
-      await fill(page, [[A, 2], [B, 1]]);
+      const added = await fill(page, [[A, 2], [B, 1]]);
       await hasLine(page, A);
       await hasLine(page, B);
       const a = await lineOf(page, A);
@@ -657,8 +842,8 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
         skipRest("the cart page does not list the items");
       }
       if (a.qty === null || b.qty === null) skipRest("the quantity of a cart line could not be read");
-      const right = a.qty === 2 && b.qty === 1;
-      await report({ ...lines, status: right ? "pass" : "fail", weak: weakLine, evidence: right ? undefined : `Added 2 + 1 units, but /cart shows ${a.qty} + ${b.qty}.` });
+      const right = a.qty === added.get(A) && b.qty === added.get(B);
+      await report({ ...lines, status: right ? "pass" : "fail", weak: weakLine, evidence: right ? undefined : `Added ${added.get(A)} + ${added.get(B)} units, but /cart shows ${a.qty} + ${b.qty}.` });
       let qty = a.qty;
 
       const stepWeak = w([a.lineWeak, "data-cart-line"], [a.weak, "data-cart-qty"]);
@@ -681,13 +866,16 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
         await page.evaluate(() => window.__bc.remember());
         await bb.remove.click();
         // a confirm dialog is fine: confirm it
+        let unclear = false;
         if (await until(page, () => window.__bc.opened().length > 0, null, 400)) {
-          const yes = page.locator("[role=dialog] button:visible,[role=alertdialog] button:visible,[aria-modal=true] button:visible").filter({ hasText: /remove|yes|delete|confirm|ok/i }).last();
-          if (await yes.count()) await yes.click();
+          const yes = (await page.evaluateHandle(() => window.__bc.confirmButton())).asElement();
+          await yes?.click();
+          unclear = !yes;
         }
-        const gone = await until(page, ([id, name]) => !window.__bc.line(id, name, []).el, [B.id, B.name]);
+        const gone = await noLine(page, [B]);
         const kept = !!(await lineOf(page, A));
-        await report({ ...remove, status: gone && kept ? "pass" : "fail", weak: removeWeak, evidence: gone && kept ? undefined : gone ? "Remove on one item also removed the other item." : "Clicking Remove leaves the item in the cart." });
+        if (!gone && unclear) await report({ ...remove, status: "skip", evidence: "Remove opens a dialog whose buttons were not recognised" });
+        else await report({ ...remove, status: gone && kept ? "pass" : "fail", weak: removeWeak, evidence: gone && kept ? undefined : gone ? "Remove on one item also removed the other item." : "Clicking Remove leaves the item in the cart." });
       }
 
       await page.reload({ waitUntil: "load" });
@@ -701,18 +889,20 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
 
     // ---- checkout
     if (!pay.length) return;
-    await scenario(pay, async (page, { report, skipRest }) => {
+    await scenario(pay, async (page, { report, skipRest, context }) => {
       const [toLogin, loginForm, afterLogin, early, order, clears] = pay;
       const user = { name: "Browser Customer", email: `browser-${rand()}@example.com`, password: pw() };
-      const reg = await fetch(`${base}/api/auth/register`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ name: user.name, email: user.email, password: user.password }), signal: AbortSignal.timeout(10_000) });
+      // the fields of the project's own contract (a phone number, a first and last name ...), else the usual three
+      const shape = contractShape(files.find((f) => f.path === "SRS.md")?.content ?? "", "POST", "/api/auth/register");
+      const reg = await fetch(`${base}/api/auth/register`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify(shape ? fillShape(shape, user) : user), signal: AbortSignal.timeout(10_000) });
       if (!reg.ok) skipRest(`a test customer could not be registered (POST /api/auth/register -> ${reg.status})`);
 
       await fill(page, [[A, 1], [B, 1]]);
       const lineWeak = w([!strong("data-cart-line"), "data-cart-line"]);
       await follow(page, "/checkout");
       if (!(await page.waitForURL((u) => u.pathname === "/login", { timeout: WAIT }).then(() => true, () => false))) {
-        const link = page.locator('a[href^="/login"]:visible').last();
-        if (!(await link.count())) {
+        const link = (await page.evaluateHandle(() => window.__bc.loginLink())).asElement();
+        if (!link) {
           await report({ ...toLogin, status: "fail", evidence: `A visitor who is not signed in stays on ${where(page)}: send them to /login?next=/checkout.` });
           skipRest("the visitor was not sent to the login page");
         }
@@ -723,16 +913,26 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
       // The store module saves the cart in the browser; whether the page still shows it is checked after the login.
       await report({ ...toLogin, status: "pass" });
 
-      const email = page.locator('input[type=email]:visible,input[name*=email i]:visible').first();
-      const pass = page.locator("input[type=password]:visible").first();
-      await pass.waitFor({ timeout: WAIT }).catch(() => {}); // the form may come later than the page
-      const submit = page.locator("form button[type=submit]:visible,form button:not([type]):visible,form input[type=submit]:visible").first();
-      if (!(await email.count()) || !(await pass.count()) || !(await submit.count())) skipRest("the login form (email, password, submit) was not recognised");
-      await email.fill(user.email);
-      await pass.fill(user.password);
-      await submit.click();
-      const signedIn = await page.waitForURL((u) => u.pathname !== "/login", { timeout: 8_000 }).then(() => true, () => false);
-      if (!signedIn) {
+      const leaves = (timeout) => page.waitForURL((u) => u.pathname !== "/login", { timeout }).then(() => true, () => false);
+      const logIn = async () => {
+        await until(page, () => !!window.__bc.loginForm().submit, null, WAIT); // the form may come later than the page
+        const form = await page.evaluateHandle(() => window.__bc.loginForm());
+        const [email, pass, submit] = await Promise.all(["email", "pass", "submit"].map(async (k) => (await form.getProperty(k)).asElement()));
+        if (!email || !pass || !submit) return null;
+        await email.fill(user.email);
+        await pass.fill(user.password);
+        await submit.click();
+        return leaves(8_000);
+      };
+      let gone = await logIn();
+      if (gone === null) skipRest("the login form (email, password, submit) was not recognised");
+      // On a slow machine a click can come before the page is ready for it, or the answer late: try once more, like a person, before blaming the page.
+      if (!gone) {
+        await quiet(page);
+        gone = (await leaves(1)) || (await logIn().catch(() => null)) || (await leaves(1_000));
+      }
+      if (gone && !(await context.cookies()).some((c) => c.httpOnly)) skipRest("the login form leads to another page, but no session cookie was set");
+      if (!gone) {
         const said = await page.locator("[role=alert]:visible").first().innerText({ timeout: 500 }).catch(() => "");
         await report({ ...loginForm, status: "fail", evidence: `A registered customer fills in the login form and stays on /login${said ? ` ("${short(said, 120)}")` : ""}.` });
         skipRest("the customer could not log in");
@@ -749,11 +949,12 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
       const prepare = async () => {
         await follow(page, "/checkout");
         if (where(page) !== "/checkout") skipRest(`/checkout goes to ${where(page)} for a signed-in customer with items in the cart`);
-        await page.locator("form input:visible,form textarea:visible,[data-checkout-submit]:visible").first().waitFor({ timeout: WAIT }).catch(() => {});
-        await fillForm(page, user);
         const marked = page.locator("[data-checkout-submit]:visible").first();
-        if (await marked.count()) return { button: marked, weak: [] };
         const texts = page.locator("main button:visible,form button:visible,button:visible").filter({ hasText: /place (the |your |my )?order|confirm( order)?|complete|pay\b|buy now|order now/i }).first();
+        // the order button shows that the form is there: any other input may belong to a search field in the header
+        await (strong("data-checkout-submit") ? marked : texts).waitFor({ timeout: WAIT }).catch(() => {});
+        await fillForm(page, user);
+        if (await marked.count()) return { button: marked, weak: [] };
         if (await texts.count()) return { button: texts, weak: ["data-checkout-submit"] };
         return skipRest("the button that places the order was not recognised");
       };
@@ -807,7 +1008,7 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
       await page.waitForURL((u) => u.pathname !== "/checkout", { timeout: 3_000 }).catch(() => {});
       await ready(page);
       await follow(page, "/cart");
-      const empty = await until(page, ([a, b]) => !window.__bc.line(a.id, a.name, []).el && !window.__bc.line(b.id, b.name, []).el, [A, B]);
+      const empty = await noLine(page, [A, B]);
       await report({ ...clears, status: empty ? "pass" : "fail", weak: lineWeak, evidence: empty ? undefined : "The order was placed, but the same items are still in the cart (call clear() after the confirmation)." });
     });
   }
@@ -926,17 +1127,19 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
     if (left() < 4_000) return;
     const todo = routes.filter((r) => !r.includes("[") && !visited.has(r)).slice(0, 12);
     let ctx = null;
-    try {
-      ctx = await newPage();
-      for (const r of todo) {
-        if (left() < 4_000) break;
+    for (const r of todo) {
+      if (left() < 4_000) break;
+      const visit = async () => {
+        ctx ??= await newPage();
         await open(ctx.page, r).catch(() => {});
         await quiet(ctx.page);
-        await noteVisit(ctx.page).catch(() => {});
-      }
-    } finally {
-      await ctx?.context.close().catch(() => {});
+        return noteVisit(ctx.page);
+      };
+      if (await within(visit(), Math.min(left() - 2_000, 30_000))) continue;
+      await within(ctx?.context.close(), 2_000); // a page that never answers: the next one gets a new window
+      ctx = null;
     }
+    await within(ctx?.context.close(), 2_000);
   }
 
   function pageVerdict() {

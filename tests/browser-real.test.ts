@@ -29,6 +29,13 @@ describe.skipIf(!process.env.JOURNEY_DATABASE_URL)("a real browser on real build
     expect(r.passed).toBe(35);
   }, 300_000);
 
+  it("a correct shop with other design choices passes everything too (hover buttons, drawer, sizes, confirm dialog, recommendations, late login form)", async () => {
+    const r = await runVariant("shop-other-design", { mode: "browser" });
+    expect(r.failing, JSON.stringify(r.results)).toEqual([]);
+    expect(r.skipped).toEqual([]);
+    expect(r.passed).toBe(35);
+  }, 300_000);
+
   it("without markers a real flaw is only medium, and the evidence says why", async () => {
     const r = await runVariant("shop-unmarked-no-add", { mode: "browser" });
     expect(r.failing, JSON.stringify(r.results)).toEqual(["cart-add-detail"]);
@@ -42,6 +49,7 @@ describe.skipIf(!process.env.JOURNEY_DATABASE_URL)("a real browser on real build
       expect(r.failing, JSON.stringify(r.results)).toEqual(EXPECTED_FAILURE[v]);
       expect(r.warnings).toEqual(v === "shop-modal-no-close" ? EXPECTED_FAILURE[v] : []); // markers are there: full severity
       expect(r.skipped).toEqual([]);
+      if (v === "shop-cart-local") expect((r.results as { status: string; route?: string }[]).find((c) => c.status === "fail")?.route).toBe("/products"); // the page that keeps its own cart, not /cart
       expect(r.shots).toHaveLength(1); // the visual proof of the one failure
     }, 300_000);
   }

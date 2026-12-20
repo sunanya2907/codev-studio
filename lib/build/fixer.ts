@@ -1,4 +1,5 @@
 // The Fixer agent: gets what the sandbox found wrong and returns ONLY the files it changed.
+import { posix } from "node:path";
 import { contractSections } from "@/lib/contract";
 import type { GenFile } from "@/lib/files";
 import { PINNED_VERSIONS } from "@/lib/scaffold";
@@ -21,6 +22,23 @@ export type FixerInput = {
   rejected?: { path: string; reason: string }[];
 };
 
+/** The project's own files that a file imports ("@/components/Navbar", "./Card"). */
+function importsOf(path: string, byPath: Map<string, GenFile>): string[] {
+  const out: string[] = [];
+  for (const m of byPath.get(path)!.content.matchAll(/(?:\bfrom|\bimport\s*\()\s*["']((?:@|\.{1,2})\/[^"']+)["']/g)) {
+    const base = m[1].startsWith("@/") ? m[1].slice(2) : posix.join(posix.dirname(path), m[1]);
+    const hit = ["", ".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts"].map((x) => base + x).find((p) => byPath.has(p));
+    if (hit) out.push(hit);
+  }
+  return out;
+}
+
+/** The page and the layouts around it: "app/shop/page.tsx" -> itself, "app/layout.tsx", "app/shop/layout.tsx". */
+function pageAndLayouts(path: string): string[] {
+  const dirs = posix.dirname(path).split("/");
+  return [path, ...dirs.map((_, i) => `${dirs.slice(0, i + 1).join("/")}/layout.tsx`)];
+}
+
 /** Which files the model gets to see: the ones the errors point at, the schema, and the files they import when it is obvious. */
 export function selectContext(files: GenFile[], errors: BuildError[], budget = CONTEXT_BUDGET): GenFile[] {
   const byPath = new Map(files.map((f) => [f.path, f] as const));
@@ -38,6 +56,14 @@ export function selectContext(files: GenFile[], errors: BuildError[], budget = C
   // the schema matters for every database-related error, and it is small
   const dbRelated = errors.some((e) => /prisma|db\.|PrismaClient|does not exist on type|model|schema|seed/i.test(e.message) || e.file === SCHEMA_PATH);
   if (dbRelated || errors.length) add(SCHEMA_PATH);
+  // What a person sees is mostly written in the page's components and layouts (the Navbar with the cart badge, the Add button), so a
+  // browser finding shows two levels of imports. They come last: they never push out a file that an error names.
+  let level = errors.flatMap((e) => (e.step === "browser" && e.file ? pageAndLayouts(e.file) : [])).filter((p) => byPath.has(p));
+  level.forEach(add);
+  for (let depth = 0; depth < 2; depth++) {
+    level = [...new Set(level.flatMap((p) => importsOf(p, byPath)))];
+    level.forEach(add);
+  }
 
   const out: GenFile[] = [];
   let used = 0;

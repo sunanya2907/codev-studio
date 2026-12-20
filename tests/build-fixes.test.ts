@@ -4,6 +4,7 @@ import { applyFixes, type Parts } from "@/lib/build/fixes";
 import { fixerPrompt, selectContext } from "@/lib/build/fixer";
 import type { BuildError } from "@/lib/build/verify-types";
 import { sampleProject } from "../scripts/sample-project";
+import { shopProject } from "../scripts/shop-project";
 
 const file = (path: string, body: string) => `=== FILE: ${path} ===\n${body}\n\n`;
 const parts = (): Parts => ({
@@ -81,6 +82,24 @@ describe("what the Fixer is shown", () => {
   it("the files named by the errors, plus the schema", () => {
     const ctx = selectContext(files, [err({ file: "app/page.tsx", line: 1 })]);
     expect(ctx.map((f) => f.path).sort()).toEqual(["app/page.tsx", "prisma/schema.prisma"]);
+  });
+
+  it("a browser finding also shows the page's components and layout: the flaw is often there (a stuck badge lives in the Navbar)", () => {
+    const shop = shopProject("shop-badge-stuck").files;
+    const pathsFor = (over: Partial<BuildError>, budget?: number) => selectContext(shop, [err({ file: "app/products/page.tsx", ...over })], budget).map((f) => f.path);
+    const named = ["app/products/page.tsx", "prisma/schema.prisma"];
+    const shown = pathsFor({ step: "browser" });
+    expect(shown.slice(0, 2)).toEqual(named);
+    expect(shown).toEqual(expect.arrayContaining(["components/Navbar.tsx", "components/ProductCard.tsx", "components/AddToCart.tsx", "lib/cart.ts"])); // AddToCart: imported by the card
+    expect(pathsFor({ step: "typecheck" })).toEqual(named); // a compile error names its own file
+    const size = (p: string) => shop.find((f) => f.path === p)!.content.length;
+    expect(pathsFor({ step: "browser" }, size(named[0]) + size(named[1]))).toEqual(named); // imports never push out a named file
+  });
+
+  it("a Navbar that only the layout uses is shown too, also through a relative import", () => {
+    const at = (path: string, content: string) => ({ path, content });
+    const project = [at("app/layout.tsx", 'import Navbar from "@/components/Navbar";'), at("app/(shop)/layout.tsx", 'import Side from "../../components/Side";'), at("app/(shop)/cart/page.tsx", 'import { x } from "@/nowhere";'), at("components/Navbar.tsx", ""), at("components/Side.tsx", ""), at("components/Other.tsx", "")];
+    expect(selectContext(project, [err({ step: "browser", file: "app/(shop)/cart/page.tsx" })]).map((f) => f.path)).toEqual(["app/(shop)/cart/page.tsx", "app/layout.tsx", "app/(shop)/layout.tsx", "components/Navbar.tsx", "components/Side.tsx"]);
   });
 
   it("never cuts a file: a file that does not fit the budget is left out", () => {

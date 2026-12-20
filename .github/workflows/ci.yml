@@ -128,7 +128,7 @@ jobs:
           for v in good type-error schema-error runtime-crash api-crash secure sec-admin-open sec-login sec-leak; do
             node --conditions=react-server --import tsx scripts/sample-project.ts out/$v.json $v
           done
-          for v in shop shop-idor shop-logout shop-cart-local shop-early-clear; do
+          for v in shop shop-idor shop-logout shop-cart-local shop-early-clear shop-other-design; do
             node --conditions=react-server --import tsx scripts/shop-project.ts out/$v.json $v
           done
           chmod 666 out/*.json
@@ -173,6 +173,11 @@ jobs:
           docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/shop.json --out /data/shop-report.json
           node scripts/assert-report.mjs out/shop-report.json ok install db-push seed build smoke journeys browser security
           node scripts/assert-journeys.mjs out/shop-report.json
+      - name: "A correct shop with other design choices passes too (no false alarms)"
+        run: |
+          docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/shop-other-design.json --out /data/shop-other-design-report.json
+          node scripts/assert-report.mjs out/shop-other-design-report.json ok install db-push seed build smoke journeys browser security
+          node scripts/assert-journeys.mjs out/shop-other-design-report.json
       - name: "Journeys: a customer opening another customer's order (IDOR) is caught"
         run: |
           docker run --rm -v "$PWD/out:/data" sandbox-runner node /opt/runner/runner.mjs --in /data/shop-idor.json --out /data/shop-idor-report.json

@@ -7,8 +7,9 @@ export const BROWSER_VARIANTS: BrowserVariant[] = ["shop-cart-local", "shop-no-a
 /**
  * The same shop from an AI that ignored the marker rule and uses other words: no data-* markers in its pages. "shop-unmarked" is correct
  * and must pass every check (by text); "shop-unmarked-no-add" has a real flaw that may only count as medium.
+ * "shop-other-design" is correct too and must pass everything: see otherDesign().
  */
-export type UnmarkedVariant = "shop-unmarked" | "shop-unmarked-no-add";
+export type DesignVariant = "shop-unmarked" | "shop-unmarked-no-add" | "shop-other-design";
 const unmark = (source: string) =>
   source
     .replace(/ data-(?:cart-[a-z]+|checkout-submit|close)(?:=\{[^}]*\})?/g, "")
@@ -465,9 +466,72 @@ export default function ${name}() {
 }
 `;
 
+/**
+ * The correct shop with design choices that a browser check can misread: the add button only shows while the mouse is over the card, a
+ * drawer opens after adding, the product page wants a size first, Remove asks in a dialog without a role, /cart recommends products,
+ * every page has a search form, and the login page shows nothing until the server has answered.
+ */
+function otherDesign(pages: Record<string, string>): Record<string, string> {
+  const edit = (path: string, changes: [from: string, to: string][]) => {
+    for (const [from, to] of changes) {
+      if (pages[path].split(from).length !== 2) throw new Error(`${path}: not exactly one ${from}`);
+      pages[path] = pages[path].replace(from, () => to);
+    }
+  };
+  edit("components/ProductCard.tsx", [
+    ['<li className="', '<li className="group '],
+    ["<AddToCart product={product} onAdd={onAdd} />", '<div className="opacity-0 transition focus-within:opacity-100 group-hover:opacity-100"><AddToCart product={product} onAdd={onAdd} /></div>'],
+  ]);
+  edit("components/AddToCart.tsx", [
+    ['import { useState } from "react";\n', 'import { useState } from "react";\nimport { createPortal } from "react-dom";\nimport Link from "next/link";\nimport Modal from "@/components/Modal";\n'],
+    ["const [added, setAdded] = useState(false);\n", "const [added, setAdded] = useState(false);\n  const [drawer, setDrawer] = useState(false);\n"],
+    ["if (onAdd) onAdd(product);\n        else add(", "if (onAdd) return void onAdd(product);\n        add("],
+    ["setAdded(true);\n", "setAdded(true);\n        setDrawer(true);\n"],
+    ["  return (\n    <button\n", "  return (\n    <>\n    <button\n"],
+    ["    </button>\n  );", '    </button>\n    {drawer ? createPortal(<Modal title="Added to your cart" onClose={() => setDrawer(false)}><p>{product.name}</p><Link href="/cart">Go to cart</Link></Modal>, document.body) : null}\n    </>\n  );'],
+  ]);
+  edit("components/Modal.tsx", [[' role="dialog" aria-modal="true" aria-label={title}', ""]]);
+  edit("components/Navbar.tsx", [['      <Link href="/products">Products</Link>\n', '      <Link href="/products">Products</Link>\n      <form action="/products"><input type="search" name="q" aria-label="Search" /><button type="submit">Search</button></form>\n']]);
+  edit("app/products/[id]/page.tsx", [
+    ['const [error, setError] = useState("");\n', 'const [error, setError] = useState("");\n  const [size, setSize] = useState("");\n  const [note, setNote] = useState("");\n'],
+    ["            <AddToCart product={product} />\n", `            <div role="radiogroup" aria-label="Size">{["S", "M"].map((s) => <button key={s} type="button" role="radio" aria-checked={size === s} onClick={() => { setSize(s); setNote(""); }}>{s}</button>)}</div>
+            {note ? <p role="alert">{note}</p> : null}
+            <AddToCart product={product} onAdd={size ? undefined : () => setNote("Please choose a size first.")} />\n`],
+  ]);
+  edit("app/cart/page.tsx", [
+    ['import { useState } from "react";', 'import { useEffect, useState } from "react";'],
+    ['import { money } from "@/lib/api";', 'import { api, money, type Product } from "@/lib/api";\nimport ProductCard from "@/components/ProductCard";'],
+    ["const [confirm, setConfirm] = useState(false);\n", `const [confirm, setConfirm] = useState(false);
+  const [asked, setAsked] = useState("");
+  const [more, setMore] = useState<Product[]>([]);
+  useEffect(() => { api<{ products: Product[] }>("/api/products").then((d) => setMore((d.products ?? []).slice(0, 4))).catch(() => {}); }, []);\n`],
+    ["onClick={() => remove(i.id)}", "onClick={() => setAsked(i.id)}"],
+    ["        {confirm ? (\n", `        <section><h2>You may also like</h2><ul className="grid gap-4 sm:grid-cols-3">{more.map((p) => <ProductCard key={p.id} product={p} />)}</ul></section>
+        {asked ? (
+          <Modal title="Take it out of the cart?" onClose={() => setAsked("")}>
+            <button type="button" onClick={() => setAsked("")}>Keep it</button>
+            <button type="button" onClick={() => { remove(asked); setAsked(""); }}>Take it out</button>
+          </Modal>
+        ) : null}
+        {confirm ? (\n`],
+  ]);
+  edit("app/login/page.tsx", [
+    ["import { Suspense, useState,", "import { Suspense, useEffect, useState,"],
+    ['import AuthShell from "@/components/AuthShell";\n', 'import AuthShell from "@/components/AuthShell";\nimport Navbar from "@/components/Navbar";\n'],
+    ["  const params = useSearchParams();\n", `  const params = useSearchParams();
+  const [known, setKnown] = useState(false);
+  useEffect(() => { // a spinner for at least 400 ms, so that it does not flicker
+    Promise.all([api("/api/auth/me").catch(() => null), new Promise((r) => setTimeout(r, 400))]).then(() => setKnown(true));
+  }, []);\n`],
+    ["  return (\n    <AuthShell>\n", '  if (!known) return <div className="h-8 w-8 animate-spin rounded-full border-2" aria-hidden="true" />;\n  return (\n    <AuthShell>\n      <Navbar />\n'],
+  ]);
+  return pages;
+}
+
 /** Every page and component of the shop: path -> source. `v` = the variant (anything that is not a BrowserVariant = correct pages). */
 export function shopPages(v: string): Record<string, string> {
   const pages = markedPages(v === "shop-unmarked-no-add" ? "shop-no-add-detail" : v);
+  if (v === "shop-other-design") return otherDesign(pages);
   return v.startsWith("shop-unmarked") ? Object.fromEntries(Object.entries(pages).map(([path, source]) => [path, unmark(source)])) : pages;
 }
 
