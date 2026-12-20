@@ -19,7 +19,7 @@
     "test:build": "cross-env SMOKE_BUILD=1 vitest run tests/scaffold-build.test.ts",
     "worker": "node --conditions=react-server --import tsx worker/index.ts",
     "worker:check": "node --conditions=react-server --import tsx worker/index.ts --check",
-    "sandbox:check": "node --conditions=react-server --import tsx scripts/sandbox-check.ts",
+    "sandbox:check": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/sandbox-check.ts",
     "test:verify": "cross-env SMOKE_BUILD=1 vitest run tests/verify-e2e.test.ts",
     "audit:scaffold": "node --conditions=react-server --import tsx scripts/audit-scaffold.ts"
   },
