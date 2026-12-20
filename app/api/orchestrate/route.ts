@@ -11,6 +11,7 @@ import { parseAttachments } from "@/lib/attachments";
 import { validateBackend, validateFrontend, validateSchema, validateSrs } from "@/lib/validate";
 import { contractSections } from "@/lib/contract";
 import { applyQualityBackend, applyQualityFrontend, isCommerceText } from "@/lib/quality";
+import { applyBlockFiles, applyBlockSchema, blocksFor } from "@/lib/blocks";
 import { AiNotConfiguredError, AiUnavailableError, aiConfigured, generateText } from "@/lib/ai";
 import { makeCallAI } from "@/lib/build/ai-call";
 import { ensureInlineWorker, inlineWorkerEnabled } from "@/lib/build/inline";
@@ -144,7 +145,9 @@ export async function POST(req: Request) {
         }
         if (agent === "backend" && saved?.database) siblings = `DATABASE SCHEMA (read-only):\n${saved.database.slice(0, 30000)}`;
 
-        const basePrompt = customizePrompt(agent, { idea, instruction, currentCode, contract, siblings, attachmentsText: attached.textBlock });
+        // the integration blocks this app uses (the same rule as the build, plus blocks its code already uses)
+        const blocks = blocksFor({ idea, shop: isCommerceText(`${idea}\n${contract}`), code: [saved?.frontend ?? "", saved?.backend ?? "", agent === "frontend" || agent === "backend" ? currentCode : ""] });
+        const basePrompt = customizePrompt(agent, { idea, instruction, currentCode, contract, siblings, attachmentsText: attached.textBlock, blocks });
         const think = isFileModule ? 4096 : 2048;
 
         // Pull the "ALSO UPDATE" line and the DELETE lines out of the answer.
@@ -202,8 +205,9 @@ export async function POST(req: Request) {
         await logActivity(session.user.id, "CUSTOMIZE", `[${agent}] ${instruction}`, CUSTOMIZE_COST);
         if (isFileModule) updatedCode = normalizeFiles(updatedCode, defaultPath);
         // Keep the guaranteed files (AuthShell, cart, secure session) in place after every change.
-        if (agent === "frontend") updatedCode = applyQualityFrontend(updatedCode, isCommerceText(`${idea}\n${contract}`));
-        if (agent === "backend") updatedCode = applyQualityBackend(updatedCode);
+        if (agent === "frontend") updatedCode = applyBlockFiles(applyQualityFrontend(updatedCode, isCommerceText(`${idea}\n${contract}`)), "frontend", blocks);
+        if (agent === "backend") updatedCode = applyBlockFiles(applyQualityBackend(updatedCode), "backend", blocks);
+        if (agent === "database") updatedCode = applyBlockSchema(updatedCode, blocks);
 
         // Save it as a new version (version history: diff, undo, restore). A change of the UI, API or database is CHECKED
         // first: it becomes a CHECKING version that a worker compiles and tests (with the Fixer), and it replaces the saved

@@ -8,6 +8,7 @@ import { contractSections } from "@/lib/contract";
 import { parseFiles } from "@/lib/files";
 import { validateFrontend } from "@/lib/validate";
 import { applyQualityFrontend, isCommerceText, mergeCompletion, missingPages, type MissingPage } from "@/lib/quality";
+import { applyBlockFiles, blocksFor } from "@/lib/blocks";
 
 // Completeness pass: after a build is saved, every page that the contract promises (and the standard pages) must exist.
 // Missing pages are written in small batches in parallel, up to 3 rounds. Own request = own time budget. No token cost.
@@ -44,6 +45,7 @@ export async function POST(req: Request) {
 
     const contract = contractSections(row.spec) || row.spec;
     const commerce = isCommerceText(row.prompt) || isCommerceText(contract);
+    const blocks = blocksFor({ idea: row.prompt, shop: commerce, code: [row.frontend] });
     const deadline = Date.now() + (maxDuration - 25) * 1000;
     let frontend = row.frontend;
     let missing = missingPages(contract, frontend, commerce);
@@ -59,7 +61,7 @@ export async function POST(req: Request) {
 
       const results = await Promise.allSettled(
         batches.map((b) =>
-          generateText(completePagesPrompt(contract, b, paths, shared), {
+          generateText(completePagesPrompt(contract, b, paths, shared, blocks), {
             deadline,
             attemptTimeoutMs: 170_000,
             thinkingBudget: 1024,
@@ -77,7 +79,7 @@ export async function POST(req: Request) {
         const next = mergeCompletion(merged, r.value.text, r.value.b);
         if (validateFrontend(next).length <= validateFrontend(merged).length) merged = next;
       }
-      frontend = applyQualityFrontend(merged, commerce);
+      frontend = applyBlockFiles(applyQualityFrontend(merged, commerce), "frontend", blocks);
       const after = missingPages(contract, frontend, commerce);
       const progressed = after.length < missing.length;
       missing = after;

@@ -38,12 +38,12 @@ export type Script = Partial<Record<string, (n: number, prompt: string) => strin
 /** `over` can replace the answer of an agent (n = how many times that agent was called, starting at 1). */
 export function scriptedAI(over: Script = {}) {
   const calls: Record<string, number> = {};
-  const prompts: { agent: string; part?: number }[] = [];
+  const prompts: { agent: string; part?: number; prompt: string }[] = [];
   const callAI: CallAI = async (prompt, extra) => {
     const agent = extra?.agent ?? "?";
     const n = (calls[agent] = (calls[agent] ?? 0) + 1);
     const part = /engineer (\d) of 3/.exec(prompt)?.[1];
-    prompts.push({ agent, part: part ? Number(part) : undefined });
+    prompts.push({ agent, part: part ? Number(part) : undefined, prompt });
     const custom = over[agent];
     const r = custom?.(n, prompt);
     if (r instanceof Error) throw r;

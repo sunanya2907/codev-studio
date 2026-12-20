@@ -13,11 +13,13 @@ const isDev = process.env.NODE_ENV !== "production";
 function csp() {
   return [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com" + (isDev ? " 'unsafe-eval'" : ""),
+    "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://checkout.razorpay.com" + (isDev ? " 'unsafe-eval'" : ""),
     "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "connect-src 'self'" + (isDev ? " ws: wss:" : ""),
+    "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com" + (isDev ? " ws: wss:" : ""),
+    // Razorpay's payment window, and the maps of components/PlaceMap.tsx (OpenStreetMap, Google Maps embed). Nothing else may be framed.
+    "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://www.openstreetmap.org https://www.google.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

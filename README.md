@@ -175,18 +175,48 @@ Manual checklist: customize a frontend → the header shows "Checking your chang
 version as *Checking*, then *Current · Verified*; break the code on purpose in a customization → *Not saved*, tokens back, the editor
 still shows the old code; Restore v1 → the editor shows the original; Undo → back to the version before.
 
+## Integration blocks (Phase 3)
+
+Generated websites get ready-made, tested building blocks instead of AI-written code for the things that must never be wrong:
+
+| Block | What the site gets | Picked when the idea mentions |
+| --- | --- | --- |
+| Payments | Razorpay (UPI, cards, netbanking) and Stripe, signed webhooks, a PayButton, a Payment table | paying, checkout, a shop or cart, donations, subscriptions ... (every shop) |
+| Notifications | a bell with unread count, `notify()` / `notifyAdmins()`, escaped email templates | notifications, reminders, orders, bookings, appointments |
+| File uploads | uploads checked by their real bytes (no disguised programs, SVG or macros), size and quota limits, owner-only download | uploads, documents, resumes, prescriptions, KYC |
+| Maps | a map of the address with "Get directions", no API key | location, directions, clinic, restaurant, salon, school ... |
+| Sign in with Google | OAuth with PKCE, signed one-time state, Google's ID token verified, accounts linked by verified email | Google login, social login, OAuth |
+
+How it works (`lib/blocks/`): the block files live in `blocks/<block>/` as real files of a generated site and are copied into
+`lib/blocks/sources.ts` by `node scripts/sync-blocks.mjs` (a test fails when they drift apart). The build writes the selected blocks'
+files and Prisma models into the project by code, each agent is told how to use them, the Fixer may not change them (except
+`lib/payment-hooks.ts`, which says what a paid payment does to the site's own records), and plain-code checks report when the AI did
+not use a block it was given. A payment is marked PAID only after a provider check (signature, webhook or a direct question to the
+provider), once, and only if the amount and currency match. Customizations and the page-completion pass keep the blocks in place.
+
+The studio needs no new setting. The site owner's settings (Razorpay, Stripe and Google keys, webhook secrets, upload limits) are
+explained in the project's own `INTEGRATIONS.md` and `.env.example`.
+
+Tests: `tests/blocks-run.test.ts` runs the blocks' real route handlers (Razorpay and Stripe simulated at the network, Google tokens
+signed locally, an in-memory database) and type-checks every block file; `tests/blocks.test.ts` covers selection, injection, the
+schema additions, the agents' rules and the Fixer lock; `npm run test:build` also builds a complete project with every block.
+
+Manual checklist (once, with test keys): build a shop -> on /orders/<id> "Pay now" opens Razorpay's test window -> pay with a test
+UPI id -> the order shows PAID; send the same Razorpay webhook twice from the dashboard -> still one PAID order; build a site with
+"login with Google" -> set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET on the exported site -> "Continue with Google" signs you in.
+
 ## Quality gates
 
 | Command | What it checks |
 | --- | --- |
 | `npm run typecheck` | TypeScript, whole studio including tests |
 | `npm run lint:ratchet` | ESLint; fails if the error count rises above `.lint-baseline.json` (lower it as you fix things) |
-| `npm test` | Unit tests (AI router and adapters with mocked providers, build queue, worker, runner, pipeline, end-to-end build flow with a scripted AI, project assembly, scaffold, schema parity, version history and diffs) |
+| `npm test` | Unit tests (AI router and adapters with mocked providers, build queue, worker, runner, pipeline, end-to-end build flow with a scripted AI, project assembly, scaffold, schema parity, version history and diffs, integration blocks) |
 | `npm run audit:scaffold` | Dependencies of every generated website (needs network): fails on a high / critical advisory that is not accepted in `security/audit-allowlist.json` |
 | `npm run test:verify` | Slow (about 6 min, needs network): the REAL compiler and repair loop with a scripted AI: a type error, a failure only `next build` sees, a page that crashes at runtime, and a Fixer that does not fix it |
 | `JOURNEY_DATABASE_URL=... npx vitest run tests/journeys-real.test.ts` | Slow (about 3.5 min, needs PostgreSQL): the reference shop and its 8 flawed variants, built and run for real, checked by the journey tester |
 | `JOURNEY_DATABASE_URL=... npx vitest run tests/browser-real.test.ts` | Slow (needs PostgreSQL and Chromium, see above): the good shop, the same shop with other words and another design, and its 6 page flaws in a real browser |
-| `npm run test:build` | Slow (about 1.5 min, needs network): generates a project, installs it, type-checks and runs `next build`, and proves that a type error fails the build |
+| `npm run test:build` | Slow (about 4 min, needs network): generates a project, installs it, type-checks and runs `next build`, and proves that a type error fails the build; then the same for a project with every integration block |
 
 The queue's SQL is also tested against a real PostgreSQL and a real MySQL in CI (`tests/queue-store.db.test.ts`, 12 workers
 claiming at once, owner guards, event keys). To run it locally against a database on this machine:

@@ -9,6 +9,7 @@ import "server-only"; // build fails if a client component ever imports this fil
 //   3. CHECKS: plain-code inspections of the generated files (no AI). Their findings are facts. They drive one
 //      automatic repair pass at build time and are listed in the QA report.
 import { parseFiles, serializeFiles, type GenFile } from "@/lib/files";
+import { blockProtectedPaths } from "@/lib/blocks/catalog";
 
 // ---------------------------------------------------------------------------------------------------------------
 // 1. RULES
@@ -20,8 +21,7 @@ const COMMERCE_RE =
 /** True when the idea / SRS is a shop-like app (cart, checkout, orders). */
 export const isCommerceText = (s: string) => COMMERCE_RE.test(s);
 
-export const PAYMENT_RULES = `
-ONLINE PAYMENT (this idea takes card payments): POST /api/orders creates the order with status PENDING (prices computed on the server), then calls createCheckoutSession({ items from the order lines, currency, successUrl: <site origin from the request> + "/orders/<orderId>?session_id={CHECKOUT_SESSION_ID}", cancelUrl: <site origin> + "/checkout", reference: orderId }) and returns { order, paymentUrl: url }; the checkout page then sends the browser to paymentUrl. If createCheckoutSession returns null the order stays PENDING and the API answers with the order and "paymentUrl": null (the page shows "Online payment is not set up yet, you can pay on delivery"). POST /api/orders/[id]/confirm (signed-in owner of the order only, body { sessionId }) calls isCheckoutPaid(sessionId) and, only when true, sets the order to PAID once (idempotent); the order page calls it when it opens with ?session_id=. Never mark an order PAID from the browser's word alone. The checkout page shows a "Test mode: use card 4242 4242 4242 4242" note when the API says testMode.`;
+// Online payments for generated sites are an integration block now (lib/blocks: Razorpay + Stripe, webhooks, PayButton).
 
 export const COMMERCE_CONTRACT = `
 COMMERCE (this idea sells things): the data model includes Product (name, slug, description, price as integer minor units or Decimal, currency, imageUrl, stock Int, active Boolean, category), Order (userId, status PENDING|PAID|SHIPPED|DELIVERED|CANCELLED, total, shipping address fields) and OrderItem (orderId, productId, name, unitPrice SNAPSHOT, qty). The cart lives in the browser (shared store), so there is NO cart table. Section 6 includes GET /api/products, GET /api/products/[id], POST /api/orders whose request body is ONLY { items: [{ productId, qty }], shipping } (never prices or totals: the server computes them), GET /api/orders and GET /api/orders/[id] (own orders only), plus admin product and order management. Section 7 includes /products, /products/[id], /cart, /checkout, /orders, /orders/[id], /admin/products, /admin/orders.`;
@@ -261,8 +261,8 @@ async function gw(path: string, body: unknown): Promise<GwResult> {
 
 export type EmailResult = { delivered: boolean; via: "resend" | "gateway" | "none"; reason?: string };
 
-/** Sends one email. Never throws. Check "delivered" (the trial gateway only delivers to the Build_Core account owner). */
-export async function sendEmail(input: { to: string; subject: string; text: string }): Promise<EmailResult> {
+/** Sends one email (html is optional and only used with your own Resend key). Never throws. Check "delivered" (the trial gateway only delivers to the Build_Core account owner). */
+export async function sendEmail(input: { to: string; subject: string; text: string; html?: string }): Promise<EmailResult> {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.MAIL_FROM;
   if (key && from) {
@@ -270,7 +270,7 @@ export async function sendEmail(input: { to: string; subject: string; text: stri
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to: [input.to], subject: input.subject, text: input.text }),
+        body: JSON.stringify({ from, to: [input.to], subject: input.subject, text: input.text, ...(input.html ? { html: input.html } : {}) }),
         signal: AbortSignal.timeout(20000),
       });
       return r.ok ? { delivered: true, via: "resend" } : { delivered: false, via: "resend", reason: "Email provider error " + r.status };
@@ -279,7 +279,7 @@ export async function sendEmail(input: { to: string; subject: string; text: stri
     }
   }
   if (gatewayConfigured()) {
-    const r = await gw("/email", input);
+    const r = await gw("/email", { to: input.to, subject: input.subject, text: input.text });
     return r.ok ? { delivered: true, via: "gateway" } : { delivered: false, via: "gateway", reason: String(r.data?.error || "Gateway error") };
   }
   return { delivered: false, via: "none", reason: "No email provider is configured." };
@@ -751,8 +751,11 @@ const pageRoutes = (files: GenFile[]): RegExp[] =>
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 export function qualityIssues(frontend: string, backend: string, commerce: boolean): QualityReport {
-  const fe = parseFiles(frontend, "app/page.tsx");
-  const be = parseFiles(backend, "app/api/route.ts");
+  // The integration blocks' files (lib/blocks) are written by code, tested on their own and never changed by the AI: they are not
+  // inspected here (a finding there could only cost a repair round that is not allowed to touch them).
+  const owned = blockProtectedPaths();
+  const fe = parseFiles(frontend, "app/page.tsx").filter((f) => !owned.has(f.path));
+  const be = parseFiles(backend, "app/api/route.ts").filter((f) => !owned.has(f.path));
   const out: QualityReport = { frontend: [], backend: [] };
   const f = (file: string, message: string) => out.frontend.push({ file, message });
   const b = (file: string, message: string) => out.backend.push({ file, message });

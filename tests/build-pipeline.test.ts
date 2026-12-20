@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AiNotConfiguredError } from "@/lib/ai/types";
 import { FRONTEND_PART_ATTEMPTS, runBuildPipeline } from "@/lib/build/pipeline";
 import { CONTRACT, SCHEMA, scriptedAI, type Script } from "./fixtures/scripted-ai";
+import { applyBlockSchema, blockById } from "@/lib/blocks";
 
 const quiet = { log: () => {}, error: () => {} };
 const run = (tier: string, script: Script = {}, extra: { timeLeftMs?: number } = {}) => {
@@ -25,7 +26,11 @@ describe("paid build", () => {
     expect(r.frontend).toContain("components/AuthShell.tsx"); // injected by code, not by the AI
     expect(r.backend).toContain("app/api/items/route.ts");
     expect(r.backend).toContain("lib/session.ts"); // secure session injected by code
-    expect(r.database).toBe(SCHEMA);
+    // a shop gets the payments block: tested payment code and its Payment table, written by code (lib/blocks)
+    expect(r.database).toBe(applyBlockSchema(SCHEMA, [blockById("payments")]));
+    for (const p of ["lib/payments.ts", "app/api/webhooks/razorpay/route.ts", "app/api/webhooks/stripe/route.ts", "INTEGRATIONS.md"]) expect(r.backend).toContain(`=== FILE: ${p} ===`);
+    expect(r.frontend).toContain("=== FILE: components/PayButton.tsx ===");
+    expect(ai.prompts.find((p) => p.agent === "backend")?.prompt).toContain('import { startPayment, siteOrigin } from "@/lib/payments"');
     expect(r.spec).toContain("Corner Shop");
     expect(r).toMatchObject({ qaPending: true, flowPending: true });
     expect(agentEvents(events, "frontend")).toEqual(["start", "done"]);
@@ -83,7 +88,7 @@ describe("free build (live preview only)", () => {
   it("builds the COMPACT frontend in one call and locks the rest", async () => {
     const { ai, events, promise } = run("FREE");
     const r = await promise;
-    expect(ai.prompts.filter((p) => p.agent === "frontend")).toEqual([{ agent: "frontend", part: undefined }]);
+    expect(ai.prompts.filter((p) => p.agent === "frontend").map(({ agent, part }) => ({ agent, part }))).toEqual([{ agent: "frontend", part: undefined }]);
     expect(ai.calls.backend ?? 0).toBe(0);
     expect(ai.calls.database ?? 0).toBe(0);
     expect(r.backend).toMatch(/^\/\/ Locked on Free Plan/);

@@ -16,6 +16,7 @@ import { contractSections, mergeContract, validateContract } from "@/lib/contrac
 import { isHealthcareIdea } from "@/lib/healthcare";
 import { addDemoFile, applyQualityBackend, applyQualityFrontend, demoDataPrompt, isCommerceText, mergeRepair, missingPages, parseDemoData, qualityIssues, repairPrompt } from "@/lib/quality";
 import { addTrackingBackendFiles, addTrackingFrontendFiles, isTrackingIdea } from "@/lib/tracking";
+import { applyBlockFiles, applyBlockSchema, blockIds, blockIssues, blocksFor } from "@/lib/blocks";
 import { AiNotConfiguredError, AiUnavailableError } from "@/lib/ai/types";
 import type { CallAI } from "@/lib/build/ai-call";
 import { contractPrompt, srsPrompt, frontendPrompt, FRONTEND_PARTS, backendPrompt, databasePrompt } from "@/lib/agents";
@@ -70,6 +71,8 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   const healthcare = isHealthcareIdea(prompt); // doctor / patient apps get privacy + role rules
   const tracking = isTrackingIdea(prompt); // GPS / live-tracking apps get extra rules + a ready-made map
   const commerce = isCommerceText(prompt); // shops get the cart rules + the shared cart store
+  // integration blocks (payments, notifications, uploads, maps, Google login): tested code written by code, the AI only uses it
+  let blocks = blocksFor({ idea: prompt, shop: commerce });
   const warnings: string[] = [];
   const timeLeft = () => deadline - now();
   const event = (agent: AgentKey, status: "start" | "retry" | "done") => emit({ type: "agent", agent, status });
@@ -110,7 +113,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   // Agent 1, step 1: ONLY the contract (SRS sections 5, 6, 7). Agents 2, 3 and 4 start from it immediately, in parallel with
   // the writing of the full SRS (step 2).
   event("spec", "start");
-  const contractBase = contractPrompt(prompt, tracking, healthcare);
+  const contractBase = contractPrompt(prompt, tracking, healthcare, blocks);
   let contract = await callAI(contractBase, { thinkingBudget: THINK.spec, agent: "contract" });
   let contractIssues = validateContract(contract);
   if (contractIssues.length) {
@@ -124,6 +127,9 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   }
   if (contractIssues.length) throw new Error(`Agent 1 could not produce a usable contract (${contractIssues[0]}). Please try again.`);
   log.log("BUILD TIMING", JSON.stringify({ buildId, agent: "contract", seconds: Math.round((now() - buildStartedAt) / 1000) }));
+  // a contract that turned out to be a shop also gets online payments
+  blocks = blocksFor({ idea: prompt, shop: commerce || isCommerceText(contract) });
+  if (blocks.length) log.log("BUILD BLOCKS", JSON.stringify({ buildId, blocks: blockIds(blocks) }));
 
   // Full size (paid): three engineers write different pages at the same time. Every part is REQUIRED: a failed part is retried,
   // and when it still fails the whole build fails (refund) rather than silently delivering a smaller site.
@@ -131,7 +137,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     event("frontend", "start");
     const t0 = now();
     const onePart = async (i: number): Promise<GenFile[]> => {
-      const text = await callAI(frontendPrompt(contract, tracking, healthcare, false, i), { thinkingBudget: THINK.frontend, agent: "frontend" });
+      const text = await callAI(frontendPrompt(contract, tracking, healthcare, false, i, blocks), { thinkingBudget: THINK.frontend, agent: "frontend" });
       if (!/^=== FILE: /m.test(text)) throw new Error(`Frontend part ${i + 1} had no files.`);
       return parseFiles(text, "app/page.tsx");
     };
@@ -172,7 +178,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     return merged;
   };
   // Free builds only: the compact frontend (home, login, register, admin login, dashboard) for the Live Preview.
-  const frontendCompactRun = () => runAgent("frontend", frontendPrompt(contract, tracking, healthcare, true), (t) => normalizeFiles(t, "app/page.tsx"), validateFrontend);
+  const frontendCompactRun = () => runAgent("frontend", frontendPrompt(contract, tracking, healthcare, true, undefined, blocks), (t) => normalizeFiles(t, "app/page.tsx"), validateFrontend);
   const frontendRun = () => (isFree ? frontendCompactRun() : frontendFullRun());
   log.log("FRONTEND SIZE", JSON.stringify({ buildId, compact: isFree, minutesLeft: Math.round(timeLeft() / 60000) }));
 
@@ -181,7 +187,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   const specRun = async (): Promise<string> => {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        const full = await runAgent("spec", srsPrompt(prompt, tracking, healthcare, contract), (t) => t, validateSrs, false);
+        const full = await runAgent("spec", srsPrompt(prompt, tracking, healthcare, contract, blocks), (t) => t, validateSrs, false);
         return mergeContract(full, contract);
       } catch (e) {
         if (e instanceof AiNotConfiguredError) throw e;
@@ -217,13 +223,14 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     frontend = freeFrontend;
     if (tracking) frontend = addTrackingFrontendFiles(frontend);
     frontend = applyQualityFrontend(frontend, commerce || isCommerceText(contract));
+    frontend = applyBlockFiles(frontend, "frontend", blocks);
     frontend = addDemoFile(frontend, freeDemo);
   } else {
     // Agents 2, 3, 4 and the full SRS all run at the same time, from the same contract
     const jobs: (() => Promise<string>)[] = [
       () => frontendRun(),
-      () => runAgent("backend", backendPrompt(contract, tracking, healthcare), (t) => normalizeFiles(t, "app/api/route.ts"), validateBackend),
-      () => runAgent("database", databasePrompt(contract, tracking, healthcare), (t) => t, validateSchema),
+      () => runAgent("backend", backendPrompt(contract, tracking, healthcare, blocks), (t) => normalizeFiles(t, "app/api/route.ts"), validateBackend),
+      () => runAgent("database", databasePrompt(contract, tracking, healthcare, blocks), (t) => t, validateSchema),
       () => specRun(),
     ];
     // Several AI calls at once can hit a rate limit / overload on ONE of them. Re-run only the ones that failed (once, while
@@ -246,12 +253,20 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     }
     // Files written by code, not by the AI: Back/Close on auth pages, the shared cart, the secure session.
     const isShop = commerce || isCommerceText(contract);
-    frontend = applyQualityFrontend(frontend, isShop);
-    backend = applyQualityBackend(backend);
+    frontend = applyBlockFiles(applyQualityFrontend(frontend, isShop), "frontend", blocks);
+    backend = applyBlockFiles(applyQualityBackend(backend), "backend", blocks);
+    database = applyBlockSchema(database, blocks);
+    const provided = (k: "frontend" | "backend", blob: string) => (k === "frontend" ? applyBlockFiles(applyQualityFrontend(blob, isShop), "frontend", blocks) : applyBlockFiles(applyQualityBackend(blob), "backend", blocks));
+    // the quality checks plus "did the AI use the blocks it was given"
+    const inspect = (fe: string, be: string) => {
+      const q = qualityIssues(fe, be, isShop);
+      const b = blockIssues(fe, be, blocks);
+      return { frontend: [...q.frontend, ...b.frontend], backend: [...q.backend, ...b.backend] };
+    };
 
     // Automatic inspection (plain code). Anything it finds is fixed by ONE focused repair call per module, only for the affected
     // files. The result is kept only if it is not worse. (Phase 1c replaces this by compile-and-run repair loops.)
-    const found = qualityIssues(frontend, backend, isShop);
+    const found = inspect(frontend, backend);
     const repairs = (["frontend", "backend"] as const)
       .filter((k) => found[k].length > 0)
       .map(async (k) => {
@@ -264,9 +279,9 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
         try {
           const answer = await callAI(repairPrompt(k, blob, found[k], contractSections(contract) || contract), { thinkingBudget: 2048, agent: "repair" });
           let fixed = mergeRepair(blob, answer, defaultPath);
-          fixed = k === "frontend" ? applyQualityFrontend(fixed, isShop) : applyQualityBackend(fixed);
-          const before = qualityIssues(frontend, backend, isShop)[k].length;
-          const after = qualityIssues(k === "frontend" ? fixed : frontend, k === "backend" ? fixed : backend, isShop)[k].length;
+          fixed = provided(k, fixed);
+          const before = inspect(frontend, backend)[k].length;
+          const after = inspect(k === "frontend" ? fixed : frontend, k === "backend" ? fixed : backend)[k].length;
           const valid = (k === "frontend" ? validateFrontend(fixed) : validateBackend(fixed)).length <= (k === "frontend" ? validateFrontend(blob) : validateBackend(blob)).length;
           if (after < before && valid) {
             if (k === "frontend") frontend = fixed;

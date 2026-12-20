@@ -7,6 +7,7 @@
 // Pure functions only: no database, no network, no "server-only", so it runs in the browser and in the worker.
 import { cleanPath, parseFiles, type GenFile } from "@/lib/files";
 import { scaffoldFiles } from "@/lib/scaffold";
+import { blockProtectedPaths } from "@/lib/blocks/catalog";
 
 export type ProjectParts = {
   spec: string;
@@ -54,7 +55,9 @@ export function scaffoldOwnedPaths(appName = "My App"): Set<string> {
  * accept the injected libraries, because they are part of the generated backend it assembles; only later edits are refused.)
  */
 export function fixerProtectedPaths(appName = "My App"): Set<string> {
-  return new Set([...scaffoldOwnedPaths(appName), ...INJECTED_PROTECTED_PATHS]);
+  // ... and the integration blocks' files (lib/blocks: payments, webhooks, Google sign-in, uploads ...): a "fix" there could
+  // mark unpaid orders as paid or open private files, so they are never handed to the Fixer.
+  return new Set([...scaffoldOwnedPaths(appName), ...INJECTED_PROTECTED_PATHS, ...blockProtectedPaths()]);
 }
 
 /** Safe project path for a file the AI wrote, or null when it must never be part of the project (see projectPath). */
