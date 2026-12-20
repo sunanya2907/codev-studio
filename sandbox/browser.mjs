@@ -86,7 +86,7 @@ async function loadPlaywright() {
   return req("playwright-core");
 }
 
-/** { browser } or { missing } (not installed) . Throws when Chromium is installed but does not start. */
+/** { browser } or { missing } (not installed). Throws when Chromium is installed but does not start, or when the chosen browser is not there. */
 async function launch(base) {
   let pw;
   try {
@@ -96,9 +96,13 @@ async function launch(base) {
   }
   const env = {};
   for (const k of ["PATH", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP", "TMPDIR", "LOCALAPPDATA", "LANG"]) if (process.env[k]) env[k] = process.env[k];
+  // RUNNER_BROWSER_CHANNEL=msedge | chrome: the browser installed on this machine instead of the downloaded one (local runs). That one is
+  // signed. The download is not: on Windows a virus scanner can slow down every start of it, and Smart App Control can block it.
+  const channel = process.env.RUNNER_BROWSER_CHANNEL?.trim() || undefined;
   const start = () =>
     pw.chromium.launch({
       headless: true,
+      channel,
       env,
       timeout: 20_000,
       // Chromium's own sandbox needs kernel features a container does not give a normal user. Only the throw-away container turns
@@ -110,6 +114,8 @@ async function launch(base) {
     // the very first start on a machine can be slow (cold disk, virus scanner): one more try
     return { browser: await start().catch((e) => (/Timeout/.test(String(e?.message)) ? start() : Promise.reject(e))) };
   } catch (e) {
+    // a wrong setting must be seen: it is not the same as a sandbox without a browser
+    if (channel && /is not found at|Unsupported .*channel/i.test(String(e?.message))) throw new Error(`RUNNER_BROWSER_CHANNEL=${channel}: this browser is not installed here`);
     if (/Executable doesn't exist|ENOENT/.test(String(e?.message))) return { missing: "no browser in this sandbox" };
     throw e;
   }
@@ -1047,12 +1053,17 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
       const tested = new Set();
       const bad = new Set();
       const ok = new Set();
+      let late = false;
       for (const route of pages) {
         if (where(page) !== route) await open(page, route); // /cart is open already, with its items
         await quiet(page);
         const names = (await page.evaluate(() => window.__bc.openers().map((o) => o.text))).slice(0, 6);
         for (const text of names) {
-          if (tested.has(text) || tested.size >= 4 || left() < 25_000) continue; // the rest of the time belongs to the checkout
+          if (tested.has(text) || tested.size >= 4) continue;
+          if (left() < 25_000) {
+            late = true; // the rest of the time belongs to the checkout
+            continue;
+          }
           const start = async () => {
             if (where(page) !== route) await open(page, route);
             await page.evaluate(() => window.__bc.remember());
@@ -1118,7 +1129,7 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
         }
       }
       for (const [key, spec] of Object.entries(specs)) if (ok.has(key) && !bad.has(key)) await report({ ...spec, status: "pass" });
-      skipRest(tested.size ? "the dialogs that opened gave no chance to test this" : "no dialog opened from a visible button");
+      skipRest(tested.size ? "the dialogs that opened gave no chance to test this" : late ? "the time for browser checks was used up" : "no dialog opened from a visible button");
     });
   }
 

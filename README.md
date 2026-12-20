@@ -53,7 +53,8 @@ up to 5 repair rounds, with a stronger model from round 3 when `AI_ROUTING` defi
   (not the code's fault, so the Fixer is not asked, but nothing unverified is delivered).
 - **Verification off is visible.** With `VERIFY_SANDBOX=off` (development) a paid build carries a NOT VERIFIED notice. In production
   the worker refuses to start without `VERIFY_SANDBOX` (or an explicit `ALLOW_UNVERIFIED_BUILDS=1`).
-- `npm run sandbox:check` verifies your sandbox setup end to end with a complete sample shop (database, user journeys, browser). Free builds are not verified (preview only).
+- `npm run sandbox:check` verifies your sandbox setup end to end with a complete sample shop (database, user journeys, browser) and
+  says how many browser checks passed or were skipped, and why. Free builds are not verified (preview only).
 
 ## Security gate (Phase 2a)
 
@@ -143,6 +144,13 @@ JOURNEY_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres RUNNER_PLAYWR
 
 `JOURNEY_WORKDIR` chooses where the shops are built (default: the system's temp folder); finished builds are kept there and reused. With
 `VERIFY_SANDBOX=local`, set `RUNNER_PLAYWRIGHT` and `RUNNER_BROWSERS_PATH` for the worker, or the browser step is skipped.
+
+Two more settings for local checks (the sandbox image and CI always use the pinned browser):
+
+- **`RUNNER_BROWSER_CHANNEL`** = `msedge` or `chrome`: use the Edge or Chrome installed on this machine. `RUNNER_PLAYWRIGHT` is still
+  needed, `RUNNER_BROWSERS_PATH` is not. Recommended on Windows: the downloaded browser is not signed, so a virus scanner can slow down
+  every start of it (then 90 seconds are not enough for all checks), and Smart App Control can block it.
+- **`RUNNER_NPM_CACHE`** = a folder: keeps the downloaded packages between checks. Without it every check downloads them again.
 
 ## Quality gates
 

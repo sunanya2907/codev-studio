@@ -1,6 +1,9 @@
 // The parts of the browser checks that need no browser: the severity rule, the screenshot limits, what the studio makes of a
 // report, the gate, the report-only switch, and the markers in the prompts. The browser itself: tests/browser-real.test.ts.
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { addShot, fieldValue, finding, MAX_SHOT_CHARS, MAX_SHOTS, pageRoutes, runBrowser, usesMarker, type Shot } from "../sandbox/browser.mjs";
 import { browserEnforced, browserMarkdown, browserSummary, cappedShots, withoutShots } from "@/lib/build/browser";
 import { browserErrors, parseReport } from "@/lib/build/error-parser";
@@ -90,6 +93,40 @@ describe("helpers of the tester", () => {
   });
   it("every page flaw has exactly one check that must catch it", () => {
     for (const v of BROWSER_VARIANTS) expect(EXPECTED_FAILURE[v], v).toHaveLength(1);
+  });
+});
+
+describe("which browser program is started (RUNNER_BROWSER_CHANNEL)", () => {
+  // a stand-in for playwright-core: it notes how it is called and answers with an error, so nothing is really started
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bc-fake-playwright-"));
+  const pkg = path.join(dir, "node_modules", "playwright-core");
+  fs.mkdirSync(pkg, { recursive: true });
+  fs.writeFileSync(path.join(pkg, "index.js"), "exports.chromium = { launch: (o) => { globalThis.__bcLaunch.options = o; return Promise.reject(new Error(globalThis.__bcLaunch.error)); } };");
+  const seen = globalThis as unknown as { __bcLaunch: { error: string; options?: { channel?: string; chromiumSandbox?: boolean } } };
+  const start = (channel: string | undefined, error: string) => {
+    vi.stubEnv("RUNNER_PLAYWRIGHT", dir);
+    vi.stubEnv("RUNNER_BROWSER_CHANNEL", channel);
+    vi.stubEnv("RUNNER_BROWSER_NO_SANDBOX", undefined);
+    seen.__bcLaunch = { error };
+    return runBrowser({ base: "http://127.0.0.1:1", files });
+  };
+  afterEach(() => void vi.unstubAllEnvs());
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it("the downloaded one by default, the installed Edge or Chrome when asked; Chromium's own sandbox stays on", async () => {
+    for (const [channel, used] of [[undefined, undefined], ["", undefined], ["msedge", "msedge"], [" chrome ", "chrome"]] as const) {
+      await expect(start(channel, "stop here")).rejects.toThrow("stop here");
+      expect(seen.__bcLaunch.options?.channel, String(channel)).toBe(used);
+      expect(seen.__bcLaunch.options?.chromiumSandbox).toBe(true);
+    }
+  });
+  it("a chosen browser that is not installed is an error that names the setting, not 'no browser here'", async () => {
+    const wrong = "RUNNER_BROWSER_CHANNEL=msedge: this browser is not installed here";
+    await expect(start("msedge", "browserType.launch: Chromium distribution 'msedge' is not found at C:\\x\\msedge.exe")).rejects.toThrow(wrong);
+    await expect(start("msedge", 'browserType.launch: Unsupported chromium channel "msedge"')).rejects.toThrow(wrong);
+  });
+  it("without the setting a missing download still only means 'no browser in this sandbox'", async () => {
+    expect(await start(undefined, "browserType.launch: Executable doesn't exist at C:\\x")).toMatchObject({ available: false, reason: "no browser in this sandbox" });
   });
 });
 

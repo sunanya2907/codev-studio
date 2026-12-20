@@ -18,6 +18,13 @@ async function main() {
   const report = await sandbox.verify({ files: project.files, round: 0 });
   for (const s of report.steps) console.log(`  ${s.name.padEnd(16)} ${s.status.padEnd(8)} ${String(s.ms).padStart(7)} ms${s.reason ? `   (${s.reason})` : ""}`);
   console.log(`Finished in ${Math.round((Date.now() - started) / 1000)} s. Pages opened: ${report.pages.map((p) => `${p.route}=${p.status}`).join(", ") || "none"}`);
+  const browser = report.browser ?? [];
+  const skipped = browser.filter((c) => c.status === "skip");
+  if (report.browserCapable) {
+    const count = (status: string) => browser.filter((c) => c.status === status).length;
+    console.log(`Browser checks: ${count("pass")} passed, ${count("fail")} failed, ${skipped.length} skipped.`);
+    for (const c of skipped) console.log(`  skipped: ${c.title} (${c.evidence ?? "no reason given"})`);
+  }
   const errors = parseReport(report, project.files.map((f) => f.path));
   if (!report.ok) {
     console.error("\nThe sample shop FAILED:\n" + errors.map((e) => `- ${e.file ?? ""}${e.line ? ":" + e.line : ""} ${e.message}`).join("\n"));
@@ -28,12 +35,21 @@ async function main() {
     process.exit(1);
   }
   // An image with Chromium whose browser judges nothing would make every paid build fail at the gate.
-  const browser = report.browser ?? [];
   if (report.browserCapable && !browser.some((c) => c.status !== "skip")) {
     console.error(`\nEverything else passed, but the real browser judged nothing: ${browser.find((c) => c.evidence)?.evidence ?? report.steps.find((s) => s.name === "browser")?.reason ?? "no reason given"}`);
     process.exit(1);
   }
-  if (!report.browserCapable) console.log("\nNote: this sandbox has no browser, so the real-browser checks are skipped. Rebuild the image from sandbox/Dockerfile to turn them on.");
+  const local = sandbox.name === "local";
+  if (!report.browserCapable && !report.degraded) {
+    console.log(`\nNote: this sandbox has no browser, so the real-browser checks are skipped. ${local ? 'Set RUNNER_PLAYWRIGHT to turn them on (README.md, "Real browser checks").' : "Rebuild the image from sandbox/Dockerfile to turn them on."}`);
+  }
+  // The sample shop gives every browser check something to judge: a skipped one did not get its turn on this machine.
+  if (skipped.length) {
+    const late = skipped.some((c) => /time for browser checks/.test(c.evidence ?? ""));
+    const tip = late && local && !process.env.RUNNER_BROWSER_CHANNEL ? "\nThe browser was too slow. On Windows a virus scanner can be the reason: see RUNNER_BROWSER_CHANNEL in README.md." : "";
+    console.log(`\nOK, but NOT complete: ${skipped.length} of ${browser.length} browser checks were skipped (see above). Everything else passed.${tip}`);
+    return;
+  }
   console.log(report.degraded ? "\nOK (no database in this local sandbox: schema push, seed, user journeys and browser were skipped)." : "\nOK: everything passed, including the database steps and the user journeys. The verification sandbox is ready.");
 }
 main().catch((e) => {
