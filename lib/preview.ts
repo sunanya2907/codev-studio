@@ -16,6 +16,9 @@
 
 import { parseFiles } from "@/lib/files";
 import { DEMO_BACKEND } from "@/lib/preview-demo";
+import { TAILWIND_THEME_EXTEND } from "@/lib/design/tailwind";
+import { THEME_PATH, themeCss } from "@/lib/design/catalog";
+import { THEMES } from "@/lib/design/themes";
 
 const REACT_URL = "https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js";
 const REACT_DOM_URL = "https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js";
@@ -519,6 +522,8 @@ export function buildPreviewHtml(frontendCode: string): string {
 
   const fileMap: Record<string, string> = {};
   for (const f of parseFiles(frontendCode, "app/page.tsx")) fileMap[f.path] = f.content;
+  // the same Tailwind colours and theme as the real site (lib/design), so the preview looks like what is exported
+  const themeStyle = (fileMap[THEME_PATH] || themeCss(THEMES.indigo)).replace(/<\//g, "<\\/");
 
   return `<!DOCTYPE html>
 <html>
@@ -528,10 +533,12 @@ export function buildPreviewHtml(frontendCode: string): string {
     <meta http-equiv="Content-Security-Policy" content="${csp}" />
     <script>${STORAGE_SHIM}</script>
     <script src="${TAILWIND_URL}"></script>
+    <script>tailwind.config = { theme: { extend: ${toScriptJson(TAILWIND_THEME_EXTEND)} } };</script>
     <style>
       html, body { margin: 0; min-height: 100%; background: #090d16; color: #fff; font-family: system-ui, sans-serif; }
       #boot { padding: 24px; color: #64748b; font-size: 13px; }
     </style>
+    <style>${themeStyle}</style>
   </head>
   <body>
     <div id="root"><div id="boot">Starting preview…</div></div>

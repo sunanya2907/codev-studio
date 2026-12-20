@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { assembleProject } from "@/lib/project";
 import { applyQualityBackend, applyQualityFrontend } from "@/lib/quality";
 import { applyBlockFiles, applyBlockSchema, BLOCKS } from "@/lib/blocks";
+import { applyDesign } from "@/lib/design";
 
 const enabled = process.env.SMOKE_BUILD === "1";
 const dir = path.join(os.tmpdir(), `buildcore-blocks-${process.pid}`);
@@ -17,7 +18,38 @@ const sh = (cmd: string) => execSync(cmd, { cwd: dir, env, stdio: "pipe", encodi
 
 // Pages and routes written the way the block rules tell the agents to (lib/blocks/catalog.ts).
 const FRONTEND = `=== FILE: app/page.tsx ===
-export default function Home() { return <main className="p-6"><h1>Chai Shop</h1></main>; }
+"use client";
+import { useState } from "react";
+import { ButtonLink } from "@/components/ui/Button";
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
+import Badge from "@/components/ui/Badge";
+import Alert from "@/components/ui/Alert";
+import Modal from "@/components/ui/Modal";
+import Field, { Input, Select, Textarea } from "@/components/ui/Field";
+import { Container, PageHeader, Section } from "@/components/ui/Layout";
+import { EmptyState, Skeleton, Spinner } from "@/components/ui/States";
+import SmartImage from "@/components/ui/SmartImage";
+export default function Home() {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  return (
+    <main>
+      <PageHeader title="Chai Shop" subtitle="Fresh chai, every day" back={{ href: "/", label: "Home" }} actions={<ButtonLink href="/contact" variant="outline">Visit us</ButtonLink>} />
+      <Section tone="surface"><Container className="grid gap-6 sm:grid-cols-2">
+        <SmartImage slot="hero" alt="Chai in clay cups" className="aspect-[16/9] w-full" priority />
+        <Card><Badge tone="success">Open now</Badge><Alert tone="info" title="Today">Masala chai is 10% off.</Alert>
+          <Field label="Email" hint="We never share it"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Field label="Size"><Select defaultValue="m"><option value="m">Medium</option></Select></Field>
+          <Field label="Note"><Textarea /></Field>
+          <Button onClick={() => setOpen(true)} className="bg-primary/90 border-primary/30">Order</Button></Card>
+        {[1, 2].map((i) => <SmartImage key={i} slot={i === 1 ? "gallery1" : "gallery2"} alt="Tea" />)}
+        <EmptyState title="No orders yet" action={<ButtonLink href="/">Shop</ButtonLink>} /><Spinner /><Skeleton />
+      </Container></Section>
+      <Modal open={open} onClose={() => setOpen(false)} title="Confirm order" footer={<Button variant="danger" onClick={() => setOpen(false)}>Cancel</Button>}>Sure?</Modal>
+    </main>
+  );
+}
 
 === FILE: components/Navbar.tsx ===
 "use client";
@@ -150,7 +182,8 @@ model SiteSetting {
 
 describe.skipIf(!enabled)("a generated project with every integration block really builds", () => {
   beforeAll(() => {
-    const frontend = applyBlockFiles(applyQualityFrontend(FRONTEND, true), "frontend", BLOCKS);
+    const photo = { src: "https://images.pexels.com/photos/1/pexels-photo-1.jpeg", alt: "Chai", credit: { name: "Asha", url: "https://www.pexels.com/@asha", source: "Pexels" as const, sourceUrl: "https://www.pexels.com/photo/1/" } };
+    const frontend = applyDesign(applyBlockFiles(applyQualityFrontend(FRONTEND, true), "frontend", BLOCKS), { theme: "saffron", images: { hero: photo } });
     const backend = applyBlockFiles(applyQualityBackend(BACKEND), "backend", BLOCKS);
     const database = applyBlockSchema(SCHEMA, BLOCKS);
     fs.rmSync(dir, { recursive: true, force: true });
@@ -186,5 +219,11 @@ describe.skipIf(!enabled)("a generated project with every integration block real
     }
     expect(out).toContain("Compiled successfully");
     for (const r of ["/api/webhooks/razorpay", "/api/webhooks/stripe", "/api/payments/razorpay/verify", "/api/auth/google/callback", "/api/files/[id]", "/api/notifications"]) expect(out).toContain(r);
+    // the design system really reached the CSS: Tailwind generated the theme colours, and the saffron theme is in it
+    const cssDir = path.join(dir, ".next", "static", "css");
+    const css = fs.readdirSync(cssDir).map((f) => fs.readFileSync(path.join(cssDir, f), "utf8")).join("\n");
+    expect(css).toMatch(/rgb\(var\(--bc-primary,\s*67 56 202\)\s*\/\s*var\(--tw-bg-opacity/);
+    expect(css).toContain("--bc-primary:194 65 12");
+    expect(css).toMatch(/\.rounded-theme\{border-radius:var\(--bc-radius/);
   }, 420_000);
 });

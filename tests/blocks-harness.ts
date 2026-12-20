@@ -8,6 +8,7 @@ import path from "node:path";
 import { BLOCK_SOURCES } from "@/lib/blocks/sources";
 import { applyQualityBackend } from "@/lib/quality";
 import { parseFiles } from "@/lib/files";
+import { siteImagesSource, THEMES } from "@/lib/design";
 
 const STUDIO = path.resolve(__dirname, "..");
 
@@ -34,6 +35,11 @@ export function createHarness(): Harness {
     if (f.path.startsWith("lib/")) files.set(f.path, f.content);
   }
   files.set("lib/db.ts", FAKE_DB);
+  // the design system's pictures file is generated per build (lib/design): one stock photo, the rest generated
+  files.set(
+    "lib/site-images.ts",
+    siteImagesSource(THEMES.saffron, { hero: { src: "https://images.pexels.com/photos/1/pexels-photo-1.jpeg", alt: "Sweets on a plate", credit: { name: "Asha", url: "https://www.pexels.com/@asha", source: "Pexels", sourceUrl: "https://www.pexels.com/photo/1/" } } }),
+  );
   for (const [p, c] of files) {
     const target = path.join(dir, p);
     fs.mkdirSync(path.dirname(target), { recursive: true });

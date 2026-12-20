@@ -27,6 +27,7 @@ import {
   type MissingPage,
 } from "@/lib/quality";
 import { blockRules, type Block } from "@/lib/blocks/catalog";
+import { DESIGN_RULES, type ThemeId } from "@/lib/design";
 
 // Prompts for the 5 agents. Agent 1's SRS contains two BINDING contracts (data model and
 // API contract). Agents 2, 3 and 4 all read them, so the frontend, the API and the
@@ -115,7 +116,7 @@ ${SHARED_FILES}
 Import Navbar and api from those shared files; do NOT write them. Write: components/admin/AdminShell.tsx (wraps every admin page: calls /api/auth/me, redirects to /admin/login when not signed in and to /dashboard when the role is not ADMIN, shows a sidebar with links to every admin page), app/admin/page.tsx (real stats and recent activity), app/admin/users/page.tsx (search, change role, block/unblock), one app/admin/<resource>/page.tsx management page for EVERY main resource of the idea (list, search, create, edit, delete, status changes), further components ONLY under components/admin/, and your own types in lib/types-admin.ts. Do not write app/admin/login/page.tsx, public, user or auth pages, lib/api.ts or lib/types.ts.`,
 ];
 
-export const frontendPrompt = (srs: string, tracking = false, healthcare = false, compact = false, part?: number, blocks: readonly Block[] = []) => `You are Agent 2, a senior frontend engineer. Using ONLY the SRS below, build ${part === undefined ? "the WHOLE frontend" : "your part of the frontend"} as a multi-page Next.js 15 App Router + TypeScript + Tailwind CSS app.
+export const frontendPrompt = (srs: string, tracking = false, healthcare = false, compact = false, part?: number, blocks: readonly Block[] = [], theme: ThemeId = "indigo") => `You are Agent 2, a senior frontend engineer. Using ONLY the SRS below, build ${part === undefined ? "the WHOLE frontend" : "your part of the frontend"} as a multi-page Next.js 15 App Router + TypeScript + Tailwind CSS app.
 
 ${
   part !== undefined
@@ -132,7 +133,7 @@ ${compact ? FRONTEND_SIZE_COMPACT : FRONTEND_SIZE_FULL}`
 Rules:
 - Every file using hooks, state or events starts with "use client";.
 - Allowed imports ONLY: react, next/link, next/navigation, lucide-react, and your own files via "@/..." (for example "@/components/Navbar"). No other packages.
-- Modern, responsive dark UI with Tailwind classes, real labels and realistic copy. It MUST work on every device: design mobile-first (works from 320px phones to wide desktops using sm:/md:/lg: classes), no horizontal scrolling, wrapping/stacking layouts, tap targets at least 44px, inputs with text-base (16px) so phones do not zoom, 100dvh instead of 100vh for full-screen areas, and both touch and mouse/keyboard input. Wrap every localStorage/sessionStorage access in try/catch (it can be blocked) and never let a storage error crash the page. Include loading, empty and error states and working forms with validation.
+- Modern, polished, responsive UI built with the DESIGN SYSTEM below (its theme decides the colours, light or dark), real labels and realistic copy. It MUST work on every device: design mobile-first (works from 320px phones to wide desktops using sm:/md:/lg: classes), no horizontal scrolling, wrapping/stacking layouts, tap targets at least 44px, inputs with text-base (16px) so phones do not zoom, 100dvh instead of 100vh for full-screen areas, and both touch and mouse/keyboard input. Wrap every localStorage/sessionStorage access in try/catch (it can be blocked) and never let a storage error crash the page. Include loading, empty and error states and working forms with validation.
 - Navigate between pages with next/link and useRouter from next/navigation.
 - Real data first: every page loads and saves through the real API in lib/api.ts (credentials: "include"), shows the server's error messages, and uses the logged-in user from /api/auth/me. Only when the request itself fails because no server is reachable (Live Preview) may you fall back to realistic in-memory demo data; never hardcode data that the API returns.
 - Protected pages call /api/auth/me and redirect to /login when it returns 401; admin pages redirect non-admins to /dashboard. Login and register forms validate, show errors, then go to /dashboard.
@@ -140,7 +141,7 @@ Rules:
 
 ${COMPLETE_SITE}
 ${UX_RULES}${isCommerceText(srs) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}
-${FILE_FORMAT}${tracking ? FRONTEND_TRACKING_ADDENDUM : ""}${healthcare ? FRONTEND_HEALTH_ADDENDUM(tracking) : ""}${blockRules("frontend", blocks)}
+${FILE_FORMAT}${tracking ? FRONTEND_TRACKING_ADDENDUM : ""}${healthcare ? FRONTEND_HEALTH_ADDENDUM(tracking) : ""}${DESIGN_RULES(theme)}${blockRules("frontend", blocks)}
 
 SRS:
 ${srs}`;
@@ -249,6 +250,8 @@ export type CustomizeContext = {
   attachmentsText?: string;
   /** integration blocks this app uses (lib/blocks): their rules are part of the module's rules */
   blocks?: readonly Block[];
+  /** the design system's theme of this app (frontend customizations) */
+  theme?: ThemeId;
 };
 
 const CUSTOMIZE_COMMON = `HOW TO CUSTOMIZE: do EXACTLY what the instruction asks, completely and working, never a placeholder or "coming soon". Scale the work to the request: a small tweak (a colour, a text, a layout) changes only what it names; a new feature is built the way the original build would build it (every page, API route and data field it needs, plus its admin management where it fits). Everything that already works must keep working, and names, paths and shapes must stay consistent with the CONTRACT.`;
@@ -264,7 +267,7 @@ const CUSTOMIZE_RULES: Record<string, string> = {
   frontend: `RULES (same as the original build):
 - Every file using hooks, state or events starts with "use client";.
 - Allowed imports ONLY: react, next/link, next/navigation, lucide-react, and your own files via "@/..." . No other packages.
-- Responsive, mobile-first dark Tailwind UI (works from 320px phones to desktops, no horizontal scrolling, tap targets of at least 44px, inputs with text-base), with loading, empty and error states and forms with validation. Wrap every localStorage/sessionStorage access in try/catch.
+- Responsive, mobile-first UI built with the design system components and theme colours (works from 320px phones to desktops, no horizontal scrolling, tap targets of at least 44px, inputs with text-base), with loading, empty and error states and forms with validation. Wrap every localStorage/sessionStorage access in try/catch.
 - Load and save real data through lib/api.ts (credentials: "include") using EXACTLY the paths, methods and JSON shapes of the CONTRACT (section 6). Never hardcode data that an API returns.
 - Every page you add must be reachable (add a link in the Navbar, dashboard or admin sidebar), have a default export and compile without TypeScript or JSX errors. Protected pages redirect to /login, admin pages to /admin/login or /dashboard.
 - Keep the UX rules: auth pages stay wrapped in <AuthShell> from "@/components/AuthShell" (do not write it), every modal has an X, Esc and backdrop close, no dead buttons or links, the cart always uses useCart from "@/lib/cart" (do not write it). No dangerouslySetInnerHTML, no tokens in localStorage.
@@ -295,7 +298,7 @@ APP IDEA: ${c.idea || "(not given)"}
 
 ${CUSTOMIZE_COMMON}
 
-${CUSTOMIZE_RULES[agent] || ""}${agent === "frontend" || agent === "backend" || agent === "database" ? blockRules(agent, c.blocks ?? []) : ""}
+${CUSTOMIZE_RULES[agent] || ""}${agent === "frontend" ? DESIGN_RULES(c.theme ?? "indigo") : ""}${agent === "frontend" || agent === "backend" || agent === "database" ? blockRules(agent, c.blocks ?? []) : ""}
 
 ${c.contract ? `CONTRACT (SRS sections 5, 6, 7: the data model, API and pages this app is built from):\n${c.contract}\n\n` : ""}${c.siblings ? `${c.siblings}\n\n` : ""}CURRENT ${agent.toUpperCase()} MODULE:
 ${c.currentCode}
@@ -306,17 +309,17 @@ ${output}`;
 };
 
 // Completeness pass: writes the pages of the contract that the first build did not produce (every page must exist).
-export const completePagesPrompt = (contract: string, pages: MissingPage[], existingPaths: string[], shared: string, blocks: readonly Block[] = []) => `You are a senior frontend engineer finishing an EXISTING Next.js App Router + TypeScript + Tailwind website. The first build is missing the pages listed below. Write EVERY one of them, complete and working (never a stub, never "coming soon"), consistent with the CONTRACT (SRS sections 5, 6, 7) and with the files that already exist.
+export const completePagesPrompt = (contract: string, pages: MissingPage[], existingPaths: string[], shared: string, blocks: readonly Block[] = [], theme: ThemeId = "indigo") => `You are a senior frontend engineer finishing an EXISTING Next.js App Router + TypeScript + Tailwind website. The first build is missing the pages listed below. Write EVERY one of them, complete and working (never a stub, never "coming soon"), consistent with the CONTRACT (SRS sections 5, 6, 7) and with the files that already exist.
 
 PAGES TO WRITE (one file each, exactly these paths):
 ${pages.map((p) => `- ${p.route}  ->  ${p.file}`).join("\n")}
 
 RULES:
 - Write ONLY the files above plus, if you really need them, NEW small components under components/ whose names are not in the existing file list. Never rewrite an existing file. Import the existing shared files (Navbar, Footer, lib/api, lib/types, AdminShell ...) exactly as they are shown below.
-- Every file using hooks, state or events starts with "use client";. Allowed imports ONLY: react, next/link, next/navigation, lucide-react and your own files via "@/...". Responsive mobile-first dark Tailwind UI, loading/empty/error states, working forms with validation, real data through the API paths of CONTRACT section 6 (credentials: "include"). A page for a dynamic route reads its id with useParams from next/navigation.
+- Every file using hooks, state or events starts with "use client";. Allowed imports ONLY: react, next/link, next/navigation, lucide-react and your own files via "@/...". Responsive mobile-first UI built with the design system components and theme colours, loading/empty/error states, working forms with validation, real data through the API paths of CONTRACT section 6 (credentials: "include"). A page for a dynamic route reads its id with useParams from next/navigation.
 - A "(404 page)" entry means app/not-found.tsx: a friendly page with a link back to home.
 - Admin pages use the existing admin shell component (AdminShell) when it exists, and require role ADMIN.
-${UX_RULES}${isCommerceText(contract) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}${ADMIN_CONTENT_RULES}${blockRules("frontend", blocks)}
+${UX_RULES}${isCommerceText(contract) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}${ADMIN_CONTENT_RULES}${DESIGN_RULES(theme)}${blockRules("frontend", blocks)}
 ${FILE_FORMAT}
 
 EXISTING FILE PATHS: ${existingPaths.join(", ")}

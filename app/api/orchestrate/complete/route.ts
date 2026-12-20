@@ -9,6 +9,7 @@ import { parseFiles } from "@/lib/files";
 import { validateFrontend } from "@/lib/validate";
 import { applyQualityFrontend, isCommerceText, mergeCompletion, missingPages, type MissingPage } from "@/lib/quality";
 import { applyBlockFiles, blocksFor } from "@/lib/blocks";
+import { applyDesign, designFor } from "@/lib/design";
 
 // Completeness pass: after a build is saved, every page that the contract promises (and the standard pages) must exist.
 // Missing pages are written in small batches in parallel, up to 3 rounds. Own request = own time budget. No token cost.
@@ -46,6 +47,7 @@ export async function POST(req: Request) {
     const contract = contractSections(row.spec) || row.spec;
     const commerce = isCommerceText(row.prompt) || isCommerceText(contract);
     const blocks = blocksFor({ idea: row.prompt, shop: commerce, code: [row.frontend] });
+    const design = designFor(row.frontend, row.prompt);
     const deadline = Date.now() + (maxDuration - 25) * 1000;
     let frontend = row.frontend;
     let missing = missingPages(contract, frontend, commerce);
@@ -61,7 +63,7 @@ export async function POST(req: Request) {
 
       const results = await Promise.allSettled(
         batches.map((b) =>
-          generateText(completePagesPrompt(contract, b, paths, shared, blocks), {
+          generateText(completePagesPrompt(contract, b, paths, shared, blocks, design.theme), {
             deadline,
             attemptTimeoutMs: 170_000,
             thinkingBudget: 1024,
@@ -79,7 +81,7 @@ export async function POST(req: Request) {
         const next = mergeCompletion(merged, r.value.text, r.value.b);
         if (validateFrontend(next).length <= validateFrontend(merged).length) merged = next;
       }
-      frontend = applyBlockFiles(applyQualityFrontend(merged, commerce), "frontend", blocks);
+      frontend = applyDesign(applyBlockFiles(applyQualityFrontend(merged, commerce), "frontend", blocks), design);
       const after = missingPages(contract, frontend, commerce);
       const progressed = after.length < missing.length;
       missing = after;

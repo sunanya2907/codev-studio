@@ -205,6 +205,36 @@ Manual checklist (once, with test keys): build a shop -> on /orders/<id> "Pay no
 UPI id -> the order shows PAID; send the same Razorpay webhook twice from the dashboard -> still one PAID order; build a site with
 "login with Google" -> set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET on the exported site -> "Continue with Google" signs you in.
 
+## Design system and pictures (Phase 3)
+
+Every generated website now shares one design system (`lib/design/`) instead of a fixed dark look:
+
+- **A colour theme chosen for the idea** (clinic -> ocean, school -> royal blue, salon -> rose, farm -> forest, food and shops ->
+  saffron, portfolio -> slate, "dark" / gaming -> midnight, otherwise indigo). The theme is one file in the project, `app/theme.css`;
+  Tailwind's colours (`bg-primary`, `text-foreground`, `bg-surface`, `text-muted-foreground`, `border-border` ...) point to it, so the
+  whole site follows. Every theme meets WCAG AA contrast (checked in `tests/design.test.ts`). The owner can ask for another theme in a
+  customization (the AI then names one of the eight themes).
+- **Ready-made components** (`blocks/design/components/ui/`): Button / ButtonLink, Card, Field + Input / Textarea / Select (labels and
+  errors wired for screen readers), Badge, Alert, Modal (X, Esc, backdrop, scroll lock, focus), Container / Section / PageHeader,
+  Spinner / EmptyState / Skeleton, SmartImage. The agents are told to use them; the Fixer may not change them; pages full of fixed
+  colours are reported to the repair pass.
+- **Pictures for every image slot** (hero, about, contact, gallery1-6) in `lib/site-images.ts`: free stock photos found when the site
+  is built, each with the credit Pexels / Unsplash ask for, or, without a photo, a picture generated in the site's colours. The
+  owner's own images (admin uploads) always win. There is never a broken or empty image.
+- The Live Preview uses the same Tailwind colours and the site's theme, so it looks like the exported site.
+
+| Setting (studio worker) | Default | Meaning |
+| --- | --- | --- |
+| `PEXELS_API_KEY` | not set | Free key from https://www.pexels.com/api/ : stock photos for generated sites (used first) |
+| `UNSPLASH_ACCESS_KEY` | not set | Free key from https://unsplash.com/developers : used when there is no Pexels key |
+
+Without either key, sites get the generated pictures. Both keys are free (Pexels: 200 requests per hour; a build uses up to 6 plus
+one short AI call for the search words). The key is used only by the worker and never reaches a generated site.
+
+Manual checklist: build "a mithai shop in Jaipur" -> warm saffron colours, a hero photo with a small "Photo: ... / Pexels" credit
+(with a key) or a soft generated picture (without); upload a hero image on /admin/content -> it replaces the stock photo, without a
+credit; customize "use the forest theme" -> the whole site turns green.
+
 ## Quality gates
 
 | Command | What it checks |
@@ -216,7 +246,7 @@ UPI id -> the order shows PAID; send the same Razorpay webhook twice from the da
 | `npm run test:verify` | Slow (about 6 min, needs network): the REAL compiler and repair loop with a scripted AI: a type error, a failure only `next build` sees, a page that crashes at runtime, and a Fixer that does not fix it |
 | `JOURNEY_DATABASE_URL=... npx vitest run tests/journeys-real.test.ts` | Slow (about 3.5 min, needs PostgreSQL): the reference shop and its 8 flawed variants, built and run for real, checked by the journey tester |
 | `JOURNEY_DATABASE_URL=... npx vitest run tests/browser-real.test.ts` | Slow (needs PostgreSQL and Chromium, see above): the good shop, the same shop with other words and another design, and its 6 page flaws in a real browser |
-| `npm run test:build` | Slow (about 4 min, needs network): generates a project, installs it, type-checks and runs `next build`, and proves that a type error fails the build; then the same for a project with every integration block |
+| `npm run test:build` | Slow (about 4 min, needs network): generates a project, installs it, type-checks and runs `next build`, and proves that a type error fails the build; then the same for a project with every integration block and the design system (and checks the theme reached the CSS) |
 
 The queue's SQL is also tested against a real PostgreSQL and a real MySQL in CI (`tests/queue-store.db.test.ts`, 12 workers
 claiming at once, owner guards, event keys). To run it locally against a database on this machine:

@@ -12,6 +12,7 @@ import { validateBackend, validateFrontend, validateSchema, validateSrs } from "
 import { contractSections } from "@/lib/contract";
 import { applyQualityBackend, applyQualityFrontend, isCommerceText } from "@/lib/quality";
 import { applyBlockFiles, applyBlockSchema, blocksFor } from "@/lib/blocks";
+import { applyDesign, designFor } from "@/lib/design";
 import { AiNotConfiguredError, AiUnavailableError, aiConfigured, generateText } from "@/lib/ai";
 import { makeCallAI } from "@/lib/build/ai-call";
 import { ensureInlineWorker, inlineWorkerEnabled } from "@/lib/build/inline";
@@ -147,7 +148,9 @@ export async function POST(req: Request) {
 
         // the integration blocks this app uses (the same rule as the build, plus blocks its code already uses)
         const blocks = blocksFor({ idea, shop: isCommerceText(`${idea}\n${contract}`), code: [saved?.frontend ?? "", saved?.backend ?? "", agent === "frontend" || agent === "backend" ? currentCode : ""] });
-        const basePrompt = customizePrompt(agent, { idea, instruction, currentCode, contract, siblings, attachmentsText: attached.textBlock, blocks });
+        // the design system's theme this app already uses (its app/theme.css), else the one for its idea
+        const theme = designFor(agent === "frontend" ? currentCode : saved?.frontend ?? "", idea).theme;
+        const basePrompt = customizePrompt(agent, { idea, instruction, currentCode, contract, siblings, attachmentsText: attached.textBlock, blocks, theme });
         const think = isFileModule ? 4096 : 2048;
 
         // Pull the "ALSO UPDATE" line and the DELETE lines out of the answer.
@@ -205,7 +208,8 @@ export async function POST(req: Request) {
         await logActivity(session.user.id, "CUSTOMIZE", `[${agent}] ${instruction}`, CUSTOMIZE_COST);
         if (isFileModule) updatedCode = normalizeFiles(updatedCode, defaultPath);
         // Keep the guaranteed files (AuthShell, cart, secure session) in place after every change.
-        if (agent === "frontend") updatedCode = applyBlockFiles(applyQualityFrontend(updatedCode, isCommerceText(`${idea}\n${contract}`)), "frontend", blocks);
+        // the app's theme (or one the AI chose on request by rewriting app/theme.css) and its photos stay
+        if (agent === "frontend") updatedCode = applyDesign(applyBlockFiles(applyQualityFrontend(updatedCode, isCommerceText(`${idea}\n${contract}`)), "frontend", blocks), designFor(updatedCode, idea));
         if (agent === "backend") updatedCode = applyBlockFiles(applyQualityBackend(updatedCode), "backend", blocks);
         if (agent === "database") updatedCode = applyBlockSchema(updatedCode, blocks);
 

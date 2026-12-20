@@ -12,6 +12,8 @@ export default defineConfig({
       { find: "server-only", replacement: root + "tests/stubs/server-only.ts" },
     ],
   },
+  // React's automatic JSX runtime, like Next.js: the generated sites' components (tests/blocks-run.test.ts, tests/design.test.ts) do not import React
+  esbuild: { jsx: "automatic" },
   test: {
     include: ["tests/**/*.test.ts"],
     environment: "node",

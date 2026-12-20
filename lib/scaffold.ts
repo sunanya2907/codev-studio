@@ -3,6 +3,9 @@ import type { GenFile } from "@/lib/files";
 import { deployFiles } from "@/lib/deploy-files";
 import { secureScaffoldFiles } from "@/lib/secure-scaffold";
 import { projectTestFiles } from "@/lib/project-tests";
+import { tailwindConfigSource } from "@/lib/design/tailwind";
+import { THEME_PATH, themeCss } from "@/lib/design/catalog";
+import { THEMES } from "@/lib/design/themes";
 
 /**
  * Exact versions of every package of a generated project. Published 14+ days before they were chosen (supply-chain
@@ -124,17 +127,18 @@ function baseScaffoldFiles(appName: string): GenFile[] {
     { path: "postcss.config.mjs", content: "export default {\n  plugins: { tailwindcss: {}, autoprefixer: {} },\n};\n" },
     {
       path: "tailwind.config.ts",
-      content:
-        'import type { Config } from "tailwindcss";\n\nconst config: Config = {\n  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],\n  theme: { extend: {} },\n  plugins: [],\n};\nexport default config;\n',
+      content: tailwindConfigSource(), // colours, fonts and corners from the theme (lib/design)
     },
     {
       path: "app/globals.css",
       content:
-        "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n\nhtml, body { background: #0b0f19; color: #e2e8f0; }\n",
+        "@tailwind base;\n@tailwind components;\n@tailwind utilities;\n",
     },
+    // the colour theme (lib/design): every build writes the one chosen for its idea; this default keeps any project readable
+    { path: THEME_PATH, content: themeCss(THEMES.indigo) },
     {
       path: "app/layout.tsx",
-      content: `import "./globals.css";\nimport type { Metadata, Viewport } from "next";\nimport type { ReactNode } from "react";\nimport PwaRegister from "@/components/PwaRegister";\n\nexport const metadata: Metadata = {\n  title: ${JSON.stringify(appName || "My App")},\n  manifest: "/manifest.webmanifest",\n  appleWebApp: { capable: true, title: ${JSON.stringify(appName || "My App")}, statusBarStyle: "black-translucent" },\n};\n\nexport const viewport: Viewport = { themeColor: "#0b0f19", width: "device-width", initialScale: 1 };\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang="en">\n      <body>\n        {children}\n        <PwaRegister />\n      </body>\n    </html>\n  );\n}\n`,
+      content: `import "./globals.css";\nimport "./theme.css";\nimport type { Metadata, Viewport } from "next";\nimport type { ReactNode } from "react";\nimport PwaRegister from "@/components/PwaRegister";\n\nexport const metadata: Metadata = {\n  title: ${JSON.stringify(appName || "My App")},\n  manifest: "/manifest.webmanifest",\n  appleWebApp: { capable: true, title: ${JSON.stringify(appName || "My App")}, statusBarStyle: "black-translucent" },\n};\n\nexport const viewport: Viewport = { width: "device-width", initialScale: 1 };\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang="en">\n      <body>\n        {children}\n        <PwaRegister />\n      </body>\n    </html>\n  );\n}\n`,
     },
     {
       path: "components/PwaRegister.tsx",

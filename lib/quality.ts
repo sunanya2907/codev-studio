@@ -10,6 +10,7 @@ import "server-only"; // build fails if a client component ever imports this fil
 //      automatic repair pass at build time and are listed in the QA report.
 import { parseFiles, serializeFiles, type GenFile } from "@/lib/files";
 import { blockProtectedPaths } from "@/lib/blocks/catalog";
+import { designProtectedPaths } from "@/lib/design/catalog";
 
 // ---------------------------------------------------------------------------------------------------------------
 // 1. RULES
@@ -753,7 +754,7 @@ const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:]
 export function qualityIssues(frontend: string, backend: string, commerce: boolean): QualityReport {
   // The integration blocks' files (lib/blocks) are written by code, tested on their own and never changed by the AI: they are not
   // inspected here (a finding there could only cost a repair round that is not allowed to touch them).
-  const owned = blockProtectedPaths();
+  const owned = new Set([...blockProtectedPaths(), ...designProtectedPaths()]); // and the design system's components
   const fe = parseFiles(frontend, "app/page.tsx").filter((f) => !owned.has(f.path));
   const be = parseFiles(backend, "app/api/route.ts").filter((f) => !owned.has(f.path));
   const out: QualityReport = { frontend: [], backend: [] };

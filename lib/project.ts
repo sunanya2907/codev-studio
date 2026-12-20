@@ -8,6 +8,7 @@
 import { cleanPath, parseFiles, type GenFile } from "@/lib/files";
 import { scaffoldFiles } from "@/lib/scaffold";
 import { blockProtectedPaths } from "@/lib/blocks/catalog";
+import { designProtectedPaths, THEME_PATH } from "@/lib/design/catalog";
 
 export type ProjectParts = {
   spec: string;
@@ -33,6 +34,7 @@ export type AssembledProject = {
 export const AI_MAY_REPLACE_PATHS: ReadonlySet<string> = new Set<string>([
   "app/layout.tsx",
   "app/globals.css",
+  THEME_PATH, // the build writes the theme chosen for its idea over the scaffold's default (lib/design)
   "public/icon.svg",
   "public/manifest.webmanifest",
   "README.md",
@@ -57,7 +59,7 @@ export function scaffoldOwnedPaths(appName = "My App"): Set<string> {
 export function fixerProtectedPaths(appName = "My App"): Set<string> {
   // ... and the integration blocks' files (lib/blocks: payments, webhooks, Google sign-in, uploads ...): a "fix" there could
   // mark unpaid orders as paid or open private files, so they are never handed to the Fixer.
-  return new Set([...scaffoldOwnedPaths(appName), ...INJECTED_PROTECTED_PATHS, ...blockProtectedPaths()]);
+  return new Set([...scaffoldOwnedPaths(appName), ...INJECTED_PROTECTED_PATHS, ...blockProtectedPaths(), ...designProtectedPaths()]);
 }
 
 /** Safe project path for a file the AI wrote, or null when it must never be part of the project (see projectPath). */

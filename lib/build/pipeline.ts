@@ -17,6 +17,8 @@ import { isHealthcareIdea } from "@/lib/healthcare";
 import { addDemoFile, applyQualityBackend, applyQualityFrontend, demoDataPrompt, isCommerceText, mergeRepair, missingPages, parseDemoData, qualityIssues, repairPrompt } from "@/lib/quality";
 import { addTrackingBackendFiles, addTrackingFrontendFiles, isTrackingIdea } from "@/lib/tracking";
 import { applyBlockFiles, applyBlockSchema, blockIds, blockIssues, blocksFor } from "@/lib/blocks";
+import { applyDesign, designIssues, pickTheme, type ImageSlot, type SiteImage } from "@/lib/design";
+import { findImages, imageProvider, imageQueriesPrompt, parseImageQueries } from "@/lib/design/images";
 import { AiNotConfiguredError, AiUnavailableError } from "@/lib/ai/types";
 import type { CallAI } from "@/lib/build/ai-call";
 import { contractPrompt, srsPrompt, frontendPrompt, FRONTEND_PARTS, backendPrompt, databasePrompt } from "@/lib/agents";
@@ -73,6 +75,8 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   const commerce = isCommerceText(prompt); // shops get the cart rules + the shared cart store
   // integration blocks (payments, notifications, uploads, maps, Google login): tested code written by code, the AI only uses it
   let blocks = blocksFor({ idea: prompt, shop: commerce });
+  // design system: the colour theme for this idea (lib/design); pictures are looked up while the agents write the code
+  const theme = pickTheme(prompt);
   const warnings: string[] = [];
   const timeLeft = () => deadline - now();
   const event = (agent: AgentKey, status: "start" | "retry" | "done") => emit({ type: "agent", agent, status });
@@ -137,7 +141,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     event("frontend", "start");
     const t0 = now();
     const onePart = async (i: number): Promise<GenFile[]> => {
-      const text = await callAI(frontendPrompt(contract, tracking, healthcare, false, i, blocks), { thinkingBudget: THINK.frontend, agent: "frontend" });
+      const text = await callAI(frontendPrompt(contract, tracking, healthcare, false, i, blocks, theme), { thinkingBudget: THINK.frontend, agent: "frontend" });
       if (!/^=== FILE: /m.test(text)) throw new Error(`Frontend part ${i + 1} had no files.`);
       return parseFiles(text, "app/page.tsx");
     };
@@ -178,7 +182,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     return merged;
   };
   // Free builds only: the compact frontend (home, login, register, admin login, dashboard) for the Live Preview.
-  const frontendCompactRun = () => runAgent("frontend", frontendPrompt(contract, tracking, healthcare, true, undefined, blocks), (t) => normalizeFiles(t, "app/page.tsx"), validateFrontend);
+  const frontendCompactRun = () => runAgent("frontend", frontendPrompt(contract, tracking, healthcare, true, undefined, blocks, theme), (t) => normalizeFiles(t, "app/page.tsx"), validateFrontend);
   const frontendRun = () => (isFree ? frontendCompactRun() : frontendFullRun());
   log.log("FRONTEND SIZE", JSON.stringify({ buildId, compact: isFree, minutesLeft: Math.round(timeLeft() / 60000) }));
 
@@ -215,15 +219,28 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     }
   };
 
+  // Stock photos for the site's image slots (only with a PEXELS_API_KEY / UNSPLASH_ACCESS_KEY; never fails the build).
+  const imagesRun = async (): Promise<Partial<Record<ImageSlot, SiteImage>>> => {
+    if (!imageProvider() || timeLeft() < 90_000) return {};
+    try {
+      const text = await callAI(imageQueriesPrompt(prompt), { thinkingBudget: 0, maxOutputTokens: 400, agent: "images" }).catch(() => "");
+      return await findImages(parseImageQueries(text, theme));
+    } catch (e) {
+      log.error("IMAGES FAILED:", e instanceof AiUnavailableError ? e.reason : e);
+      return {};
+    }
+  };
+
   let spec = contract;
   if (isFree) {
     // Free builds only need the UI for the Live Preview (the SRS is locked), so the contract is enough.
     event("spec", "done");
-    const [freeFrontend, freeDemo] = await Promise.all([frontendRun(), demoRun()]);
+    const [freeFrontend, freeDemo, freeImages] = await Promise.all([frontendRun(), demoRun(), imagesRun()]);
     frontend = freeFrontend;
     if (tracking) frontend = addTrackingFrontendFiles(frontend);
     frontend = applyQualityFrontend(frontend, commerce || isCommerceText(contract));
     frontend = applyBlockFiles(frontend, "frontend", blocks);
+    frontend = applyDesign(frontend, { theme, images: freeImages });
     frontend = addDemoFile(frontend, freeDemo);
   } else {
     // Agents 2, 3, 4 and the full SRS all run at the same time, from the same contract
@@ -237,6 +254,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     // there is time left) instead of throwing the build away. Not the frontend (job 0): it retries each of its parts itself,
     // and re-running all of it would throw away the parts that worked and pay for them twice.
     const demoPromise = demoRun(); // runs at the same time as the four jobs
+    const imagesPromise = imagesRun();
     const results: PromiseSettledResult<string>[] = await Promise.allSettled(jobs.map((j) => j()));
     for (let n = 0; n < jobs.length; n++) {
       if (n !== 0 && results[n].status === "rejected" && timeLeft() > 90_000) {
@@ -253,15 +271,15 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     }
     // Files written by code, not by the AI: Back/Close on auth pages, the shared cart, the secure session.
     const isShop = commerce || isCommerceText(contract);
-    frontend = applyBlockFiles(applyQualityFrontend(frontend, isShop), "frontend", blocks);
+    frontend = applyDesign(applyBlockFiles(applyQualityFrontend(frontend, isShop), "frontend", blocks), { theme, images: await imagesPromise });
     backend = applyBlockFiles(applyQualityBackend(backend), "backend", blocks);
     database = applyBlockSchema(database, blocks);
-    const provided = (k: "frontend" | "backend", blob: string) => (k === "frontend" ? applyBlockFiles(applyQualityFrontend(blob, isShop), "frontend", blocks) : applyBlockFiles(applyQualityBackend(blob), "backend", blocks));
+    const provided = (k: "frontend" | "backend", blob: string) => (k === "frontend" ? applyDesign(applyBlockFiles(applyQualityFrontend(blob, isShop), "frontend", blocks), { theme }) : applyBlockFiles(applyQualityBackend(blob), "backend", blocks));
     // the quality checks plus "did the AI use the blocks it was given"
     const inspect = (fe: string, be: string) => {
       const q = qualityIssues(fe, be, isShop);
       const b = blockIssues(fe, be, blocks);
-      return { frontend: [...q.frontend, ...b.frontend], backend: [...q.backend, ...b.backend] };
+      return { frontend: [...q.frontend, ...b.frontend, ...designIssues(fe)], backend: [...q.backend, ...b.backend] };
     };
 
     // Automatic inspection (plain code). Anything it finds is fixed by ONE focused repair call per module, only for the affected
