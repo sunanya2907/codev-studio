@@ -21,7 +21,9 @@ function toRecord(r: NonNullable<Row>): DeployRecord {
     userId: r.userId,
     historyId: r.historyId,
     projectName: r.projectName,
+    provider: r.provider,
     vercelProjectId: r.vercelProjectId,
+    hostData: parse<Record<string, string> | null>(r.hostData, null),
     vercelTeamId: r.vercelTeamId,
     neonProjectId: r.neonProjectId,
     region: r.region,
@@ -47,7 +49,9 @@ export const dbDeployStore: DeployStore = {
   async save(rec) {
     const data = {
       projectName: rec.projectName,
+      provider: rec.provider ?? "vercel",
       vercelProjectId: rec.vercelProjectId,
+      hostData: rec.hostData ? JSON.stringify(rec.hostData) : null,
       vercelTeamId: rec.vercelTeamId,
       neonProjectId: rec.neonProjectId,
       region: rec.region,

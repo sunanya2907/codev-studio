@@ -410,7 +410,9 @@ model SiteDeployment {
   userId          String
   historyId       String
   projectName     String
-  vercelProjectId String
+  provider        String   @default("vercel") // vercel | render | railway | heroku | digitalocean
+  vercelProjectId String // the host's project / service / app id (named after the first host)
+  hostData        String?  @db.Text // JSON: the other ids the host needs and the GitHub repository it builds from
   vercelTeamId    String?
   neonProjectId   String?
   region          String

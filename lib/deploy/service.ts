@@ -19,7 +19,12 @@ export type DeployRecord = {
   userId: string;
   historyId: string;
   projectName: string;
+  /** vercel (lib/deploy/service.ts) or a host of lib/deploy/hosts */
+  provider?: string;
+  /** the host's project / service / app id */
   vercelProjectId: string;
+  /** other ids the host needs, and the repository it builds from */
+  hostData?: Record<string, string> | null;
   vercelTeamId: string | null;
   neonProjectId: string | null;
   region: string;
@@ -71,6 +76,7 @@ export async function startDeploy(input: StartInput, deps: DeployDeps): Promise<
   const existing = await deps.store.find(input.userId, input.historyId);
   const trial = (await deps.trialKey?.().catch(() => null)) ?? null;
 
+  if (existing && (existing.provider ?? "vercel") !== "vercel") throw new DeployApiError(`This build is already deployed on ${existing.provider}. Deploy it there again.`, 409, "vercel");
   // ---- a later deploy of the same site: same project, same database ----
   if (existing && (await deps.vercel.findProject(existing.vercelProjectId))) {
     const siteUrl = existing.url ?? expectedUrl(existing.projectName);
@@ -105,6 +111,7 @@ export async function startDeploy(input: StartInput, deps: DeployDeps): Promise<
       userId: input.userId,
       historyId: input.historyId,
       projectName: project.name,
+      provider: "vercel",
       vercelProjectId: project.id,
       vercelTeamId: input.teamId ?? null,
       neonProjectId: db.projectId,
@@ -196,5 +203,5 @@ export async function checkDomain(userId: string, id: string, rawDomain: unknown
 
 /** What the browser may see of a deployment: no ids of the person's other services beyond what the UI needs. */
 export function publicView(r: DeployRecord) {
-  return { id: r.id, historyId: r.historyId, projectName: r.projectName, region: r.region, url: r.url, status: r.status, health: r.health, domains: r.domains, error: r.error, teamId: r.vercelTeamId, updatedAt: r.updatedAt ?? null };
+  return { id: r.id, historyId: r.historyId, provider: r.provider ?? "vercel", repo: r.hostData?.repoUrl ?? null, projectName: r.projectName, region: r.region, url: r.url, status: r.status, health: r.health, domains: r.domains, error: r.error, teamId: r.vercelTeamId, updatedAt: r.updatedAt ?? null };
 }

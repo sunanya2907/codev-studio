@@ -284,9 +284,18 @@ groups:
 
 | Group | Hosts | What happens |
 | --- | --- | --- |
-| One click | Vercel | Build_Core creates the project, the database (or uses theirs), all settings and a production deployment, follows the build, runs a health check (home page, robots.txt, database) and connects a domain they already own (DNS records shown, re-check button). |
+| One click | Vercel, Render, Railway, Heroku, DigitalOcean App Platform | Build_Core creates the project, the database (or uses theirs), all settings and a production deployment, follows the build, runs a health check (home page, robots.txt, database) and connects a domain they already own (DNS records shown, re-check button). |
 | Guided | Netlify, Render, Railway, Heroku, DigitalOcean App Platform, Koyeb, Fly.io, any VPS with Docker (Hostinger / GoDaddy VPS, DigitalOcean, AWS, Google Cloud, Azure ...), Node.js panels (Hostinger / GoDaddy Node.js, cPanel, Plesk), AWS Amplify / Cloud Run / Azure | A personal "deploy kit": a ready settings block (database, fresh session secret and admin password, site address, trial key, own provider keys) and the steps for that host, plus Push to GitHub / Download ZIP. Hosts marked "one-click coming" get one-click next. |
 | Unsupported | Shared PHP hosting, static-only hosts | Said clearly, with the reason and what to use instead. |
+
+One-click hosts other than Vercel (`lib/deploy/hosts/`, one adapter per host, `lib/deploy/host-service.ts`): Render, Railway and
+DigitalOcean build from a NEW repository in the person's GitHub account (Build_Core pushes the project there with their GitHub
+token; later deploys add one commit), so the host must be allowed to read their GitHub repositories (connect GitHub in the host
+once). Heroku takes the code as an upload (.tar.gz), no GitHub needed. Each host is paid by the person to the host: Render's API
+cannot create free services, so one-click Render uses its Starter plan (the guided steps still allow the free plan); Heroku has no
+free plan; Railway and DigitalOcean are usage-based / from about $5 a month. When a host gives the site another address than
+expected, the address setting is fixed and the site is built once more. Domains: the DNS records each host asks for, and "Check
+again" opens https://<domain> itself.
 
 Databases: a new free PostgreSQL on Neon (created with the person's Neon API key), **any PostgreSQL by URL** (Supabase, AWS RDS,
 Google Cloud SQL, Azure, DigitalOcean, Railway, Render, their own server; private addresses only when the site runs on the same
@@ -299,7 +308,7 @@ the address, the state, the health check and the domains (`SiteDeployment`). If 
 database are removed again; a database the person brought is never touched. The health check only fetches the site's own
 `*.vercel.app` address or a domain they connected.
 
-After pulling this change run `npx prisma db push` once on the studio database (new table `SiteDeployment`).
+After pulling this change run `npx prisma db push` once on the studio database (table `SiteDeployment`, with the columns `provider` and `hostData`).
 
 Manual checklist: with a free Vercel token and a Neon key, deploy a built shop -> the admin password appears once, the status
 goes Building -> Live with three green checks, the site opens and /admin/login works; deploy again -> no new database; connect

@@ -52,6 +52,7 @@ export default function DeployDialog({
 }) {
   const [loading, setLoading] = useState(true);
   const [hostId, setHostId] = useState("");
+  const [guided, setGuided] = useState(false);
   const [dbMode, setDbMode] = useState<"neon" | "url" | "bundled">("neon");
   const [dbUrl, setDbUrl] = useState("");
   const [siteUrl, setSiteUrl] = useState("");
@@ -60,6 +61,11 @@ export default function DeployDialog({
   const [dep, setDep] = useState<Deployment | null>(null);
   const [keysList, setKeysList] = useState<string[]>([]);
   const [regions, setRegions] = useState<{ id: string; label: string }[]>([]);
+  const [hostRegions, setHostRegions] = useState<Record<string, { id: string; label: string }[]>>({});
+  const [hostRegion, setHostRegion] = useState("");
+  const [githubToken, setGithubToken] = useState("");
+  const [repoPrivate, setRepoPrivate] = useState(true);
+  const [repoUrl, setRepoUrl] = useState<string | null>(null);
   const [vercelToken, setVercelToken] = useState("");
   const [teamId, setTeamId] = useState("");
   const [neonKey, setNeonKey] = useState("");
@@ -96,9 +102,10 @@ export default function DeployDialog({
           return;
         }
         setDep(d.deployment ?? null);
-        if (d.deployment) setHostId("vercel"); // already live on Vercel: straight to its status
+        if (d.deployment) setHostId(d.deployment.provider || "vercel"); // already deployed: straight to its status
         setKeysList(Array.isArray(d.optionalKeys) ? d.optionalKeys : []);
         setRegions(Array.isArray(d.regions) ? d.regions : []);
+        setHostRegions(d.hostRegions && typeof d.hostRegions === "object" ? d.hostRegions : {});
         if (typeof d.adminEmail === "string") setAdminEmail(d.adminEmail);
         if (d.deployment?.teamId) setTeamId(d.deployment.teamId);
       })
@@ -111,7 +118,7 @@ export default function DeployDialog({
 
   // follow the build every 5 seconds while Vercel is working on it
   async function poll(id: string) {
-    const r = await post("/api/deploy/status", { id, vercelToken, teamId: teamId || undefined });
+    const r = await post("/api/deploy/status", { id, vercelToken, hostToken: vercelToken, teamId: teamId || undefined });
     if (!r.ok) {
       setError(r.data.error || "Could not read the deploy status.");
       return;
@@ -127,7 +134,23 @@ export default function DeployDialog({
     setBusy(true);
     setBuildLog([]);
     const database = dep ? undefined : dbMode === "url" ? { mode: "url", url: dbUrl } : { mode: "neon" };
-    const r = await post("/api/deploy", { historyId, vercelToken, teamId: teamId || undefined, neonKey: dep || dbMode !== "neon" ? undefined : neonKey, projectName: name, region, adminEmail, keys, database });
+    const other = hostId !== "vercel";
+    const r = await post("/api/deploy", {
+      historyId,
+      host: other ? hostId : undefined,
+      vercelToken,
+      hostToken: other ? vercelToken : undefined,
+      githubToken: other && githubToken ? githubToken : undefined,
+      repoPrivate,
+      teamId: teamId || undefined,
+      neonKey: dep || dbMode !== "neon" ? undefined : neonKey,
+      projectName: name,
+      region: other ? hostRegion || hostRegions[hostId]?.[0]?.id : region,
+      neonRegion: region,
+      adminEmail,
+      keys,
+      database,
+    });
     setBusy(false);
     if (!r.ok) {
       if (r.data.code === "PLAN_LOCKED") {
@@ -141,6 +164,7 @@ export default function DeployDialog({
     setDep(r.data.deployment);
     setNeonKey("");
     setKeys({});
+    if (r.data.repo) setRepoUrl(r.data.repo);
     if (r.data.adminPassword) setAdmin({ email: r.data.adminEmail, password: r.data.adminPassword });
     timer.current = setTimeout(() => void poll(r.data.deployment.id), 4000);
   };
@@ -169,7 +193,7 @@ export default function DeployDialog({
     if (!dep) return;
     setError("");
     setDomainBusy(true);
-    const r = await post("/api/deploy/domain", { id: dep.id, vercelToken, teamId: teamId || undefined, domain: name, action });
+    const r = await post("/api/deploy/domain", { id: dep.id, vercelToken, hostToken: vercelToken, teamId: teamId || undefined, domain: name, action });
     setDomainBusy(false);
     if (!r.ok) return setError(r.data.error || "Could not connect the domain.");
     setDep(r.data.deployment);
@@ -205,7 +229,14 @@ export default function DeployDialog({
         ) : (
           <div className="mt-5 space-y-4 text-sm">
             {!hostId ? (
-              <HostPicker onPick={(id) => { setHostId(id); setDbMode(id === "vps" ? "bundled" : "neon"); setError(""); }} />
+              <HostPicker
+                onPick={(id, asGuide) => {
+                  setHostId(id);
+                  setGuided(asGuide);
+                  setDbMode(id === "vps" ? "bundled" : "neon");
+                  setError("");
+                }}
+              />
             ) : (
             <>
             {!dep && !kit && (
@@ -213,7 +244,7 @@ export default function DeployDialog({
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Choose another host
               </button>
             )}
-            {hostId !== "vercel" ? (
+            {HOSTS.find((h) => h.id === hostId)?.group !== "oneclick" || guided ? (
               <KitPanel
                 host={HOSTS.find((h) => h.id === hostId)!}
                 kit={kit}
@@ -309,13 +340,38 @@ export default function DeployDialog({
               </div>
             )}
 
-            <div>
-              <label htmlFor="deploy-vercel-token" className="text-xs font-semibold text-slate-300">Vercel token</label>
-              <input id="deploy-vercel-token" type="password" value={vercelToken} onChange={(e) => setVercelToken(e.target.value)} autoComplete="off" spellCheck={false} className={input} />
-              <p className="mt-1 text-[11px] text-slate-500">
-                <a href="https://vercel.com/account/tokens" target="_blank" rel="noreferrer" className="text-cyan-300 underline">Create a token</a> (free account). Used for this window only, never saved.
-              </p>
-            </div>
+            {(() => {
+              const h = HOSTS.find((x) => x.id === hostId);
+              const label = hostId === "vercel" ? "Vercel token" : (h?.token?.label ?? "Token");
+              const link = hostId === "vercel" ? "https://vercel.com/account/tokens" : (h?.token?.url ?? "");
+              return (
+                <div>
+                  {hostId !== "vercel" && h && <p className="mb-2 text-[11px] text-amber-200/90">{h.cost}</p>}
+                  <label htmlFor="deploy-vercel-token" className="text-xs font-semibold text-slate-300">{label}</label>
+                  <input id="deploy-vercel-token" type="password" value={vercelToken} onChange={(e) => setVercelToken(e.target.value)} autoComplete="off" spellCheck={false} className={input} />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    <a href={link} target="_blank" rel="noreferrer" className="text-cyan-300 underline">Create it here</a>. Used for this window only, never saved.
+                  </p>
+                  {h?.fromGitHub && (
+                    <div className="mt-3 space-y-2">
+                      <label htmlFor="deploy-github-token" className="text-xs font-semibold text-slate-300">GitHub token (the code goes to a new repository in your account)</label>
+                      <input id="deploy-github-token" type="password" value={githubToken} onChange={(e) => setGithubToken(e.target.value)} autoComplete="off" spellCheck={false} className={input} />
+                      <p className="text-[11px] text-slate-500">
+                        <a href="https://github.com/settings/tokens/new?scopes=repo&description=Build_Core" target="_blank" rel="noreferrer" className="text-cyan-300 underline">Create a classic token with &quot;repo&quot;</a>. {h.name} must be allowed to read your GitHub repositories (connect GitHub in {h.name} once).
+                      </p>
+                      {!dep && (
+                        <label className="flex items-center gap-2 text-xs text-slate-300">
+                          <input type="checkbox" checked={repoPrivate} onChange={(e) => setRepoPrivate(e.target.checked)} /> Private repository
+                        </label>
+                      )}
+                    </div>
+                  )}
+                  {repoUrl && (
+                    <a href={repoUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-cyan-300 underline">Your repository on GitHub</a>
+                  )}
+                </div>
+              );
+            })()}
 
             {!dep && (
               <>
@@ -327,14 +383,32 @@ export default function DeployDialog({
                   </div>
                   <div>
                     <label htmlFor="deploy-region" className="text-xs font-semibold text-slate-300">Region</label>
-                    <select id="deploy-region" value={region} onChange={(e) => setRegion(e.target.value)} className={input}>
+                    {hostId === "vercel" ? (
+                      <select id="deploy-region" value={region} onChange={(e) => setRegion(e.target.value)} className={input}>
+                        {regions.map((r) => (
+                          <option key={r.id} value={r.id}>{r.label}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <select id="deploy-region" value={hostRegion || hostRegions[hostId]?.[0]?.id || ""} onChange={(e) => setHostRegion(e.target.value)} className={input}>
+                        {(hostRegions[hostId] ?? []).map((r) => (
+                          <option key={r.id} value={r.id}>{r.label}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+                {hostId === "vercel" && <p className="text-[11px] text-slate-500">Address: https://{name || "your-site"}.vercel.app</p>}
+                {hostId !== "vercel" && dbMode === "neon" && (
+                  <div>
+                    <label htmlFor="deploy-neon-region" className="text-xs font-semibold text-slate-300">Database region</label>
+                    <select id="deploy-neon-region" value={region} onChange={(e) => setRegion(e.target.value)} className={input}>
                       {regions.map((r) => (
                         <option key={r.id} value={r.id}>{r.label}</option>
                       ))}
                     </select>
                   </div>
-                </div>
-                <p className="text-[11px] text-slate-500">Address: https://{name || "your-site"}.vercel.app</p>
+                )}
                 <div>
                   <label htmlFor="deploy-admin" className="text-xs font-semibold text-slate-300">Admin email</label>
                   <input id="deploy-admin" type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} className={input} />
@@ -345,7 +419,7 @@ export default function DeployDialog({
             <details className="rounded-lg border border-slate-800 p-3">
               <summary className="cursor-pointer text-xs font-semibold text-slate-300">More settings (optional)</summary>
               <div className="mt-3 space-y-3">
-                {!dep && (
+                {!dep && hostId === "vercel" && (
                   <div>
                     <label htmlFor="deploy-team" className="text-xs font-semibold text-slate-300">Vercel team ID (only for a team account)</label>
                     <input id="deploy-team" value={teamId} onChange={(e) => setTeamId(e.target.value.trim())} placeholder="team_…" className={input} />
@@ -365,7 +439,7 @@ export default function DeployDialog({
 
             <button
               onClick={() => void deploy()}
-              disabled={busy || building || !tokenOk || (!dep && (!name || (dbMode === "neon" ? neonKey.trim().length < 20 : !dbUrl.trim())))}
+              disabled={busy || building || !tokenOk || (HOSTS.find((h) => h.id === hostId)?.fromGitHub === true && githubToken.trim().length < 20) || (!dep && (!name || (dbMode === "neon" ? neonKey.trim().length < 20 : !dbUrl.trim())))}
               className="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-sm font-bold text-white transition flex items-center justify-center gap-2"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Rocket className="w-4 h-4" aria-hidden="true" />}
@@ -427,7 +501,7 @@ export default function DeployDialog({
 }
 
 // ------------------------------------------------------------------------------------------------------------ pieces
-function HostPicker({ onPick }: { onPick: (id: string) => void }) {
+function HostPicker({ onPick }: { onPick: (id: string, guided: boolean) => void }) {
   const groups: [string, Host[]][] = [
     ["One click: Build_Core does everything", HOSTS.filter((h) => h.group === "oneclick")],
     ["Guided: your settings and steps, made for you", HOSTS.filter((h) => h.group === "guided")],
@@ -449,7 +523,8 @@ function HostPicker({ onPick }: { onPick: (id: string) => void }) {
                     <p className="mt-1 text-[11px] text-amber-200/90">{h.reason}</p>
                   </div>
                 ) : (
-                  <button onClick={() => onPick(h.id)} className="w-full text-left rounded-lg border border-slate-700 hover:border-violet-500 bg-slate-800/40 p-3">
+                  <div>
+                  <button onClick={() => onPick(h.id, false)} className="w-full text-left rounded-lg border border-slate-700 hover:border-violet-500 bg-slate-800/40 p-3">
                     <span className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-white">{h.name}</span>
                       {h.planned && <span className="text-[10px] text-cyan-300">one-click coming</span>}
@@ -457,6 +532,12 @@ function HostPicker({ onPick }: { onPick: (id: string) => void }) {
                     {h.covers && <span className="block text-[11px] text-slate-400">{h.covers}</span>}
                     <span className="block text-[11px] text-slate-500">{h.cost}</span>
                   </button>
+                  {h.group === "oneclick" && h.steps.length > 0 && (
+                    <button onClick={() => onPick(h.id, true)} className="mt-1 text-[11px] text-cyan-300 underline">
+                      Guided steps for {h.name} instead (you deploy it yourself, any plan)
+                    </button>
+                  )}
+                  </div>
                 )}
               </li>
             ))}

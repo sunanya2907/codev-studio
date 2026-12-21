@@ -45,6 +45,12 @@ export function neonKeyFrom(body: Record<string, unknown>): string | null {
 
 export const vercelFor = (a: VercelAuth) => vercelClient(a);
 
+/** The person's token for a host of lib/deploy/hosts, or for GitHub (used for this request only). */
+export function tokenFrom(body: Record<string, unknown>, field: "hostToken" | "githubToken"): string | null {
+  const t = typeof body[field] === "string" ? (body[field] as string).trim() : "";
+  return TOKEN.test(t) ? t : null;
+}
+
 /** A provider's answer as a clear message; anything unexpected is reported to the debug log (without the request body). */
 export function failure(e: unknown, route: string): NextResponse {
   if (e instanceof DeployApiError) {

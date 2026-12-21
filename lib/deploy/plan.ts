@@ -97,12 +97,15 @@ export const expectedUrl = (projectName: string) => `https://${projectName}.verc
 export type HealthCheck = { name: string; ok: boolean; detail: string };
 export type Health = { ok: boolean; checkedAt: string; checks: HealthCheck[] };
 
+/** The addresses the one-click hosts give a site (and only these, or a domain the person connected, are ever fetched). */
+const HOST_SUFFIXES = /\.(vercel\.app|onrender\.com|up\.railway\.app|herokuapp\.com|ondigitalocean\.app)$/;
+
 /** Only addresses Build_Core itself handed out (the Vercel alias or a domain the person connected) are ever fetched. */
 export function safeSiteUrl(u: string, allowedHosts: string[] = []): URL | null {
   try {
     const x = new URL(u);
     if (x.protocol !== "https:" || x.username || x.password || x.port) return null;
-    if (/\.vercel\.app$/.test(x.hostname) || allowedHosts.includes(x.hostname)) return x;
+    if (HOST_SUFFIXES.test(x.hostname) || allowedHosts.includes(x.hostname)) return x;
     return null;
   } catch {
     return null;

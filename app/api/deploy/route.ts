@@ -8,7 +8,9 @@ import { NEON_REGIONS } from "@/lib/deploy/neon";
 import { publicView, startDeploy } from "@/lib/deploy/service";
 import { checkPostgresUrl } from "@/lib/deploy/catalog";
 import { dbDeployStore } from "@/lib/deploy/store-db";
-import { deployer, failure, json, neonKeyFrom, readBody, vercelAuthFrom, vercelFor } from "@/lib/deploy/route-helpers";
+import { deployer, failure, json, neonKeyFrom, readBody, tokenFrom, vercelAuthFrom, vercelFor } from "@/lib/deploy/route-helpers";
+import { hostAdapter, HOST_IDS, isHostId } from "@/lib/deploy/hosts";
+import { startHostDeploy } from "@/lib/deploy/host-service";
 
 // One-click deploy to the person's OWN Vercel + Neon accounts (lib/deploy/service.ts). Their tokens are used for this request
 // only, never saved or logged. GET: the saved deployment of a build (no secrets). POST: deploy (first time or again).
@@ -21,7 +23,7 @@ export async function GET(req: Request) {
   const historyId = new URL(req.url).searchParams.get("historyId") || "";
   if (!historyId) return json({ error: "Missing build id." }, 400);
   const rec = await dbDeployStore.find(who.userId, historyId);
-  return json({ deployment: rec ? publicView(rec) : null, optionalKeys: optionalSiteKeys(), regions: Object.entries(NEON_REGIONS).map(([id, r]) => ({ id, label: r.label })), adminEmail: who.email });
+  return json({ deployment: rec ? publicView(rec) : null, optionalKeys: optionalSiteKeys(), regions: Object.entries(NEON_REGIONS).map(([id, r]) => ({ id, label: r.label })), hostRegions: Object.fromEntries(HOST_IDS.map((h) => [h, hostAdapter(h, "x").regions])), adminEmail: who.email });
 }
 
 export async function POST(req: Request) {
@@ -36,6 +38,8 @@ export async function POST(req: Request) {
     if (row.status !== "DONE") return json({ error: "This build is not finished yet." }, 409);
 
     const existing = await dbDeployStore.find(who.userId, historyId);
+    const hostId = isHostId(body.host) ? body.host : existing && isHostId(existing.provider) ? existing.provider : null;
+    if (hostId) return await deployToHost(req, who, row, body, hostId, existing);
     const vAuth = vercelAuthFrom(body, existing?.vercelTeamId);
     if ("error" in vAuth) return json({ error: vAuth.error }, 400);
     const projectName = existing?.projectName ?? (typeof body.projectName === "string" ? body.projectName.trim() : "");
@@ -75,4 +79,49 @@ export async function POST(req: Request) {
   } catch (e) {
     return failure(e, "/api/deploy");
   }
+}
+
+type Who = { userId: string; email: string };
+type Row = NonNullable<Awaited<ReturnType<typeof db.generationHistory.findFirst>>>;
+
+/** Render, Railway, Heroku or DigitalOcean (lib/deploy/host-service.ts). */
+async function deployToHost(req: Request, who: Who, row: Row, body: Record<string, unknown>, hostId: (typeof HOST_IDS)[number], existing: Awaited<ReturnType<typeof dbDeployStore.find>>) {
+  const hostToken = tokenFrom(body, "hostToken");
+  if (!hostToken) return json({ error: "Paste your " + hostId + " token." }, 400);
+  const host = hostAdapter(hostId, hostToken);
+  const githubToken = tokenFrom(body, "githubToken");
+  if (host.needsRepo && !githubToken) return json({ error: "Paste your GitHub token: this host builds the site from a GitHub repository in your account." }, 400);
+  const projectName = existing?.projectName ?? (typeof body.projectName === "string" ? body.projectName.trim() : "");
+  const nameError = projectNameError(projectName);
+  if (nameError) return json({ error: nameError }, 400);
+  const region = typeof body.region === "string" && host.regions.some((r) => r.id === body.region) ? body.region : host.regions[0].id;
+  const dbChoice = body.database as { mode?: unknown; url?: unknown } | undefined;
+  let database: { mode: "neon" } | { mode: "url"; url: string } = { mode: "neon" };
+  if (!existing && dbChoice?.mode === "url") {
+    const checked = checkPostgresUrl(dbChoice.url);
+    if ("error" in checked) return json({ error: checked.error }, 400);
+    database = { mode: "url", url: checked.url };
+  }
+  const neonKey = !existing && database.mode === "neon" ? neonKeyFrom(body) : null;
+  if (!existing && database.mode === "neon" && !neonKey) return json({ error: "Paste your Neon API key, or use your own database URL." }, 400);
+  const own = cleanSiteKeys(body.keys);
+  if (own.error) return json({ error: own.error }, 400);
+  const adminEmail = typeof body.adminEmail === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.adminEmail.trim()) ? body.adminEmail.trim().toLowerCase() : who.email;
+  const project = assembleProject({ spec: row.spec, qa: row.qa, flow: row.flow ?? "", frontend: row.frontend, backend: row.backend, database: row.database });
+  const origin = publicOrigin(req);
+  const r = await startHostDeploy(
+    { userId: who.userId, historyId: row.id, files: project.files, projectName, region, neonRegion: isNeonRegion(body.neonRegion) ? body.neonRegion : DEFAULT_REGION, adminEmail, ownKeys: own.keys, database },
+    {
+      store: dbDeployStore,
+      host,
+      neon: neonKey ? neonClient(neonKey) : null,
+      github: githubToken ? { token: githubToken, isPrivate: body.repoPrivate !== false } : null,
+      trialKey: async () => {
+        const t = await issueTrialToken(who.userId, "deploy:" + row.id);
+        return t ? { url: origin + "/api/gateway/v1", token: t.token } : null;
+      },
+    }
+  );
+  await logActivity(who.userId, "DEPLOY", `Deploy on ${hostId} ${r.firstDeploy ? "(first)" : "(update)"}: ${projectName} (${project.files.length} files)`, 0);
+  return json({ deployment: publicView(r.record), adminEmail: r.firstDeploy ? adminEmail : null, adminPassword: r.adminPassword, firstDeploy: r.firstDeploy, repo: r.repo?.url ?? null });
 }

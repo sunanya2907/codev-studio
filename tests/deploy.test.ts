@@ -390,7 +390,7 @@ describe("any host, any database", () => {
   it("every kind of host is listed: one-click, guided (with steps) or unsupported (with the reason)", async () => {
     const { HOSTS } = await import("@/lib/deploy/catalog");
     const ids = HOSTS.map((h) => h.id);
-    for (const id of ["vercel", "netlify", "render", "railway", "heroku", "digitalocean-app", "koyeb", "flyio", "vps", "node-panel", "aws-cloud", "shared-php", "static-only"]) expect(ids).toContain(id);
+    for (const id of ["vercel", "netlify", "render", "railway", "heroku", "digitalocean", "koyeb", "flyio", "vps", "node-panel", "aws-cloud", "shared-php", "static-only"]) expect(ids).toContain(id);
     for (const h of HOSTS) {
       if (h.group === "guided") expect(h.steps.length, h.id).toBeGreaterThanOrEqual(4);
       if (h.group === "unsupported") expect(h.reason, h.id).toMatch(/Node\.js|server/);

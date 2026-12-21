@@ -7,7 +7,7 @@ export class DeployApiError extends Error {
   constructor(
     message: string,
     public status: number,
-    public provider: "vercel" | "neon",
+    public provider: "vercel" | "neon" | "github" | "render" | "railway" | "heroku" | "digitalocean",
     public code?: string
   ) {
     super(message);

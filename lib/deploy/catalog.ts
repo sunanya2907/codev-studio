@@ -25,6 +25,9 @@ export type Host = {
   steps: string[];
   /** unsupported: why, and what to use instead */
   reason?: string;
+  /** one-click: where the person gets the token Build_Core needs, and whether the host builds from GitHub */
+  token?: { label: string; url: string };
+  fromGitHub?: boolean;
 };
 
 const fromGitHub = (host: string, extra: string[] = []) => [
@@ -50,38 +53,41 @@ export const HOSTS: readonly Host[] = [
   {
     id: "render",
     name: "Render",
-    group: "guided",
-    planned: true,
-    cost: "Free web service (sleeps when idle); paid from $7/month",
+    group: "oneclick",
+    cost: "Starter plan, about $7/month, paid to Render (Render's API cannot create free services; for the free plan use the guided steps)",
     url: "https://render.com",
     steps: fromGitHub("Render (New, Blueprint)", ["The repository has render.yaml: Render reads the build and start commands from it."]),
+    token: { label: "Render API key", url: "https://dashboard.render.com/u/settings#api-keys" },
+    fromGitHub: true,
   },
   {
     id: "railway",
     name: "Railway",
-    group: "guided",
-    planned: true,
-    cost: "Trial credit, then usage-based (about $5/month for a small site)",
+    group: "oneclick",
+    cost: "Usage-based, paid to Railway (trial credit first, then about $5/month for a small site)",
     url: "https://railway.com",
     steps: fromGitHub("Railway (New Project, Deploy from GitHub repo)", ["Railway builds with the Dockerfile in the repository. You can add a PostgreSQL database in the same project and use its DATABASE_URL."]),
+    token: { label: "Railway account token", url: "https://railway.com/account/tokens" },
+    fromGitHub: true,
   },
   {
     id: "heroku",
     name: "Heroku",
-    group: "guided",
-    planned: true,
-    cost: "Paid, from about $5/month (Eco dynos)",
+    group: "oneclick",
+    cost: "Paid to Heroku, from about $5/month (Eco dynos); no GitHub needed",
     url: "https://www.heroku.com",
     steps: fromGitHub("Heroku (New app, Deploy, GitHub)", ["The repository has a Procfile: Heroku runs the site with it."]),
+    token: { label: "Heroku API key", url: "https://dashboard.heroku.com/account" },
   },
   {
-    id: "digitalocean-app",
+    id: "digitalocean",
     name: "DigitalOcean App Platform",
-    group: "guided",
-    planned: true,
-    cost: "From $5/month",
+    group: "oneclick",
+    cost: "From about $5/month, paid to DigitalOcean; Bangalore region available",
     url: "https://www.digitalocean.com/products/app-platform",
     steps: fromGitHub("DigitalOcean (Apps, Create App, GitHub)", ["Choose the Dockerfile as the build method."]),
+    token: { label: "DigitalOcean personal access token (write)", url: "https://cloud.digitalocean.com/account/api/tokens" },
+    fromGitHub: true,
   },
   { id: "koyeb", name: "Koyeb", group: "guided", planned: true, cost: "Free tier available", url: "https://www.koyeb.com", steps: fromGitHub("Koyeb (Create Web Service, GitHub)", ["Builder: Dockerfile. Port: 3000."]) },
   {
