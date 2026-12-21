@@ -402,7 +402,7 @@ describe("any host, any database", () => {
     const { checkPostgresUrl, maskDbUrl } = await import("@/lib/deploy/catalog");
     expect(checkPostgresUrl(DB_URL)).toEqual({ url: DB_URL });
     expect(checkPostgresUrl("postgres://u:p@db.example.com:5432/app?sslmode=require")).toHaveProperty("url");
-    expect(checkPostgresUrl("mysql://u:p@h/db")).toEqual({ error: expect.stringMatching(/not a PostgreSQL URL.*coming/) });
+    expect(checkPostgresUrl("mysql://u:p@h/db")).toEqual({ error: expect.stringMatching(/not a PostgreSQL URL.*choose its database type/) });
     expect(checkPostgresUrl("postgresql://u:p@db.example.com")).toEqual({ error: expect.stringMatching(/no database name/) });
     expect(checkPostgresUrl("postgresql://db.example.com/app")).toEqual({ error: expect.stringMatching(/no user name/) });
     expect(checkPostgresUrl("hello")).toEqual({ error: expect.stringMatching(/not a connection URL/) });

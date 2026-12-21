@@ -297,10 +297,15 @@ free plan; Railway and DigitalOcean are usage-based / from about $5 a month. Whe
 expected, the address setting is fixed and the site is built once more. Domains: the DNS records each host asks for, and "Check
 again" opens https://<domain> itself.
 
-Databases: a new free PostgreSQL on Neon (created with the person's Neon API key), **any PostgreSQL by URL** (Supabase, AWS RDS,
-Google Cloud SQL, Azure, DigitalOcean, Railway, Render, their own server; private addresses only when the site runs on the same
-server), or, on a VPS, the PostgreSQL in docker-compose.yml. MySQL / MariaDB, SQL Server, CockroachDB, MongoDB and SQLite are
-listed as coming (the schema and code must be converted and checked against a real one first).
+Databases (`lib/db-engines.ts`): a new free PostgreSQL on Neon (created with the person's Neon API key), or their own database by
+URL: **PostgreSQL** (Supabase, AWS RDS, Google Cloud SQL, Azure, DigitalOcean, Railway, Render, own server), **MySQL / MariaDB**
+(PlanetScale, TiDB, Hostinger MySQL ...), **SQL Server / Azure SQL**, **CockroachDB**, **MongoDB / Atlas**, and **SQLite** (a
+file, only on a VPS or a Node.js panel, where the disk stays), or on a VPS the PostgreSQL in docker-compose.yml. The AI always
+writes the site for PostgreSQL and the build is verified there; for another database Build_Core converts the Prisma schema (long
+text columns, enums as text where there are none, ids in MongoDB's _id, relations checked by Prisma on SQL Server ...) and the few
+query options only some databases have, and refuses with the reason what cannot work there (for example the site's own SQL).
+`tests/db-engines.test.ts` has Prisma validate every converted schema; `npm run test:build` type-checks a whole generated site
+against the Prisma client of every database. Not yet run against live MySQL / SQL Server / MongoDB servers.
 
 Security: the person's Vercel token, Neon key and database URL are used for the request that needs them and never stored or logged
 (provider errors are scrubbed of tokens and connection strings). The admin password is shown once. The studio keeps only ids,

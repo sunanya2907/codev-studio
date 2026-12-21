@@ -37,9 +37,10 @@ export type HostStartInput = {
   adminEmail: string;
   ownKeys: { key: string; value: string }[];
   database?: { mode: "neon" } | { mode: "url"; url: string };
+  dbEngine?: string;
 };
 
-const refOf = (r: DeployRecord): HostRef => ({ projectId: r.vercelProjectId, data: Object.fromEntries(Object.entries(r.hostData ?? {}).filter(([k]) => !k.startsWith("repo"))) });
+const refOf = (r: DeployRecord): HostRef => ({ projectId: r.vercelProjectId, data: Object.fromEntries(Object.entries(r.hostData ?? {}).filter(([k]) => !k.startsWith("repo") && k !== "dbEngine" && k !== "plannedUrl")) });
 const repoOf = (r: DeployRecord): { fullName: string; branch: string } | null => (r.hostData?.repoFullName ? { fullName: r.hostData.repoFullName, branch: r.hostData.repoBranch || "main" } : null);
 
 export async function startHostDeploy(input: HostStartInput, deps: HostDeps): Promise<{ record: DeployRecord; adminPassword: string | null; firstDeploy: boolean; repo: PushedRepo | null }> {
@@ -82,7 +83,7 @@ export async function startHostDeploy(input: HostStartInput, deps: HostDeps): Pr
       projectName: input.projectName,
       provider: host.id,
       vercelProjectId: c.ref.projectId,
-      hostData: { ...c.ref.data, ...(repo ? { repoFullName: repo.fullName, repoBranch: repo.branch, repoUrl: repo.url } : {}), plannedUrl: c.builtWithUrl ?? planned },
+      hostData: { ...c.ref.data, ...(repo ? { repoFullName: repo.fullName, repoBranch: repo.branch, repoUrl: repo.url } : {}), plannedUrl: c.builtWithUrl ?? planned, dbEngine: input.dbEngine ?? "postgresql" },
       vercelTeamId: null,
       neonProjectId: db.projectId,
       region: input.region,

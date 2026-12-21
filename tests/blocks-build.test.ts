@@ -11,6 +11,7 @@ import { applyQualityBackend, applyQualityFrontend } from "@/lib/quality";
 import { applyBlockFiles, applyBlockSchema, BLOCKS } from "@/lib/blocks";
 import { applyDesign } from "@/lib/design";
 import { a11yFindings, pageWeights } from "@/lib/build/audit";
+import { convertProject, DB_ENGINES } from "@/lib/db-engines";
 
 let projectFiles: { path: string; content: string }[] = [];
 
@@ -139,6 +140,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   return NextResponse.json({ payment });
 }
 
+=== FILE: app/api/products/route.ts ===
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+// database-specific options on purpose: lib/db-engines.ts must convert them for the other databases
+export async function GET(req: Request) {
+  const q = new URL(req.url).searchParams.get("q") ?? "";
+  const products = await db.product.findMany({ where: { active: true, OR: [{ name: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }] }, orderBy: { createdAt: "desc" }, take: 50 });
+  const admins = await db.user.count({ where: { role: "ADMIN" } });
+  return NextResponse.json({ products, admins });
+}
+export async function POST() {
+  await db.tag.createMany({ data: [{ name: "new" }, { name: "sale" }], skipDuplicates: true });
+  return NextResponse.json({ ok: true });
+}
+
 === FILE: app/api/settings/route.ts ===
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
@@ -162,9 +178,30 @@ model User {
   email        String    @unique
   name         String
   passwordHash String
-  role         String    @default("USER")
+  role         Role      @default(USER)
   blockedAt    DateTime?
   createdAt    DateTime  @default(now())
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String   @db.Text
+  attributes  Json?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([active, createdAt])
+}
+
+model Tag {
+  id   String @id @default(cuid())
+  name String @unique
 }
 
 model Order {
@@ -202,7 +239,14 @@ describe.skipIf(!enabled)("a generated project with every integration block real
     sh("npx prisma generate");
   }, 420_000);
 
-  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+  afterAll(() => {
+    // Windows can hold a file of the generated Prisma client for a moment: retry, and never fail the tests over a temp folder
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    } catch (e) {
+      console.warn("could not delete " + dir + ": " + (e as Error).message);
+    }
+  });
 
   it("passes the strict type check with the real Next.js, React and Prisma types", () => {
     let out = "";
@@ -238,4 +282,26 @@ describe.skipIf(!enabled)("a generated project with every integration block real
     expect(weights.every((w) => w.firstLoadKb > 50 && w.firstLoadKb < 400)).toBe(true);
     expect(a11yFindings(projectFiles).filter((f) => f.blocking)).toEqual([]);
   }, 420_000);
+
+  it("the same site type-checks against the Prisma client of EVERY database after conversion (lib/db-engines.ts)", () => {
+    const original = new Map(projectFiles.map((f) => [f.path, f.content]));
+    const failures: string[] = [];
+    try {
+      for (const engine of DB_ENGINES.filter((e) => e !== "postgresql")) {
+        for (const f of convertProject(projectFiles, engine).files) fs.writeFileSync(path.join(dir, f.path), f.content);
+        let out = "";
+        try {
+          sh("npx prisma generate 2>&1");
+          out = sh("npx tsc --noEmit 2>&1");
+        } catch (e: any) {
+          out = String(e.stdout || "") + String(e.stderr || "");
+        }
+        if (out.trim()) failures.push(engine + ":\n" + out.trim().slice(0, 1500));
+      }
+    } finally {
+      for (const [p, c] of original) fs.writeFileSync(path.join(dir, p), c);
+      sh("npx prisma generate");
+    }
+    expect(failures).toEqual([]);
+  }, 600_000);
 });

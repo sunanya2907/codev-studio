@@ -10,6 +10,7 @@ import JSZip from "jszip";
 import { saveAs } from "file-saver";
 import { buildPreviewHtml } from "@/lib/preview";
 import { assembleProject } from "@/lib/project";
+import { convertProject, type DbEngine } from "@/lib/db-engines";
 import { fetchBuildItem, followBuildJob } from "./followBuildJob";
 import { followVersionCheck } from "./versionCheck";
 import VersionsPanel, { type RestoredVersion } from "@/components/VersionsPanel";
@@ -1226,7 +1227,12 @@ export default function EditorClient({
 
   // Every file of the project (same set as Export ZIP): used by "Push to GitHub". One shared function (lib/project.ts)
   // builds it, so the ZIP, GitHub and the build sandbox always see exactly the same project.
-  const collectProjectFiles = () => assembleProject(buffers);
+  // the database the export is for (chosen in the Deploy window; PostgreSQL unless another one was picked there)
+  const [exportEngine, setExportEngine] = useState<DbEngine>("postgresql");
+  const collectProjectFiles = () => {
+    const p = assembleProject(buffers);
+    return exportEngine === "postgresql" ? p : { ...p, files: convertProject(p.files, exportEngine).files };
+  };
 
   // "Deploy live": the site goes live on the person's own Vercel + Neon accounts (components/DeployDialog.tsx)
   const openDeploy = () => {
@@ -1246,14 +1252,15 @@ export default function EditorClient({
   };
 
   // Export ZIP (Locked on Free Plan)
-  const handleExportZip = async () => {
+  const handleExportZip = async (engine: DbEngine = exportEngine) => {
     if (tier === "FREE") {
       setShowPricingModal(true);
       return;
     }
     const zip = new JSZip();
     // 1) to 3) scaffold, documents, generated code and the schema: assembled by lib/project.ts (same as Push to GitHub)
-    for (const f of assembleProject(buffers).files) zip.file(f.path, f.content);
+    const assembled = assembleProject(buffers).files;
+    for (const f of engine === "postgresql" ? assembled : convertProject(assembled, engine).files) zip.file(f.path, f.content);
     // 4) temporary trial keys: a short-lived token for THIS build (the real provider keys never leave the Build_Core server).
     //    It lets the exported site send test emails, ask the AI and take Stripe TEST payments until it expires.
     let trialNote = "";
@@ -1783,7 +1790,7 @@ export default function EditorClient({
               </button>
             )}
             <button
-              onClick={handleExportZip}
+              onClick={() => void handleExportZip("postgresql")}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition"
             >
               <Download className="w-3.5 h-3.5" />
@@ -2133,7 +2140,10 @@ export default function EditorClient({
           <GithubPush
             getFiles={() => collectProjectFiles().files}
             defaultName={p.appName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "my-app"}
-            onClose={() => setShowGithub(false)}
+            onClose={() => {
+              setShowGithub(false);
+              setExportEngine("postgresql");
+            }}
             onLocked={() => setShowPricingModal(true)}
           />
         );
@@ -2145,11 +2155,12 @@ export default function EditorClient({
           defaultName={collectProjectFiles().appName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "my-site"}
           onClose={() => setShowDeploy(false)}
           onLocked={() => setShowPricingModal(true)}
-          onGithub={() => {
+          onGithub={(engine) => {
+            setExportEngine(engine);
             setShowDeploy(false);
             openGithub();
           }}
-          onExportZip={() => void handleExportZip()}
+          onExportZip={(engine) => void handleExportZip(engine)}
         />
       )}
 

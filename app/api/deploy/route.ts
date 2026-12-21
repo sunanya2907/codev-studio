@@ -6,9 +6,9 @@ import { neonClient, isNeonRegion, DEFAULT_REGION } from "@/lib/deploy/neon";
 import { cleanSiteKeys, optionalSiteKeys, projectNameError, suggestProjectName } from "@/lib/deploy/plan";
 import { NEON_REGIONS } from "@/lib/deploy/neon";
 import { publicView, startDeploy } from "@/lib/deploy/service";
-import { checkPostgresUrl } from "@/lib/deploy/catalog";
+import { isDbEngine, type DbEngine } from "@/lib/db-engines";
 import { dbDeployStore } from "@/lib/deploy/store-db";
-import { deployer, failure, json, neonKeyFrom, readBody, tokenFrom, vercelAuthFrom, vercelFor } from "@/lib/deploy/route-helpers";
+import { databaseFrom, deployer, failure, filesFor, json, neonKeyFrom, readBody, tokenFrom, vercelAuthFrom, vercelFor } from "@/lib/deploy/route-helpers";
 import { hostAdapter, HOST_IDS, isHostId } from "@/lib/deploy/hosts";
 import { startHostDeploy } from "@/lib/deploy/host-service";
 
@@ -46,13 +46,9 @@ export async function POST(req: Request) {
     const nameError = projectNameError(projectName);
     if (nameError) return json({ error: nameError }, 400);
     // the database: one the person already has (any PostgreSQL URL), or a new one on Neon
-    const dbChoice = body.database as { mode?: unknown; url?: unknown } | undefined;
-    let database: { mode: "neon" } | { mode: "url"; url: string } = { mode: "neon" };
-    if (!existing && dbChoice?.mode === "url") {
-      const checked = checkPostgresUrl(dbChoice.url);
-      if ("error" in checked) return json({ error: checked.error }, 400);
-      database = { mode: "url", url: checked.url };
-    }
+    const dbPick = databaseFrom(existing ? {} : body, { allowSqlite: false, allowPrivate: false });
+    if ("error" in dbPick) return json({ error: dbPick.error }, 400);
+    const database = dbPick.database;
     const neonKey = database.mode === "neon" ? neonKeyFrom(body) : null;
     if (!existing && database.mode === "neon" && !neonKey) return json({ error: "Paste your Neon API key (console.neon.tech, Account settings, API keys), or use your own database URL." }, 400);
     const region = isNeonRegion(body.region) ? body.region : DEFAULT_REGION;
@@ -61,9 +57,11 @@ export async function POST(req: Request) {
     const adminEmail = typeof body.adminEmail === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.adminEmail.trim()) ? body.adminEmail.trim().toLowerCase() : who.email;
 
     const project = assembleProject({ spec: row.spec, qa: row.qa, flow: row.flow ?? "", frontend: row.frontend, backend: row.backend, database: row.database });
+    const forDb = filesFor(project.files, existing ? engineOf(existing) : dbPick.engine);
+    if ("error" in forDb) return json({ error: forDb.error }, 400);
     const origin = publicOrigin(req);
     const result = await startDeploy(
-      { userId: who.userId, historyId, files: project.files, projectName, region, teamId: vAuth.teamId ?? null, adminEmail, ownKeys: own.keys, database },
+      { userId: who.userId, historyId, files: forDb.files, projectName, region, teamId: vAuth.teamId ?? null, adminEmail, ownKeys: own.keys, database, dbEngine: dbPick.engine },
       {
         store: dbDeployStore,
         vercel: vercelFor(vAuth),
@@ -95,22 +93,20 @@ async function deployToHost(req: Request, who: Who, row: Row, body: Record<strin
   const nameError = projectNameError(projectName);
   if (nameError) return json({ error: nameError }, 400);
   const region = typeof body.region === "string" && host.regions.some((r) => r.id === body.region) ? body.region : host.regions[0].id;
-  const dbChoice = body.database as { mode?: unknown; url?: unknown } | undefined;
-  let database: { mode: "neon" } | { mode: "url"; url: string } = { mode: "neon" };
-  if (!existing && dbChoice?.mode === "url") {
-    const checked = checkPostgresUrl(dbChoice.url);
-    if ("error" in checked) return json({ error: checked.error }, 400);
-    database = { mode: "url", url: checked.url };
-  }
+  const dbPick = databaseFrom(existing ? {} : body, { allowSqlite: false, allowPrivate: false });
+  if ("error" in dbPick) return json({ error: dbPick.error }, 400);
+  const database = dbPick.database;
   const neonKey = !existing && database.mode === "neon" ? neonKeyFrom(body) : null;
   if (!existing && database.mode === "neon" && !neonKey) return json({ error: "Paste your Neon API key, or use your own database URL." }, 400);
   const own = cleanSiteKeys(body.keys);
   if (own.error) return json({ error: own.error }, 400);
   const adminEmail = typeof body.adminEmail === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.adminEmail.trim()) ? body.adminEmail.trim().toLowerCase() : who.email;
   const project = assembleProject({ spec: row.spec, qa: row.qa, flow: row.flow ?? "", frontend: row.frontend, backend: row.backend, database: row.database });
+  const forDb = filesFor(project.files, existing ? engineOf(existing) : dbPick.engine);
+  if ("error" in forDb) return json({ error: forDb.error }, 400);
   const origin = publicOrigin(req);
   const r = await startHostDeploy(
-    { userId: who.userId, historyId: row.id, files: project.files, projectName, region, neonRegion: isNeonRegion(body.neonRegion) ? body.neonRegion : DEFAULT_REGION, adminEmail, ownKeys: own.keys, database },
+    { userId: who.userId, historyId: row.id, files: forDb.files, projectName, region, neonRegion: isNeonRegion(body.neonRegion) ? body.neonRegion : DEFAULT_REGION, adminEmail, ownKeys: own.keys, database, dbEngine: dbPick.engine },
     {
       store: dbDeployStore,
       host,
@@ -124,4 +120,9 @@ async function deployToHost(req: Request, who: Who, row: Row, body: Record<strin
   );
   await logActivity(who.userId, "DEPLOY", `Deploy on ${hostId} ${r.firstDeploy ? "(first)" : "(update)"}: ${projectName} (${project.files.length} files)`, 0);
   return json({ deployment: publicView(r.record), adminEmail: r.firstDeploy ? adminEmail : null, adminPassword: r.adminPassword, firstDeploy: r.firstDeploy, repo: r.repo?.url ?? null });
+}
+
+/** The database a deployed site uses (kept with the deployment, so a later deploy converts the code the same way). */
+function engineOf(rec: { hostData?: Record<string, string> | null }): DbEngine {
+  return isDbEngine(rec.hostData?.dbEngine) ? rec.hostData.dbEngine : "postgresql";
 }

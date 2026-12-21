@@ -66,6 +66,8 @@ export type StartInput = {
   ownKeys: { key: string; value: string }[];
   /** the site's database: created on Neon (default), or any PostgreSQL the person pasted (checked with checkPostgresUrl) */
   database?: { mode: "neon" } | { mode: "url"; url: string };
+  /** the database kind of a pasted URL (lib/db-engines.ts); kept so later deploys convert the code the same way */
+  dbEngine?: string;
 };
 
 export type StartResult = { record: DeployRecord; adminPassword: string | null; firstDeploy: boolean };
@@ -113,6 +115,7 @@ export async function startDeploy(input: StartInput, deps: DeployDeps): Promise<
       projectName: project.name,
       provider: "vercel",
       vercelProjectId: project.id,
+      hostData: { dbEngine: input.dbEngine ?? "postgresql" },
       vercelTeamId: input.teamId ?? null,
       neonProjectId: db.projectId,
       region,

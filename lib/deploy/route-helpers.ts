@@ -62,3 +62,5 @@ export function failure(e: unknown, route: string): NextResponse {
   void reportError(e, { source: "server", route, method: "POST" });
   return json({ error: "The deploy step failed. Please try again." }, 500);
 }
+
+export { databaseFrom, filesFor } from "@/lib/deploy/database-choice";

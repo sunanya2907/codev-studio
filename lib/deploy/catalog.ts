@@ -196,12 +196,12 @@ export const DATABASES: readonly DbOption[] = [
     ready: true,
     covers: "Supabase, Neon, AWS RDS / Aurora, Google Cloud SQL, Azure, DigitalOcean, Railway, Render, Aiven, Timescale, your own server",
   },
-  { id: "supabase", name: "Create a PostgreSQL on Supabase", engine: "postgresql", mode: "create", ready: false, note: "Coming next. Today: paste its URL (Supabase, Project Settings, Database)." },
-  { id: "mysql", name: "MySQL / MariaDB", engine: "mysql", mode: "url", ready: false, covers: "PlanetScale, TiDB, AWS RDS MySQL, Hostinger MySQL, your own server", note: "Coming: the schema and code are converted and checked against a real MySQL." },
-  { id: "sqlserver", name: "Microsoft SQL Server / Azure SQL", engine: "sqlserver", mode: "url", ready: false, note: "Coming: converted and checked against a real SQL Server." },
-  { id: "cockroachdb", name: "CockroachDB", engine: "cockroachdb", mode: "url", ready: false, note: "Coming." },
-  { id: "mongodb", name: "MongoDB / Atlas", engine: "mongodb", mode: "url", ready: false, note: "Coming last: it needs different IDs and queries in the code." },
-  { id: "sqlite", name: "SQLite (a file)", engine: "sqlite", mode: "url", ready: false, note: "Coming, for VPS hosting only (serverless hosts have no permanent disk)." },
+  { id: "supabase", name: "Supabase (PostgreSQL)", engine: "postgresql", mode: "url", ready: true, note: "Paste its connection string (Supabase, Project Settings, Database)." },
+  { id: "mysql", name: "MySQL / MariaDB", engine: "mysql", mode: "url", ready: true, covers: "PlanetScale, TiDB, AWS RDS MySQL, Hostinger MySQL, your own server", note: "The schema and the code are converted by Build_Core and checked by Prisma." },
+  { id: "sqlserver", name: "Microsoft SQL Server / Azure SQL", engine: "sqlserver", mode: "url", ready: true, note: "Converted by Build_Core and checked by Prisma; fixed lists are stored as text." },
+  { id: "cockroachdb", name: "CockroachDB", engine: "cockroachdb", mode: "url", ready: true, note: "Converted by Build_Core and checked by Prisma." },
+  { id: "mongodb", name: "MongoDB / Atlas", engine: "mongodb", mode: "url", ready: true, note: "Converted by Build_Core and checked by Prisma; needs a replica set (every Atlas cluster has one)." },
+  { id: "sqlite", name: "SQLite (a file)", engine: "sqlite", mode: "url", ready: true, note: "Only on a VPS or a Node.js panel (serverless hosts have no permanent disk)." },
 ];
 
 export const hostById = (id: unknown) => HOSTS.find((h) => h.id === id) ?? null;
@@ -225,7 +225,7 @@ export function checkPostgresUrl(raw: unknown, opts: { allowPrivate?: boolean } 
     return { error: "This is not a connection URL. It starts with postgresql:// (your database provider shows it as \"connection string\")." };
   }
   if (u.protocol !== "postgresql:" && u.protocol !== "postgres:") {
-    if (/^mysql|^mariadb|^sqlserver|^mongodb/.test(u.protocol)) return { error: "This is not a PostgreSQL URL. That database type is coming soon; for now use PostgreSQL." };
+    if (/^mysql|^mariadb|^sqlserver|^mongodb/.test(u.protocol)) return { error: "This is not a PostgreSQL URL: choose its database type (MySQL, SQL Server, MongoDB ...) in the list first." };
     return { error: "The URL must start with postgresql://" };
   }
   if (!u.hostname) return { error: "The connection URL has no server name." };

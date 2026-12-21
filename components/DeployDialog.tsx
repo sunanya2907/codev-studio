@@ -5,11 +5,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, Copy, ExternalLink, Globe, Loader2, Rocket, X, XCircle } from "lucide-react";
 import { DATABASES, HOSTS, type Host } from "@/lib/deploy/catalog";
+import { DB_ENGINES, ENGINE_INFO, type DbEngine } from "@/lib/db-engines";
 
 type Check = { name: string; ok: boolean; detail: string };
 type DnsRecord = { type: string; name: string; value: string; why: string };
 type DomainState = { name: string; verified: boolean; configured: boolean; records: DnsRecord[]; checkedAt: string };
-type Kit = { host: { id: string; name: string; url: string }; steps: string[]; env: string; adminEmail: string; adminPassword: string; notes: string[] };
+type Kit = { host: { id: string; name: string; url: string }; steps: string[]; env: string; adminEmail: string; adminPassword: string; notes: string[]; conversion?: { engine: DbEngine; name: string; changed: string[] } | null };
 type Deployment = {
   id: string;
   projectName: string;
@@ -47,10 +48,11 @@ export default function DeployDialog({
   defaultName: string;
   onClose: () => void;
   onLocked: () => void;
-  onGithub: () => void;
-  onExportZip: () => void;
+  onGithub: (engine: DbEngine) => void;
+  onExportZip: (engine: DbEngine) => void;
 }) {
   const [loading, setLoading] = useState(true);
+  const [dbEngine, setDbEngine] = useState<DbEngine>("postgresql");
   const [hostId, setHostId] = useState("");
   const [guided, setGuided] = useState(false);
   const [dbMode, setDbMode] = useState<"neon" | "url" | "bundled">("neon");
@@ -133,7 +135,7 @@ export default function DeployDialog({
     setError("");
     setBusy(true);
     setBuildLog([]);
-    const database = dep ? undefined : dbMode === "url" ? { mode: "url", url: dbUrl } : { mode: "neon" };
+    const database = dep ? undefined : dbMode === "url" ? { mode: "url", url: dbUrl, engine: dbEngine } : { mode: "neon" };
     const other = hostId !== "vercel";
     const r = await post("/api/deploy", {
       historyId,
@@ -172,7 +174,7 @@ export default function DeployDialog({
   const makeKit = async () => {
     setError("");
     setBusy(true);
-    const database = dbMode === "url" ? { mode: "url", url: dbUrl } : dbMode === "bundled" ? { mode: "bundled" } : { mode: "neon" };
+    const database = dbMode === "url" ? { mode: "url", url: dbUrl, engine: dbEngine } : dbMode === "bundled" ? { mode: "bundled" } : { mode: "neon" };
     const r = await post("/api/deploy/kit", { historyId, host: hostId, database, neonKey: dbMode === "neon" ? neonKey : undefined, region, siteUrl, adminEmail, keys });
     setBusy(false);
     if (!r.ok) {
@@ -272,8 +274,10 @@ export default function DeployDialog({
                   setEnvCopied(true);
                 }}
                 onMake={() => void makeKit()}
-                onGithub={onGithub}
-                onExportZip={onExportZip}
+                onGithub={() => onGithub(kit?.conversion?.engine ?? "postgresql")}
+                onExportZip={() => onExportZip(kit?.conversion?.engine ?? "postgresql")}
+                dbEngine={dbEngine}
+                setDbEngine={setDbEngine}
               />
             ) : (
             <>
@@ -375,7 +379,7 @@ export default function DeployDialog({
 
             {!dep && (
               <>
-                <DatabaseChoice mode={dbMode} setMode={setDbMode} url={dbUrl} setUrl={setDbUrl} neonKey={neonKey} setNeonKey={setNeonKey} allowBundled={false} />
+                <DatabaseChoice mode={dbMode} setMode={setDbMode} url={dbUrl} setUrl={setDbUrl} neonKey={neonKey} setNeonKey={setNeonKey} allowBundled={false} engine={dbEngine} setEngine={setDbEngine} allowSqlite={false} />
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="deploy-name" className="text-xs font-semibold text-slate-300">Site name</label>
@@ -548,8 +552,20 @@ function HostPicker({ onPick }: { onPick: (id: string, guided: boolean) => void 
   );
 }
 
-function DatabaseChoice(p: { mode: "neon" | "url" | "bundled"; setMode: (m: "neon" | "url" | "bundled") => void; url: string; setUrl: (s: string) => void; neonKey: string; setNeonKey: (s: string) => void; allowBundled: boolean }) {
+function DatabaseChoice(p: {
+  mode: "neon" | "url" | "bundled";
+  setMode: (m: "neon" | "url" | "bundled") => void;
+  url: string;
+  setUrl: (s: string) => void;
+  neonKey: string;
+  setNeonKey: (s: string) => void;
+  allowBundled: boolean;
+  engine: DbEngine;
+  setEngine: (e: DbEngine) => void;
+  allowSqlite: boolean;
+}) {
   const soon = DATABASES.filter((d) => !d.ready);
+  const engines = DB_ENGINES.filter((e) => e !== "sqlite" || p.allowSqlite);
   return (
     <fieldset className="space-y-2">
       <legend className="text-xs font-semibold text-slate-300">Database</legend>
@@ -565,7 +581,7 @@ function DatabaseChoice(p: { mode: "neon" | "url" | "bundled"; setMode: (m: "neo
       </label>
       <label className="flex items-start gap-2 text-xs text-slate-300">
         <input type="radio" name="deploy-db" checked={p.mode === "url"} onChange={() => p.setMode("url")} className="mt-0.5" />
-        <span>My own PostgreSQL: {DATABASES.find((d) => d.id === "postgres-url")?.covers}</span>
+        <span>My own database (PostgreSQL, MySQL / MariaDB, SQL Server, CockroachDB, MongoDB{p.allowSqlite ? ", SQLite" : ""})</span>
       </label>
       {p.mode === "neon" && (
         <div>
@@ -578,12 +594,27 @@ function DatabaseChoice(p: { mode: "neon" | "url" | "bundled"; setMode: (m: "neo
       )}
       {p.mode === "url" && (
         <div>
+          <label htmlFor="deploy-db-engine" className="text-xs font-semibold text-slate-300">Database type</label>
+          <select id="deploy-db-engine" value={p.engine} onChange={(e) => p.setEngine(e.target.value as DbEngine)} className={input}>
+            {engines.map((e) => (
+              <option key={e} value={e}>{ENGINE_INFO[e].name}</option>
+            ))}
+          </select>
+          {p.engine !== "postgresql" && (
+            <p className="mt-1 text-[11px] text-amber-200/90">
+              The site was built and tested on PostgreSQL; Build_Core converts it for {ENGINE_INFO[p.engine].name} and Prisma checks the result. {ENGINE_INFO[p.engine].note}
+            </p>
+          )}
+        </div>
+      )}
+      {p.mode === "url" && (
+        <div>
           <label htmlFor="deploy-db-url" className="text-xs font-semibold text-slate-300">Connection URL</label>
-          <input id="deploy-db-url" type="password" value={p.url} onChange={(e) => p.setUrl(e.target.value)} placeholder="postgresql://user:password@host:5432/dbname" autoComplete="off" spellCheck={false} className={input} />
+          <input id="deploy-db-url" type="password" value={p.url} onChange={(e) => p.setUrl(e.target.value)} placeholder={ENGINE_INFO[p.engine].example} autoComplete="off" spellCheck={false} className={input} />
           <p className="mt-1 text-[11px] text-slate-500">Your provider shows it as &quot;connection string&quot;. It goes to your host as a secret setting and is never saved by Build_Core.</p>
         </div>
       )}
-      <p className="text-[11px] text-slate-500">Coming: {soon.map((d) => d.name).join(", ")}.</p>
+      {soon.length > 0 && <p className="text-[11px] text-slate-500">Coming: {soon.map((d) => d.name).join(", ")}.</p>}
     </fieldset>
   );
 }
@@ -614,6 +645,8 @@ function KitPanel(p: {
   onMake: () => void;
   onGithub: () => void;
   onExportZip: () => void;
+  dbEngine: DbEngine;
+  setDbEngine: (e: DbEngine) => void;
 }) {
   if (p.kit) {
     return (
@@ -664,7 +697,7 @@ function KitPanel(p: {
         {p.host.covers && <p className="text-[11px] text-slate-400">{p.host.covers}</p>}
         <p className="text-[11px] text-slate-500">{p.host.cost}{p.host.planned ? " · one-click deploy for this host is coming; for now Build_Core makes your settings and steps." : ""}</p>
       </div>
-      <DatabaseChoice mode={p.dbMode} setMode={p.setDbMode} url={p.dbUrl} setUrl={p.setDbUrl} neonKey={p.neonKey} setNeonKey={p.setNeonKey} allowBundled={p.host.id === "vps"} />
+      <DatabaseChoice mode={p.dbMode} setMode={p.setDbMode} url={p.dbUrl} setUrl={p.setDbUrl} neonKey={p.neonKey} setNeonKey={p.setNeonKey} allowBundled={p.host.id === "vps"} engine={p.dbEngine} setEngine={p.setDbEngine} allowSqlite={p.host.id === "vps" || p.host.id === "node-panel"} />
       {p.dbMode === "neon" && p.regions.length > 0 && (
         <div>
           <label htmlFor="kit-region" className="text-xs font-semibold text-slate-300">Database region</label>
