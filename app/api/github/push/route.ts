@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
+import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { auth } from "@/auth";
 import { getBillingState } from "@/lib/tokens";
 import { logActivity } from "@/lib/activity";
@@ -36,6 +38,8 @@ export async function POST(req: Request) {
   try {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+    const lim = await rateLimit(`export:user:${session.user.id}`, LIMITS.exportPerUser);
+    if (!lim.ok) return tooManyRequests(lim);
 
     const user = await getBillingState(session.user.id);
     if (!user) return NextResponse.json({ error: "User not found." }, { status: 404 });
@@ -48,7 +52,7 @@ export async function POST(req: Request) {
 
     let body: Record<string, unknown>;
     try {
-      body = await req.json();
+      body = await readJsonBody(req);
     } catch {
       return NextResponse.json({ error: "Invalid request (the project may be too large)." }, { status: 400 });
     }
@@ -99,7 +103,7 @@ export async function POST(req: Request) {
       const msg = /already exists/i.test(why)
         ? `You already have a repository named "${repoName}". Pick another name.`
         : created.status === 403 || created.status === 404
-          ? "This token is not allowed to create repositories. Create a classic token with the \"repo\" permission ticked."
+          ? "This token is not allowed to create repositories. Use a fine-grained token with \"Administration\" and \"Contents\" set to \"Read and write\" (or a classic token with \"repo\")."
           : `GitHub could not create the repository: ${why}`;
       return NextResponse.json({ error: msg }, { status: 400 });
     }

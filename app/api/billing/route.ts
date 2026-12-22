@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { TIER_RANK, TIER_TOKENS, type Tier, MAX_TOPUP } from "@/lib/plans";
@@ -75,7 +76,7 @@ export async function POST(req: Request) {
 
     let body: { action?: unknown; plan?: unknown; extraTokens?: unknown };
     try {
-      body = await req.json();
+      body = await readJsonBody(req);
     } catch {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }

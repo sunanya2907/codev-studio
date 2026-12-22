@@ -361,7 +361,7 @@ export default function DeployDialog({
                       <label htmlFor="deploy-github-token" className="text-xs font-semibold text-slate-300">GitHub token (the code goes to a new repository in your account)</label>
                       <input id="deploy-github-token" type="password" value={githubToken} onChange={(e) => setGithubToken(e.target.value)} autoComplete="off" spellCheck={false} className={input} />
                       <p className="text-[11px] text-slate-500">
-                        <a href="https://github.com/settings/tokens/new?scopes=repo&description=Build_Core" target="_blank" rel="noreferrer" className="text-cyan-300 underline">Create a classic token with &quot;repo&quot;</a>. {h.name} must be allowed to read your GitHub repositories (connect GitHub in {h.name} once).
+                        <a href="https://github.com/settings/personal-access-tokens/new?name=Build_Core&expires_in=7" target="_blank" rel="noreferrer" className="text-cyan-300 underline">Create a fine-grained token</a> (All repositories; Administration and Contents: Read and write), or a <a href="https://github.com/settings/tokens/new?scopes=repo&description=Build_Core" target="_blank" rel="noreferrer" className="text-cyan-300 underline">classic token with &quot;repo&quot;</a>. {h.name} must be allowed to read your GitHub repositories (connect GitHub in {h.name} once).
                       </p>
                       {!dep && (
                         <label className="flex items-center gap-2 text-xs text-slate-300">

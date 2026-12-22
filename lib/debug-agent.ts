@@ -292,5 +292,7 @@ export function isDebugAdmin(email?: string | null): boolean {
   if (!email) return false;
   const list = (process.env.ADMIN_EMAILS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   if (list.length) return list.includes(email.toLowerCase());
-  return process.env.NODE_ENV !== "production";
+  // No ADMIN_EMAILS: only a local "npm run dev" treats a signed-in person as admin. A preview or test deployment
+  // (NODE_ENV "test", or anything not "development") gets no admins, rather than making everyone one.
+  return process.env.NODE_ENV === "development";
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { MAX_ATTEMPTS, codeMatches, isExpired, normalizeCode } from "@/lib/verify-core";
@@ -17,7 +18,7 @@ export async function POST(req: Request) {
 
     let body: { code?: unknown };
     try {
-      body = await req.json();
+      body = await readJsonBody(req);
     } catch {
       return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     }

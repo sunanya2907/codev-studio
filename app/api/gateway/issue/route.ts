@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
+import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/debug-agent";
@@ -15,7 +17,9 @@ export async function POST(req: Request) {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
     const userId = session.user.id;
-    const body = (await req.json().catch(() => null)) as { historyId?: unknown } | null;
+    const lim = await rateLimit(`export:user:${userId}`, LIMITS.exportPerUser);
+    if (!lim.ok) return tooManyRequests(lim);
+    const body = (await readJsonBody(req).catch(() => null)) as { historyId?: unknown } | null;
     const historyId = typeof body?.historyId === "string" ? body.historyId : "";
     if (!historyId) return NextResponse.json({ error: "Missing build id." }, { status: 400 });
 

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { raiseBalanceTo } from "@/lib/tokens";
 import { MAX_TOPUP, PLAN_DURATION_DAYS, TIER_RANK, TIER_TOKENS, type Tier } from "@/lib/plans";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -39,10 +40,10 @@ export async function grantRazorpayPayment(args: {
           data: {
             tier: upgrading ? plan : user.tier,
             planExpiresAt: upgrading ? expires : user.planExpiresAt,
-            tokenBalance: Math.max(user.tokenBalance, TIER_TOKENS[plan]),
             tokenPeriodStart: now,
           },
         });
+        await raiseBalanceTo(tx, userId, TIER_TOKENS[plan]);
       } else {
         const count = Math.floor(Number(notes!.tokens));
         if (!Number.isFinite(count) || count < 1 || count > MAX_TOPUP) return;

@@ -94,3 +94,13 @@ export async function refundTokens(userId: string, cost: number): Promise<void> 
     .update({ where: { id: userId }, data: { tokenBalance: { increment: cost } } })
     .catch((err: unknown) => console.error("TOKEN REFUND FAILED:", err));
 }
+
+/**
+ * Raises a balance to at least `allowance` (a plan refill) without ever lowering it. One conditional write, never
+ * "read the balance, then write max(old, allowance)": a build that reserved tokens between that read and write would
+ * have its deduction overwritten. `client` is the database or an open transaction.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function raiseBalanceTo(client: any, userId: string, allowance: number): Promise<void> {
+  await client.user.updateMany({ where: { id: userId, tokenBalance: { lt: allowance } }, data: { tokenBalance: allowance } });
+}

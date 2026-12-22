@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readTextBody } from "@/lib/body-limit";
 import { auth } from "@/auth";
 import { reportError } from "@/lib/debug-agent";
 
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     if (limited(ip)) return NextResponse.json({ ok: false }, { status: 429 });
 
-    const raw = await req.text();
+    const raw = await readTextBody(req);
     if (raw.length > 20_000) return NextResponse.json({ ok: false }, { status: 413 });
     const body = JSON.parse(raw) as Record<string, unknown>;
     const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");

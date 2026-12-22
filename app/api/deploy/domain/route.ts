@@ -1,4 +1,5 @@
 import { logActivity } from "@/lib/activity";
+import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { checkDomain, connectDomain, publicView } from "@/lib/deploy/service";
 import { dbDeployStore } from "@/lib/deploy/store-db";
 import { deployer, failure, json, readBody, tokenFrom, vercelAuthFrom, vercelFor } from "@/lib/deploy/route-helpers";
@@ -14,6 +15,8 @@ export async function POST(req: Request) {
   try {
     const who = await deployer();
     if (!who.ok) return who.res;
+    const lim = await rateLimit(`export:user:${who.userId}`, LIMITS.exportPerUser);
+    if (!lim.ok) return tooManyRequests(lim);
     const body = await readBody(req);
     const id = typeof body?.id === "string" ? body.id : "";
     const rec = id ? await dbDeployStore.get(who.userId, id) : null;

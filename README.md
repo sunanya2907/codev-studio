@@ -320,6 +320,26 @@ goes Building -> Live with three green checks, the site opens and /admin/login w
 a domain you own -> the A or CNAME record is shown, "Check again" turns it to Working after the DNS change. Pick "Any VPS" ->
 the kit shows the .env block and the docker compose steps.
 
+## Studio security (Phase 5)
+
+- **Rate limits shared by every server** (table `RateLimit`, `lib/rate-limit.ts`). Password sign-in: 10 tries per email and
+  40 per address in 15 minutes. New accounts: 5 per address per hour (each gets free tokens). Per person per hour: 40 free AI
+  calls (questions, prompt improvement), 120 voice calls, 10 tester-code tries (30 per address), 20 checkouts, 30
+  exports (GitHub push, deploy, deploy kit, trial keys), 60 builds/customizations. Over the limit: HTTP 429 with
+  `Retry-After`. Each `/api/debug/run` cron call deletes finished windows. The older per-instance limit in `proxy.ts`
+  (120 requests a minute per address) stays as a first layer.
+- **Request size limits** (`lib/body-limit.ts`): 64 KB by default, 2.5 MB for builds/customizations, 4.5 MB for GitHub push,
+  512 KB for payment webhooks. `proxy.ts` answers 413 to a larger Content-Length, and routes stop reading a streamed body at the
+  same limit.
+- **Plan refills** (Stripe and Razorpay) raise the balance with one conditional write, so a build that reserves tokens at the
+  same moment is never undone.
+- **Admins**: with `ADMIN_EMAILS` empty, only a local `npm run dev` treats signed-in people as admins. Every deployment
+  (production, preview, test) needs `ADMIN_EMAILS`.
+- **GitHub tokens**: the studio suggests a fine-grained token (All repositories; Administration and Contents: Read and write;
+  7-day expiry). A classic `repo` token still works.
+
+No new settings. After pulling this, run `npx prisma db push` once (new table `RateLimit`).
+
 ## Quality gates
 
 | Command | What it checks |

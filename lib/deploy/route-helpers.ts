@@ -1,4 +1,5 @@
 import "server-only";
+import { readJsonBody } from "@/lib/body-limit";
 // Shared by the /api/deploy routes: who is asking, may they deploy, and turning provider errors into clear answers.
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
@@ -21,9 +22,7 @@ export async function deployer(): Promise<{ ok: true; userId: string; email: str
 }
 
 export async function readBody(req: Request, max = 20_000): Promise<Record<string, unknown> | null> {
-  const len = Number(req.headers.get("content-length") || 0);
-  if (len > max) return null;
-  const b = await req.json().catch(() => null);
+  const b = await readJsonBody(req, max).catch(() => null);
   return b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : null;
 }
 

@@ -26,6 +26,7 @@ import { TIER_TOKENS } from "@/lib/plans";
 const AUTH_ERRORS: Record<string, string> = {
   CredentialsSignin: "Incorrect email or password. If you signed up with Google, use the Google button instead.",
   password_too_short: "New accounts need a password of at least 8 characters.",
+  too_many_attempts: "Too many sign-in attempts. Please wait 15 minutes and try again.",
   OAuthAccountNotLinked:
     "This email is already registered with a different sign-in method. Please sign in the way you first signed up.",
   AccessDenied: "Access denied.",

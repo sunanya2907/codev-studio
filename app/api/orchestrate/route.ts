@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
+import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -48,7 +50,7 @@ export async function POST(req: Request) {
 
     let body: Record<string, unknown>;
     try {
-      body = await req.json();
+      body = await readJsonBody(req);
     } catch {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }
@@ -68,6 +70,9 @@ export async function POST(req: Request) {
     }
 
     // Also applies the monthly token refill if this user's period has ended.
+    // builds and customizations also cost tokens; this stops a runaway client or script
+    const lim = await rateLimit(`build:user:${session.user.id}`, LIMITS.buildPerUser);
+    if (!lim.ok) return tooManyRequests(lim);
     const user = await getBillingState(session.user.id);
 
     if (!user) {

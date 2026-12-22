@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readTextBody } from "@/lib/body-limit";
 import { reportError } from "@/lib/debug-agent";
 import { verifyWebhookSignature } from "@/lib/razorpay";
 import { grantRazorpayPayment } from "@/lib/razorpay-grant";
@@ -9,7 +10,12 @@ export async function POST(req: Request) {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
   if (!secret) return NextResponse.json({ error: "Webhook not configured." }, { status: 501 });
 
-  const rawBody = await req.text();
+  let rawBody: string;
+  try {
+    rawBody = await readTextBody(req);
+  } catch {
+    return NextResponse.json({ error: "Request too large." }, { status: 413 });
+  }
   if (!verifyWebhookSignature(rawBody, req.headers.get("x-razorpay-signature"), secret)) {
     return NextResponse.json({ error: "Invalid signature." }, { status: 400 });
   }

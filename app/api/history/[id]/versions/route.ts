@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { STANDARD_PRICE_LABEL } from "@/lib/plans";
@@ -55,7 +56,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const who = await owner();
   if (who instanceof NextResponse) return who;
   const historyId = (await params).id.slice(0, 64);
-  const body = (await req.json().catch(() => null)) as { action?: string; number?: number } | null;
+  const body = (await readJsonBody(req).catch(() => null)) as { action?: string; number?: number } | null;
   try {
     if (body?.action === "undo") return NextResponse.json({ version: full(await undo(versionStore, historyId, who.userId)) });
     if (body?.action === "restore" && Number.isInteger(body.number)) return NextResponse.json({ version: full(await restore(versionStore, historyId, who.userId, body.number as number)) });

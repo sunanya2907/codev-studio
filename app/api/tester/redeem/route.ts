@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
+import { LIMITS, rateLimitAll, clientIpOf, tooManyRequests } from "@/lib/rate-limit";
 import { auth } from "@/auth";
 import { redeemInvite } from "@/lib/tester";
 import { logActivity } from "@/lib/activity";
@@ -7,10 +9,16 @@ export async function POST(req: Request) {
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+  // guessing tester codes: limited per person and per address
+  const lim = await rateLimitAll([
+    [`tester:user:${userId}`, LIMITS.testerRedeemPerUser],
+    [`tester:ip:${clientIpOf(req.headers)}`, LIMITS.testerRedeemPerIp],
+  ]);
+  if (!lim.ok) return tooManyRequests(lim);
 
   let body: { code?: unknown };
   try {
-    body = await req.json();
+    body = await readJsonBody(req);
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }

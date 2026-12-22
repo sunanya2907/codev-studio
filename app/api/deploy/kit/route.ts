@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { logActivity } from "@/lib/activity";
 import { issueTrialToken, publicOrigin } from "@/lib/gateway";
 import { hostById } from "@/lib/deploy/catalog";
@@ -19,6 +20,8 @@ export async function POST(req: Request) {
   try {
     const who = await deployer();
     if (!who.ok) return who.res;
+    const lim = await rateLimit(`export:user:${who.userId}`, LIMITS.exportPerUser);
+    if (!lim.ok) return tooManyRequests(lim);
     const body = await readBody(req);
     if (!body) return json({ error: "Invalid request." }, 400);
     const historyId = typeof body.historyId === "string" ? body.historyId : "";

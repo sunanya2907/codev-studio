@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
 import { db } from "@/lib/db";
 import { adminGuard } from "@/lib/admin";
 import { logAdminAction } from "@/lib/activity";
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
   if (g.res) return g.res;
   let body: Record<string, unknown>;
   try {
-    body = await req.json();
+    body = await readJsonBody(req);
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }

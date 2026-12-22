@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { raiseBalanceTo } from "@/lib/tokens";
 import { MAX_TOPUP, TIER_RANK, TIER_TOKENS, type Tier } from "@/lib/plans";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -40,12 +41,12 @@ async function applyEvent(tx: any, event: StripeEvent) {
           data: {
             tier: plan,
             planExpiresAt: null,
-            tokenBalance: Math.max(user.tokenBalance, TIER_TOKENS[plan as Tier]),
             tokenPeriodStart: new Date(),
             stripeCustomerId: idOf(obj.customer) ?? user.stripeCustomerId,
             stripeSubscriptionId: idOf(obj.subscription) ?? user.stripeSubscriptionId,
           },
         });
+        await raiseBalanceTo(tx, user.id, TIER_TOKENS[plan as Tier]);
       } else if (obj.mode === "payment" && obj.metadata?.kind === "tokens") {
         if (obj.payment_status !== "paid") return; // async methods: wait for async_payment_succeeded
         const count = Math.floor(Number(obj.metadata?.tokens));
@@ -68,11 +69,9 @@ async function applyEvent(tx: any, event: StripeEvent) {
       if (!user || !isPaidTier(user.tier)) return;
       await tx.user.update({
         where: { id: user.id },
-        data: {
-          tokenBalance: Math.max(user.tokenBalance, TIER_TOKENS[user.tier as Tier]),
-          tokenPeriodStart: new Date(),
-        },
+        data: { tokenPeriodStart: new Date() },
       });
+      await raiseBalanceTo(tx, user.id, TIER_TOKENS[user.tier as Tier]);
       return;
     }
 
@@ -95,14 +94,9 @@ async function applyEvent(tx: any, event: StripeEvent) {
         const upgrading = TIER_RANK[plan as Tier] > TIER_RANK[user.tier as Tier];
         await tx.user.update({
           where: { id: user.id },
-          data: {
-            tier: plan,
-            stripeSubscriptionId: obj.id,
-            ...(upgrading
-              ? { tokenBalance: Math.max(user.tokenBalance, TIER_TOKENS[plan as Tier]) }
-              : {}),
-          },
+          data: { tier: plan, stripeSubscriptionId: obj.id },
         });
+        if (upgrading) await raiseBalanceTo(tx, user.id, TIER_TOKENS[plan as Tier]);
       }
       return;
     }

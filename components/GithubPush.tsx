@@ -128,21 +128,30 @@ export default function GithubPush({
                 type="password"
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
-                placeholder="ghp_..."
+                placeholder="github_pat_... or ghp_..."
                 autoComplete="off"
                 spellCheck={false}
                 className="mt-1 w-full rounded-lg bg-[#0B0F19] border border-slate-700 focus:border-violet-500 outline-none px-3 py-2 text-base sm:text-sm text-white placeholder-slate-600"
               />
               <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
                 <a
+                  href="https://github.com/settings/personal-access-tokens/new?name=Build_Core&expires_in=7"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-violet-300 underline"
+                >
+                  Create a fine-grained token
+                </a>{" "}
+                (safest: it can do only what you allow, and it expires in 7 days): choose &quot;All repositories&quot;, then under Repository permissions set &quot;Administration&quot; and &quot;Contents&quot; to &quot;Read and write&quot;. Or{" "}
+                <a
                   href="https://github.com/settings/tokens/new?scopes=repo&description=Build_Core"
                   target="_blank"
                   rel="noreferrer"
                   className="text-violet-300 underline"
                 >
-                  Create a token here
+                  a classic token with &quot;repo&quot;
                 </a>{" "}
-                (one click: scroll down and press &quot;Generate token&quot;, the &quot;repo&quot; box is already ticked), then paste it. It is used for this push only and is never saved.
+                (one click, but it can reach every repository you have). It is used for this push only and is never saved.
               </p>
             </div>
             <div>

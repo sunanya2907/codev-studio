@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
+import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { AiNotConfiguredError, AiUnavailableError, aiConfigured, generateText } from "@/lib/ai";
@@ -54,6 +56,8 @@ export async function POST(req: Request) {
     const session = await auth();
     const userId = session?.user?.id;
     if (!userId) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+    const lim = await rateLimit(`voice:user:${userId}`, LIMITS.voicePerUser);
+    if (!lim.ok) return tooManyRequests(lim);
 
     let body: {
       sessionId?: unknown;
@@ -64,7 +68,7 @@ export async function POST(req: Request) {
       context?: unknown;
     };
     try {
-      body = await req.json();
+      body = await readJsonBody(req);
     } catch {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }

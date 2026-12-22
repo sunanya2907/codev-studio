@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readTextBody } from "@/lib/body-limit";
 import { reportError } from "@/lib/debug-agent";
 import { verifyStripeSignature } from "@/lib/stripe";
 import { processStripeEvent, type StripeEvent } from "@/lib/stripe-webhook";
@@ -13,7 +14,12 @@ export async function POST(req: Request) {
   }
 
   // The signature is computed over the RAW body, so read it as text (not req.json()).
-  const rawBody = await req.text();
+  let rawBody: string;
+  try {
+    rawBody = await readTextBody(req);
+  } catch {
+    return NextResponse.json({ error: "Request too large." }, { status: 413 });
+  }
   if (!verifyStripeSignature(rawBody, req.headers.get("stripe-signature"), secret)) {
     return NextResponse.json({ error: "Invalid signature." }, { status: 400 });
   }

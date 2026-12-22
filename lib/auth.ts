@@ -5,6 +5,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import type { Adapter } from "next-auth/adapters";
 import { db } from "@/lib/db";
 import bcrypt from "bcryptjs";
+import { clientIpOf, loginAllowed, signupAllowed } from "@/lib/rate-limit";
 import { verificationEnabled } from "@/lib/email-verify";
 import { logLogin } from "@/lib/activity";
 
@@ -48,6 +49,10 @@ const adapter: Adapter = {
 class PasswordTooShortError extends CredentialsSignin {
   code = "password_too_short";
 }
+// Too many tries for this email or from this address (lib/rate-limit.ts): stops password guessing and mass sign-ups.
+class TooManyAttemptsError extends CredentialsSignin {
+  code = "too_many_attempts";
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter,
@@ -67,7 +72,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         const email =
           typeof credentials?.email === "string"
             ? credentials.email.trim().toLowerCase()
@@ -79,6 +84,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // (Throwing a plain Error here shows up in the browser as "Configuration".)
         if (!email || !password) return null;
 
+        const ip = clientIpOf(request.headers);
+        if (!(await loginAllowed(email, ip)).ok) throw new TooManyAttemptsError();
+
         const user = await db.user.findUnique({ where: { email } });
 
         // Unknown email => create the account (sign-up).
@@ -86,6 +94,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (password.length < MIN_PASSWORD_LENGTH) {
             throw new PasswordTooShortError();
           }
+          // each new account gets free tokens: a few sign-ups per address and hour
+          if (!(await signupAllowed(ip)).ok) throw new TooManyAttemptsError();
           const hashedPassword = await bcrypt.hash(password, 10);
           const created = await db.user.create({
             data: {

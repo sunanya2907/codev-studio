@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { bodyLimitFor, declaredTooLarge } from "@/lib/body-limit";
 
 /**
  * Anti-scraping / anti-cloning gate (Next.js 16 "proxy", formerly "middleware").
@@ -51,6 +52,11 @@ const deny = (status: number, msg: string) =>
 
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // Body size first, webhooks included (the routes also stop reading at the same limit: lib/body-limit.ts).
+  if (pathname.startsWith("/api/") && declaredTooLarge(req.headers, bodyLimitFor(pathname))) {
+    return deny(413, "Request too large");
+  }
 
   if (EXEMPT_PREFIXES.some((p) => pathname.startsWith(p))) return NextResponse.next();
 

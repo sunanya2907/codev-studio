@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { runDebugAgent } from "@/lib/debug-agent";
+import { pruneRateLimits } from "@/lib/rate-limit";
 
 // Trigger for schedulers (Vercel Cron, GitHub Actions, cron-job.org, ...):
 //   GET /api/debug/run   with header  Authorization: Bearer <CRON_SECRET>
@@ -23,7 +24,8 @@ async function handle(req: Request) {
   }
   if (!authorized(req)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const summary = await runDebugAgent(5, { deadline: Date.now() + (maxDuration - 10) * 1000 });
-  return NextResponse.json(summary);
+  const rateLimitRowsPruned = await pruneRateLimits().catch(() => 0); // finished rate-limit windows
+  return NextResponse.json({ ...summary, rateLimitRowsPruned });
 }
 
 export const GET = handle;

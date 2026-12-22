@@ -1,4 +1,4 @@
-import { json, readJson, sha256 } from "@/lib/gateway";
+import { burstOk, json, readJson, sha256 } from "@/lib/gateway";
 import { db } from "@/lib/db";
 import { TOKEN_RE } from "@/lib/gateway-validate";
 
@@ -11,8 +11,16 @@ export async function POST(req: Request) {
   if (!key || !key.startsWith("sk_test_")) return json({ error: "Trial payments is not available right now." }, 503);
   const m = /^Bearer\s+(\S+)$/.exec(req.headers.get("authorization") || "");
   if (!m || !TOKEN_RE.test(m[1])) return json({ error: "Missing or invalid gateway token." }, 401);
-  const row = await db.gatewayToken.findUnique({ where: { tokenHash: sha256(m[1]) }, select: { id: true, revokedAt: true } });
+  const row = await db.gatewayToken.findUnique({
+    where: { tokenHash: sha256(m[1]) },
+    select: { id: true, revokedAt: true, expiresAt: true, userId: true },
+  });
   if (!row || row.revokedAt) return json({ error: "This gateway token is not valid." }, 401);
+  // same rules as every other gateway call (lib/gateway.ts authorizeGateway), only without using quota
+  if (row.expiresAt.getTime() <= Date.now()) return json({ error: "This trial token has expired." }, 401);
+  if (!burstOk(row.id)) return json({ error: "Too many requests. Slow down." }, 429);
+  const owner = await db.user.findUnique({ where: { id: row.userId }, select: { blockedAt: true } });
+  if (!owner || owner.blockedAt) return json({ error: "The owner of this trial token cannot use the gateway." }, 403);
   const body = (await readJson(req)) as { id?: unknown } | null;
   const id = typeof body?.id === "string" && /^cs_(test_)?[A-Za-z0-9]{10,200}$/.test(body.id) ? body.id : "";
   if (!id) return json({ error: "id is required." }, 400);

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
+import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -20,6 +22,8 @@ export async function POST(req: Request) {
     if (!userId) {
       return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
     }
+    const lim = await rateLimit(`checkout:user:${userId}`, LIMITS.checkoutPerUser);
+    if (!lim.ok) return tooManyRequests(lim);
 
     if (!stripeConfigured()) {
       return NextResponse.json(
@@ -30,7 +34,7 @@ export async function POST(req: Request) {
 
     let body: { action?: unknown; plan?: unknown; tokens?: unknown };
     try {
-      body = await req.json();
+      body = await readJsonBody(req);
     } catch {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }

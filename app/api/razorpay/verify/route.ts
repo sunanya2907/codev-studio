@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/body-limit";
 import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { grantRazorpayPayment } from "@/lib/razorpay-grant";
@@ -12,7 +13,7 @@ export async function POST(req: Request) {
     const userId = session?.user?.id;
     if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const b = await req.json().catch(() => ({}));
+    const b = await readJsonBody(req).catch(() => ({}));
     const orderId = String(b.razorpay_order_id || "");
     const paymentId = String(b.razorpay_payment_id || "");
     const signature = String(b.razorpay_signature || "");

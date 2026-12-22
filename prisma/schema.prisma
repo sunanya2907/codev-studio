@@ -428,3 +428,13 @@ model SiteDeployment {
   @@unique([userId, historyId])
   @@index([userId, updatedAt])
 }
+
+// ---- Rate limits (Phase 5) -------------------------------------------------------------------------------------------
+// One row per key and window ("login:ip:1.2.3.4", "ai:user:<id>" ...), shared by every server instance (lib/rate-limit.ts).
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+}

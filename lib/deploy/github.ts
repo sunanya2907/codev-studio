@@ -35,7 +35,7 @@ export async function pushNewRepo(o: { token: string; name: string; isPrivate: b
       /already exists/i.test(why)
         ? `You already have a repository named "${o.name}". Pick another name.`
         : created.status === 403 || created.status === 404
-          ? 'This token is not allowed to create repositories. Create a classic token with the "repo" permission ticked.'
+          ? 'This token is not allowed to create repositories. Use a fine-grained token with "Administration" and "Contents" set to "Read and write" (or a classic token with "repo").'
           : "GitHub could not create the repository: " + why.slice(0, 200),
       400,
       "github"

@@ -1,4 +1,5 @@
 import "server-only";
+import { readJsonBody } from "@/lib/body-limit";
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
@@ -72,7 +73,7 @@ export async function issueTrialToken(userId: string, tag: string): Promise<{ to
 
 // ---- burst limit per token (in memory, per instance) -----------------------------------------------------------
 const bursts = new Map<string, { n: number; reset: number }>();
-function burstOk(id: string): boolean {
+export function burstOk(id: string): boolean {
   const now = Date.now();
   const b = bursts.get(id);
   if (!b || b.reset <= now) {
@@ -121,7 +122,5 @@ export const json = (data: unknown, status = 200) => NextResponse.json(data, { s
 export const notConfigured = (what: string) => json({ error: what + " is not available on this Build_Core server right now." }, 503);
 
 export async function readJson(req: Request): Promise<unknown> {
-  const len = Number(req.headers.get("content-length") || 0);
-  if (len > 20_000) return null;
-  return req.json().catch(() => null);
+  return readJsonBody(req, 20_000).catch(() => null);
 }
