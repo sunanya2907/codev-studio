@@ -340,6 +340,17 @@ the kit shows the .env block and the docker compose steps.
 
 No new settings. After pulling this, run `npx prisma db push` once (new table `RateLimit`).
 
+### Code health (Phase 5b)
+
+- The editor page (`app/orchestrate/EditorClient.tsx`, was 2,316 lines) keeps the state and the build/customize flow. Its
+  parts are in `app/orchestrate/editor/`: `agents.ts` (agent tabs), `useBilling.ts` (plan, tokens, checkout),
+  `usePersistentToggle.ts` (remembered open/closed panels), `PricingModal`, `HostingDialog`, `HistoryList`, `AgentPipeline`,
+  `ProfileMenu` and `exportZip.ts` (the ZIP download). Add new parts there: a test keeps `EditorClient.tsx` under 1,600 lines.
+- Removed: the old `stripe/` copies of the Stripe routes (the real ones are `app/api/stripe/*`), and the `build:secure`
+  obfuscation step with its `javascript-obfuscator` package. The studio's security comes from server-side checks, not from
+  hiding the browser code.
+- The lint baseline is now 50.
+
 ## Quality gates
 
 | Command | What it checks |
