@@ -273,6 +273,25 @@ commerce and healthcare rules. An idea that fits none of them is built as before
   rules.
 - **`docs/COMPLIANCE.md`**: the legal checklist of the site's kind of business (see Project documents).
 
+## India pack (Phase 4a)
+
+A website for India (the idea names India, rupees, GST, UPI, an Indian city or state ...) gets the India pack (`lib/india-pack.ts`):
+files written by code and tested in the studio, which the AI only uses, and rules for every agent (`INDIA_RULES`). The AI never
+writes or changes these files: they are put back after every change, and the Fixer may not edit them.
+
+| File in the website | What it does |
+| --- | --- |
+| `lib/india.ts` | money as whole paise shown as ₹1,23,456.00, checks for PIN codes, mobile numbers, GSTIN (with its check character) and PAN, the 36 states and union territories with their GST codes, CGST + SGST or IGST exact to the paisa, dates in IST |
+| `lib/upi.ts`, `lib/qr.ts`, `components/UpiQr.tsx` | a "pay with any UPI app" link and its QR code, drawn in the browser (no package, no outside service) |
+| `lib/invoice.ts` | GST tax invoices: a number series per financial year, GSTIN, HSN/SAC, place of supply, the tax lines, the amount in words (lakh, crore), a printable page ("Save as PDF") |
+| `app/privacy/dpdp.ts` | the DPDP Act 2023 privacy notice and consent texts (purpose, contact, grievance officer, withdrawing consent) |
+
+What the pack does not do: a UPI link or QR code is not proof of payment (an order is paid only when the payment gateway confirms
+it, or when the owner has seen the money arrive and marks it paid by hand); the GSTIN and PAN checks catch typing mistakes but do
+not prove that a number is registered; the privacy texts are a starting template, not legal advice, so the site owner should have
+them checked. There are no settings. A website made before the pack keeps its own code (it may count in rupees, not paise): a
+change of it does not add the pack.
+
 ## Accessibility, SEO and page speed (Phase 3)
 
 Every generated website is checked for the basics of accessibility (WCAG 2.1 A/AA), gets its SEO files by code, and has the

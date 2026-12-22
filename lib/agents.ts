@@ -30,9 +30,11 @@ import { blockRules, type Block } from "@/lib/blocks/catalog";
 import { DESIGN_RULES, type ThemeId } from "@/lib/design";
 import { A11Y_SEO_RULES } from "@/lib/seo";
 import { industryRules, type Industry } from "@/lib/industries";
+import { INDIA_RULES } from "@/lib/india-pack";
 
 /** What a build adds to the agents' instructions: integration blocks, the design theme and the industry template. */
-export type PromptExtras = { blocks?: readonly Block[]; theme?: ThemeId; industry?: Industry | null };
+// india: a website for India (lib/india-pack): INDIA_RULES are part of every agent's rules
+export type PromptExtras = { blocks?: readonly Block[]; theme?: ThemeId; industry?: Industry | null; india?: boolean };
 
 // Prompts for the 5 agents. Agent 1's SRS contains two BINDING contracts (data model and
 // API contract). Agents 2, 3 and 4 all read them, so the frontend, the API and the
@@ -80,7 +82,7 @@ write ONLY the binding contract of its Software Requirements Specification, as M
 ## 6. API Contract  (BINDING CONTRACT. A table per resource: method | path | auth required | request JSON | success JSON | error cases. Paths under /api/..., consistent names that match section 5.)
 ## 7. Pages & UI Flows  (BINDING CONTRACT. For every page: route | purpose | main components | API endpoints it calls. List EVERY page in the PAGE ORDER given below (home "/" first, then /login, /register, /forgot-password, /reset-password, /admin/login, /dashboard, /profile, /settings, every feature page, admin pages, support pages). The User entity always has email (unique), passwordHash, name, role (USER/ADMIN) and a PasswordReset entity (token, userId, expiresAt). Section 5 also always has the SiteSetting entity (key unique, value). Section 6 also always includes GET /api/settings, PUT /api/admin/settings and POST /api/upload. Section 7 also always lists /admin/content. Section 6 always includes /api/auth/register, /api/auth/login, /api/auth/admin-login, /api/auth/logout, /api/auth/me, /api/auth/forgot-password, /api/auth/reset-password, /api/profile and admin endpoints.)
 
-Rules: be specific and realistic for THIS idea, no placeholders, no filler, no other sections. Think carefully and cover every screen and data field. Keep it under about 1,800 words. Return only the Markdown.${COMPLETE_SITE}${isCommerceText(idea) ? COMMERCE_CONTRACT : ""}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}${industryRules("contract", x.industry ?? null)}${blockRules("contract", x.blocks ?? [])}`;
+Rules: be specific and realistic for THIS idea, no placeholders, no filler, no other sections. Think carefully and cover every screen and data field. Keep it under about 1,800 words. Return only the Markdown.${COMPLETE_SITE}${isCommerceText(idea) ? COMMERCE_CONTRACT : ""}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}${industryRules("contract", x.industry ?? null)}${blockRules("contract", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}`;
 
 export const srsPrompt = (idea: string, tracking = false, healthcare = false, contract = "", x: PromptExtras = {}) => `You are Agent 1, a senior business analyst. Write a complete Software Requirements Specification (SRS) in Markdown, in the style of IEEE 830, for this web app idea:
 "${idea}"
@@ -96,7 +98,7 @@ Use exactly these sections, in this order:
 ## 7. Pages & UI Flows  (BINDING CONTRACT. For every page: route | purpose | main components | API endpoints it calls. List EVERY page in the PAGE ORDER given below (home "/" first, then user login/register/forgot/reset, /admin/login, dashboard, profile, settings, every feature page, admin pages, support pages).)
 ## 8. Out of Scope
 
-Rules: be specific and realistic for THIS idea, no placeholders, no filler. Sections 5, 6 and 7 will be used verbatim by other engineers, so every name must be precise and consistent. Keep the whole document under about 3,500 words. Return only the Markdown.${COMPLETE_SITE}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}${industryRules("contract", x.industry ?? null)}${blockRules("contract", x.blocks ?? [])}${contract ? `\n\nSECTIONS 5, 6 AND 7 ARE ALREADY FIXED: the frontend, API and database are being built from them right now. Reproduce the contract below VERBATIM as sections 5, 6 and 7 (do not rename or change anything in it), and write sections 1 to 4 and 8 so that they agree with it.\n\nCONTRACT:\n${contract}` : ""}`;
+Rules: be specific and realistic for THIS idea, no placeholders, no filler. Sections 5, 6 and 7 will be used verbatim by other engineers, so every name must be precise and consistent. Keep the whole document under about 3,500 words. Return only the Markdown.${COMPLETE_SITE}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}${industryRules("contract", x.industry ?? null)}${blockRules("contract", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}${contract ? `\n\nSECTIONS 5, 6 AND 7 ARE ALREADY FIXED: the frontend, API and database are being built from them right now. Reproduce the contract below VERBATIM as sections 5, 6 and 7 (do not rename or change anything in it), and write sections 1 to 4 and 8 so that they agree with it.\n\nCONTRACT:\n${contract}` : ""}`;
 
 // compact = a smaller answer that fits a short time budget (Live Preview builds, or Vercel Hobby's 300 second limit).
 const FRONTEND_SIZE_FULL = `Build EVERY page in SRS section 7 (typically 20 to 35 files) in the PAGE ORDER above: home first, then /login, /register, /forgot-password, /reset-password, /admin/login, dashboard, profile, settings, feature pages, admin pages, support pages, not-found, plus shared components. Output the files in that same order, so app/page.tsx is the FIRST file. Complete and working, never stubs, never "coming soon".`;
@@ -146,7 +148,7 @@ Rules:
 
 ${COMPLETE_SITE}
 ${UX_RULES}${isCommerceText(srs) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}
-${FILE_FORMAT}${tracking ? FRONTEND_TRACKING_ADDENDUM : ""}${healthcare ? FRONTEND_HEALTH_ADDENDUM(tracking) : ""}${industryRules("frontend", x.industry ?? null)}${DESIGN_RULES(x.theme ?? "indigo")}${A11Y_SEO_RULES}${blockRules("frontend", x.blocks ?? [])}
+${FILE_FORMAT}${tracking ? FRONTEND_TRACKING_ADDENDUM : ""}${healthcare ? FRONTEND_HEALTH_ADDENDUM(tracking) : ""}${industryRules("frontend", x.industry ?? null)}${DESIGN_RULES(x.theme ?? "indigo")}${A11Y_SEO_RULES}${blockRules("frontend", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}
 
 SRS:
 ${srs}`;
@@ -171,7 +173,7 @@ Rules:
 ${COMPLETE_SITE}
 ${BACKEND_PROVIDED}
 ${SECURITY_BACKEND_RULES}
-${FILE_FORMAT}${tracking ? BACKEND_TRACKING_ADDENDUM : ""}${healthcare ? BACKEND_HEALTH_ADDENDUM(tracking) : ""}${industryRules("backend", x.industry ?? null)}${blockRules("backend", x.blocks ?? [])}
+${FILE_FORMAT}${tracking ? BACKEND_TRACKING_ADDENDUM : ""}${healthcare ? BACKEND_HEALTH_ADDENDUM(tracking) : ""}${industryRules("backend", x.industry ?? null)}${blockRules("backend", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}
 
 SRS:
 ${srs}`;
@@ -184,7 +186,7 @@ Rules:
 - Every model: id String @id @default(cuid()), createdAt DateTime @default(now()), updatedAt DateTime @updatedAt (unless the SRS says otherwise).
 - Proper relations with onDelete behaviour, @@index on foreign keys and common filters, @unique where the SRS requires it, and enums for fixed value sets.
 - Always include User (email unique, passwordHash, name, role enum USER/ADMIN default USER, blockedAt optional), PasswordReset (token unique, userId, expiresAt, usedAt) and SiteSetting (key String @unique, value String @db.Text) even if the SRS data model is short.
-- Return ONLY the schema code, no fences, no explanation.${tracking ? DATABASE_TRACKING_ADDENDUM : ""}${healthcare ? DATABASE_HEALTH_ADDENDUM : ""}${industryRules("database", x.industry ?? null)}${blockRules("database", x.blocks ?? [])}
+- Return ONLY the schema code, no fences, no explanation.${tracking ? DATABASE_TRACKING_ADDENDUM : ""}${healthcare ? DATABASE_HEALTH_ADDENDUM : ""}${industryRules("database", x.industry ?? null)}${blockRules("database", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}
 
 SRS:
 ${srs}`;
@@ -259,6 +261,8 @@ export type CustomizeContext = {
   theme?: ThemeId;
   /** the industry template of this app: its business rules stay in force */
   industry?: Industry | null;
+  /** the app has the India pack (lib/india-pack): its rules stay in force */
+  india?: boolean;
 };
 
 const CUSTOMIZE_COMMON = `HOW TO CUSTOMIZE: do EXACTLY what the instruction asks, completely and working, never a placeholder or "coming soon". Scale the work to the request: a small tweak (a colour, a text, a layout) changes only what it names; a new feature is built the way the original build would build it (every page, API route and data field it needs, plus its admin management where it fits). Everything that already works must keep working, and names, paths and shapes must stay consistent with the CONTRACT.`;
@@ -305,7 +309,7 @@ APP IDEA: ${c.idea || "(not given)"}
 
 ${CUSTOMIZE_COMMON}
 
-${CUSTOMIZE_RULES[agent] || ""}${agent === "frontend" || agent === "backend" || agent === "database" ? industryRules(agent, c.industry ?? null) : ""}${agent === "frontend" ? DESIGN_RULES(c.theme ?? "indigo") + A11Y_SEO_RULES : ""}${agent === "frontend" || agent === "backend" || agent === "database" ? blockRules(agent, c.blocks ?? []) : ""}
+${CUSTOMIZE_RULES[agent] || ""}${agent === "frontend" || agent === "backend" || agent === "database" ? industryRules(agent, c.industry ?? null) : ""}${agent === "frontend" ? DESIGN_RULES(c.theme ?? "indigo") + A11Y_SEO_RULES : ""}${agent === "frontend" || agent === "backend" || agent === "database" ? blockRules(agent, c.blocks ?? []) + (c.india ? INDIA_RULES : "") : ""}
 
 ${c.contract ? `CONTRACT (SRS sections 5, 6, 7: the data model, API and pages this app is built from):\n${c.contract}\n\n` : ""}${c.siblings ? `${c.siblings}\n\n` : ""}CURRENT ${agent.toUpperCase()} MODULE:
 ${c.currentCode}
@@ -326,7 +330,7 @@ RULES:
 - Every file using hooks, state or events starts with "use client";. Allowed imports ONLY: react, next/link, next/navigation, lucide-react and your own files via "@/...". Responsive mobile-first UI built with the design system components and theme colours, loading/empty/error states, working forms with validation, real data through the API paths of CONTRACT section 6 (credentials: "include"). A page for a dynamic route reads its id with useParams from next/navigation.
 - A "(404 page)" entry means app/not-found.tsx: a friendly page with a link back to home.
 - Admin pages use the existing admin shell component (AdminShell) when it exists, and require role ADMIN.
-${UX_RULES}${isCommerceText(contract) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}${ADMIN_CONTENT_RULES}${industryRules("frontend", x.industry ?? null)}${DESIGN_RULES(x.theme ?? "indigo")}${A11Y_SEO_RULES}${blockRules("frontend", x.blocks ?? [])}
+${UX_RULES}${isCommerceText(contract) ? SHOP_RULES : ""}${SECURITY_FRONTEND_RULES}${ADMIN_CONTENT_RULES}${industryRules("frontend", x.industry ?? null)}${DESIGN_RULES(x.theme ?? "indigo")}${A11Y_SEO_RULES}${blockRules("frontend", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}
 ${FILE_FORMAT}
 
 EXISTING FILE PATHS: ${existingPaths.join(", ")}

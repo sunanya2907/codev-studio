@@ -90,7 +90,7 @@ const SECURITY_RULES = [
 
 export function fixerPrompt(input: FixerInput): string {
   const security = input.errors.some((e) => e.step === "security" || e.step === "secrets") ? SECURITY_RULES : "";
-  const owned = [...fixerProtectedPaths()];
+  const owned = [...fixerProtectedPaths(undefined, input.files)];
   const context = selectContext(input.files, input.errors);
   const shown = new Set(context.map((f) => f.path));
   const notShown = input.errors.filter((e) => e.file && !shown.has(e.file) && input.files.some((f) => f.path === e.file));

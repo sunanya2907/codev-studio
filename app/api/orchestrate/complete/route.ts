@@ -13,6 +13,7 @@ import { applyQualityFrontend, isCommerceText, mergeCompletion, missingPages, ty
 import { applyBlockFiles, blocksFor } from "@/lib/blocks";
 import { applyDesign, designFor } from "@/lib/design";
 import { industryPages, pickIndustry, withIndustryBlocks } from "@/lib/industries";
+import { applyIndiaFiles, hasIndiaPack } from "@/lib/india-pack";
 
 // Completeness pass: after a build is saved, every page that the contract promises (and the standard pages) must exist.
 // Missing pages are written in small batches in parallel, up to 3 rounds. Own request = own time budget. No token cost.
@@ -54,6 +55,7 @@ export async function POST(req: Request) {
     const blocks = withIndustryBlocks(blocksFor({ idea: row.prompt, shop: commerce, code: [row.frontend] }), industry);
     const pagesOfIndustry = industryPages(industry, contract);
     const design = designFor(row.frontend, row.prompt);
+    const india = hasIndiaPack(row.frontend); // made with the India pack: the new pages follow its rules and its files stay
     const deadline = Date.now() + (maxDuration - 25) * 1000;
     let frontend = row.frontend;
     let missing = missingPages(contract, frontend, commerce, pagesOfIndustry);
@@ -69,7 +71,7 @@ export async function POST(req: Request) {
 
       const results = await Promise.allSettled(
         batches.map((b) =>
-          generateText(completePagesPrompt(contract, b, paths, shared, { blocks, theme: design.theme, industry }), {
+          generateText(completePagesPrompt(contract, b, paths, shared, { blocks, theme: design.theme, industry, india }), {
             deadline,
             attemptTimeoutMs: 170_000,
             thinkingBudget: 1024,
@@ -87,7 +89,8 @@ export async function POST(req: Request) {
         const next = mergeCompletion(merged, r.value.text, r.value.b);
         if (validateFrontend(next).length <= validateFrontend(merged).length) merged = next;
       }
-      frontend = applyDesign(applyBlockFiles(applyQualityFrontend(merged, commerce), "frontend", blocks), design);
+      const withBlocks = applyBlockFiles(applyQualityFrontend(merged, commerce), "frontend", blocks);
+      frontend = applyDesign(india ? applyIndiaFiles(withBlocks, "frontend") : withBlocks, design);
       const after = missingPages(contract, frontend, commerce, pagesOfIndustry);
       const progressed = after.length < missing.length;
       missing = after;

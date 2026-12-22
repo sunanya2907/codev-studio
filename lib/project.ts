@@ -57,10 +57,22 @@ export function scaffoldOwnedPaths(appName = "My App"): Set<string> {
  * What the FIXER may not change: the scaffold-owned files plus the code-injected security libraries. (assembleProject itself must
  * accept the injected libraries, because they are part of the generated backend it assembles; only later edits are refused.)
  */
-export function fixerProtectedPaths(appName = "My App"): Set<string> {
+/**
+ * The files the India pack (lib/india-pack.ts) writes into a website for India: money in paise, GST, UPI, invoices, the DPDP notice.
+ * They are protected only where they are the pack's own (they carry its marker line): another site may have its own lib/upi.ts.
+ * A copy of the pack's list, because this file also runs in the browser and the pack is server-only; tests/india-wiring.test.ts
+ * keeps the two equal.
+ */
+export const INDIA_PACK_PATHS: readonly string[] = ["lib/india.ts", "lib/upi.ts", "lib/qr.ts", "components/UpiQr.tsx", "lib/invoice.ts", "app/privacy/dpdp.ts"];
+export const INDIA_PACK_MARKER = "Written by Build_Core, not by the AI";
+export function indiaPackPaths(files: readonly GenFile[]): string[] {
+  return files.filter((f) => INDIA_PACK_PATHS.includes(f.path) && f.content.includes(INDIA_PACK_MARKER)).map((f) => f.path);
+}
+
+export function fixerProtectedPaths(appName = "My App", files: readonly GenFile[] = []): Set<string> {
   // ... and the integration blocks' files (lib/blocks: payments, webhooks, Google sign-in, uploads ...): a "fix" there could
-  // mark unpaid orders as paid or open private files, so they are never handed to the Fixer.
-  return new Set([...scaffoldOwnedPaths(appName), ...INJECTED_PROTECTED_PATHS, ...blockProtectedPaths(), ...designProtectedPaths()]);
+  // mark unpaid orders as paid or open private files, so they are never handed to the Fixer. The same for the India pack's files.
+  return new Set([...scaffoldOwnedPaths(appName), ...INJECTED_PROTECTED_PATHS, ...blockProtectedPaths(), ...designProtectedPaths(), ...indiaPackPaths(files)]);
 }
 
 /** Safe project path for a file the AI wrote, or null when it must never be part of the project (see projectPath). */

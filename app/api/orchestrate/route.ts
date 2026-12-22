@@ -17,6 +17,7 @@ import { applyQualityBackend, applyQualityFrontend, isCommerceText } from "@/lib
 import { applyBlockFiles, applyBlockSchema, blocksFor } from "@/lib/blocks";
 import { applyDesign, designFor } from "@/lib/design";
 import { pickIndustry, withIndustryBlocks } from "@/lib/industries";
+import { applyIndiaFiles, applyIndiaSchema, hasIndiaPack } from "@/lib/india-pack";
 import { AiNotConfiguredError, AiUnavailableError, aiConfigured, generateText } from "@/lib/ai";
 import { makeCallAI } from "@/lib/build/ai-call";
 import { ensureInlineWorker, inlineWorkerEnabled } from "@/lib/build/inline";
@@ -159,7 +160,9 @@ export async function POST(req: Request) {
         const blocks = withIndustryBlocks(blocksFor({ idea, shop: isCommerceText(`${idea}\n${contract}`), code: [saved?.frontend ?? "", saved?.backend ?? "", agent === "frontend" || agent === "backend" ? currentCode : ""] }), industry);
         // the design system's theme this app already uses (its app/theme.css), else the one for its idea
         const theme = designFor(agent === "frontend" ? currentCode : saved?.frontend ?? "", idea).theme;
-        const basePrompt = customizePrompt(agent, { idea, instruction, currentCode, contract, siblings, attachmentsText: attached.textBlock, blocks, theme, industry });
+        // made with the India pack: its rules and files stay (an app made before the pack keeps its own ways, it may count in rupees)
+        const india = hasIndiaPack(saved?.frontend, saved?.backend, agent === "frontend" || agent === "backend" ? currentCode : "");
+        const basePrompt = customizePrompt(agent, { idea, instruction, currentCode, contract, siblings, attachmentsText: attached.textBlock, blocks, theme, industry, india });
         const think = isFileModule ? 4096 : 2048;
 
         // Pull the "ALSO UPDATE" line and the DELETE lines out of the answer.
@@ -221,6 +224,8 @@ export async function POST(req: Request) {
         if (agent === "frontend") updatedCode = applyDesign(applyBlockFiles(applyQualityFrontend(updatedCode, isCommerceText(`${idea}\n${contract}`)), "frontend", blocks), designFor(updatedCode, idea));
         if (agent === "backend") updatedCode = applyBlockFiles(applyQualityBackend(updatedCode), "backend", blocks);
         if (agent === "database") updatedCode = applyBlockSchema(updatedCode, blocks);
+        if (india && (agent === "frontend" || agent === "backend")) updatedCode = applyIndiaFiles(updatedCode, agent);
+        if (india && agent === "database") updatedCode = applyIndiaSchema(updatedCode);
 
         // Save it as a new version (version history: diff, undo, restore). A change of the UI, API or database is CHECKED
         // first: it becomes a CHECKING version that a worker compiles and tests (with the Fixer), and it replaces the saved

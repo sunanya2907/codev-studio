@@ -223,6 +223,9 @@ export function contractShape(spec, method, path) {
   return null;
 }
 
+/** A GSTIN with a correct check character (state 29 = Karnataka, the state of the address below). */
+const GSTIN_FOR_JOURNEYS = "29ABCPE1234F1Z7";
+
 /** A realistic value for a field, chosen by its name (and type hint). */
 export function valueFor(key, hint, ctx) {
   if (ctx.overrides && key in ctx.overrides) return ctx.overrides[key];
@@ -236,6 +239,9 @@ export function valueFor(key, hint, ctx) {
   if (k === "firstname") return "Journey";
   if (k === "lastname") return "Tester";
   if (k === "name" || k === "fullname" || k === "displayname" || k === "username") return ctx.name;
+  if (/gstin|gstno|gstnumber/.test(k)) return GSTIN_FOR_JOURNEYS; // a valid GSTIN (Karnataka), check character included
+  if (/^(pan|panno|pannumber)$/.test(k)) return "ABCPE1234F";
+  if (/^(vpa|upi|upiid)$/.test(k) || k.endsWith("vpa")) return "customer@upi";
   if (/phone|mobile/.test(k)) return "9876543210";
   if (/pincode|zip|postal|postcode/.test(k)) return "560001";
   if (k === "city") return "Bengaluru";

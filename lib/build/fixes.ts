@@ -20,9 +20,9 @@ const SCHEMA = "prisma/schema.prisma";
 const isBackendPath = (p: string) => /^(app\/api\/|lib\/|prisma\/|server\/)/.test(p);
 
 export function applyFixes(parts: Parts, answer: string, appName = "My App"): FixResult {
-  const owned = fixerProtectedPaths(appName);
   const front = new Map(parseFiles(parts.frontend, "app/page.tsx").map((f) => [f.path, f] as const));
   const back = new Map(parseFiles(parts.backend, "app/api/route.ts").map((f) => [f.path, f] as const));
+  const owned = fixerProtectedPaths(appName, [...front.values(), ...back.values()]);
   let database = parts.database;
   const applied: string[] = [];
   const rejected: { path: string; reason: string }[] = [];

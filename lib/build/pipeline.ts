@@ -21,6 +21,7 @@ import { a11yIssues } from "@/lib/build/audit";
 import { applyDesign, designIssues, pickTheme, type ImageSlot, type SiteImage } from "@/lib/design";
 import { findImages, imageProvider, imageQueriesPrompt, parseImageQueries } from "@/lib/design/images";
 import { industryContractIssues, industryPages, pickIndustry, withIndustryBlocks } from "@/lib/industries";
+import { applyIndiaFiles, applyIndiaSchema, isIndiaIdea } from "@/lib/india-pack";
 import { AiNotConfiguredError, AiUnavailableError } from "@/lib/ai/types";
 import type { CallAI } from "@/lib/build/ai-call";
 import { contractPrompt, srsPrompt, frontendPrompt, FRONTEND_PARTS, backendPrompt, databasePrompt } from "@/lib/agents";
@@ -75,6 +76,9 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   const healthcare = isHealthcareIdea(prompt); // doctor / patient apps get privacy + role rules
   const tracking = isTrackingIdea(prompt); // GPS / live-tracking apps get extra rules + a ready-made map
   const commerce = isCommerceText(prompt); // shops get the cart rules + the shared cart store
+  // a website for India (rupees, GST, UPI, PIN codes): INDIA_RULES for the agents, the India pack's files (lib/india-pack) for the site
+  const india = isIndiaIdea(prompt);
+  const pack = (blob: string, part: "frontend" | "backend") => (india ? applyIndiaFiles(blob, part) : blob);
   // integration blocks (payments, notifications, uploads, maps, Google login): tested code written by code, the AI only uses it
   // industry template (shop, clinic, school, bookings, portfolio, SaaS): standard parts, business rules and the blocks it needs
   const industry = pickIndustry(prompt);
@@ -122,7 +126,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   // Agent 1, step 1: ONLY the contract (SRS sections 5, 6, 7). Agents 2, 3 and 4 start from it immediately, in parallel with
   // the writing of the full SRS (step 2).
   event("spec", "start");
-  const contractBase = contractPrompt(prompt, tracking, healthcare, { blocks, industry });
+  const contractBase = contractPrompt(prompt, tracking, healthcare, { blocks, industry, india });
   let contract = await callAI(contractBase, { thinkingBudget: THINK.spec, agent: "contract" });
   // the industry's required parts count as problems for the one retry, but only a broken contract fails the build
   // (paid builds only: a free build is a quick preview and does not pay for a second try over a missing admin page)
@@ -143,7 +147,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   log.log("BUILD TIMING", JSON.stringify({ buildId, agent: "contract", seconds: Math.round((now() - buildStartedAt) / 1000) }));
   // a contract that turned out to be a shop also gets online payments
   blocks = withIndustry(blocksFor({ idea: prompt, shop: commerce || isCommerceText(contract) }));
-  const extras = { blocks, theme, industry };
+  const extras = { blocks, theme, industry, india };
   const pagesOfIndustry = industryPages(industry, contract);
   if (blocks.length) log.log("BUILD BLOCKS", JSON.stringify({ buildId, blocks: blockIds(blocks) }));
 
@@ -251,7 +255,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     frontend = freeFrontend;
     if (tracking) frontend = addTrackingFrontendFiles(frontend);
     frontend = applyQualityFrontend(frontend, commerce || isCommerceText(contract));
-    frontend = applyBlockFiles(frontend, "frontend", blocks);
+    frontend = pack(applyBlockFiles(frontend, "frontend", blocks), "frontend");
     frontend = applyDesign(frontend, { theme, images: freeImages });
     frontend = addDemoFile(frontend, freeDemo);
   } else {
@@ -283,10 +287,10 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     }
     // Files written by code, not by the AI: Back/Close on auth pages, the shared cart, the secure session.
     const isShop = commerce || isCommerceText(contract);
-    frontend = applyDesign(applyBlockFiles(applyQualityFrontend(frontend, isShop), "frontend", blocks), { theme, images: await imagesPromise });
-    backend = applyBlockFiles(applyQualityBackend(backend), "backend", blocks);
-    database = applyBlockSchema(database, blocks);
-    const provided = (k: "frontend" | "backend", blob: string) => (k === "frontend" ? applyDesign(applyBlockFiles(applyQualityFrontend(blob, isShop), "frontend", blocks), { theme }) : applyBlockFiles(applyQualityBackend(blob), "backend", blocks));
+    frontend = applyDesign(pack(applyBlockFiles(applyQualityFrontend(frontend, isShop), "frontend", blocks), "frontend"), { theme, images: await imagesPromise });
+    backend = pack(applyBlockFiles(applyQualityBackend(backend), "backend", blocks), "backend");
+    database = india ? applyIndiaSchema(applyBlockSchema(database, blocks)) : applyBlockSchema(database, blocks);
+    const provided = (k: "frontend" | "backend", blob: string) => (k === "frontend" ? applyDesign(pack(applyBlockFiles(applyQualityFrontend(blob, isShop), "frontend", blocks), "frontend"), { theme }) : pack(applyBlockFiles(applyQualityBackend(blob), "backend", blocks), "backend"));
     // the quality checks plus "did the AI use the blocks it was given"
     const inspect = (fe: string, be: string) => {
       const q = qualityIssues(fe, be, isShop);
