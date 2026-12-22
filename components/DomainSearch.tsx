@@ -48,7 +48,7 @@ function Row({ r, onSelect, selected }: { r: Result; onSelect: (d: string) => vo
       {r.purchasable && (
         <button
           onClick={() => onSelect(r.domain)}
-          className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-950 bg-gradient-to-r from-brand-400 to-brand-300 hover:brightness-110"
+          className="px-3 py-1.5 rounded-lg text-xs font-bold text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110"
         >
           {selected ? (
             <span className="flex items-center gap-1">

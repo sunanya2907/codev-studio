@@ -120,7 +120,7 @@ export default function PricingModal({
                     isCurrent
                       ? "bg-slate-800 text-slate-400 cursor-default"
                       : plan.id === "STANDARD"
-                      ? "bg-gradient-to-r from-brand-400 to-brand-400 text-slate-950 hover:brightness-110"
+                      ? "bg-gradient-to-r from-brand-400 to-brand-400 text-brand-950 hover:brightness-110"
                       : "bg-gradient-to-r from-brand-500 to-brand-400 text-brand-950 hover:brightness-110"
                   }`}
                 >
@@ -165,7 +165,7 @@ export default function PricingModal({
             <button
               onClick={() => onBuyTokens(extraTokensCount)}
               disabled={billingLoading === "TOPUP"}
-              className="px-5 py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-brand-400 to-brand-300 hover:brightness-110 flex items-center gap-1.5 shadow-lg transition"
+              className="px-5 py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110 flex items-center gap-1.5 shadow-lg transition"
             >
               <Plus className="w-4 h-4" />
               {billingLoading === "TOPUP"

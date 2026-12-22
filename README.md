@@ -408,28 +408,50 @@ show the summary only.
 
 The studio's own colours (not the generated websites: those have `lib/design`) come from a **studio theme**: CSS variables on
 `<html data-studio-theme="…">` (`lib/studio-themes.ts`, written into the page by `app/layout.tsx`). `tailwind.config.ts` maps every
-colour name the studio uses to them: `slate` (greys), `brand` (main accent), `wine`, `white` (the text colour), `black` (overlays),
-`emerald` / `amber` / `red` / `rose` (success, warning, danger) and the surfaces `side`, `canvas`, `panel`, `raised`, `hover`, plus
-`onwine` (text on a selected switch). The pages use no hard-coded colours.
+colour name the studio uses to them: `slate` (greys), `brand` (main accent), `wine` (the selected switch), `white` (the text colour),
+`black` (overlays), `emerald` / `amber` / `red` / `rose` (success, warning, danger) and the surfaces `side`, `canvas`, `panel`,
+`raised`, `hover`, plus `onwine` (text on a selected switch). The pages use no hard-coded colours.
 
-The colours were made fresh (none of the earlier palettes are kept). A theme can give the editor's sidebar (the element with class
-`bc-side`) a palette of its own: the variables are set again on that element, so everything inside it, menus included, takes the
-sidebar's colours.
+Each theme is one short spec in `lib/studio-theme-specs.ts`: the sidebar (background and text), the workspace page, text, muted text
+and lines, the main button (background and text), optionally the selected Website / App switch, and optionally `pair`, the same theme
+in the other mode. `makeTheme()` in `lib/studio-themes.ts` builds the full palette from it: the grey and accent ramps, cards, hover,
+accent text that reads on the page, tiles and soft tints. A sidebar that is dark on a light page (or light on a dark page) gets a
+palette of its own, set again on the sidebar element (class `bc-side`), so everything inside it, menus included, takes the sidebar's
+colours. To add a theme, add one line to the list: the tests check it. Wine and white keeps its hand-tuned colours.
 
-| Theme | id | Look |
-| --- | --- | --- |
-| **Wine and white** (default) | `wine` | Deep wine sidebar (#5E1530, white text, #7A2242 for New chat and lines) next to a white workspace: white pages and cards, text #2B1520, muted text #6B5560, lines #EFE3E8, wine buttons and switch (#7A1F3D) with white text. Nothing yellow |
-| White and wine | `white` | White everywhere (sidebar #FAF5F7), the same wine buttons |
-| Dark wine | `dark` | Clean true wine (sidebar #3A0D20, page #430F26, cards #47112A), white text, white buttons with wine text |
+**Luxe** (near-black, white text, bright gold buttons with black text) is the default. A saved choice that no longer exists (such as
+`white` or `dark`) falls back to Luxe.
 
-People choose in the profile menu (editor) or at the bottom of the home page (`components/StudioThemePicker.tsx`). The choice is kept
-in this browser (`localStorage` key `bc-studio-theme`) and applied by a tiny script in `<head>` before the page paints, so there is no
-flash. No settings, no database change. `tests/studio-colours.test.ts` checks the default against the chosen design exactly, that
-nothing in it is yellow and no earlier colour is left, the contrast of text, muted text, buttons, badges, switches and success /
-warning colours in **every** theme and in each sidebar, and that no page uses a hard-coded colour.
+People choose in two places:
 
-Manual checklist: open the editor, profile menu, Studio theme: each theme changes the whole studio at once; reload: the choice stays
-and nothing flashes; the home page footer has the same choice.
+- **Profile menu → Theme** opens the theme chooser (`components/ThemeChooser.tsx`): every theme by group, each with its three colours
+  (sidebar, page, button) and whether it is light or dark. A click, or the arrow keys, changes the studio at once.
+- **The light / dark button** (sun / moon, `components/ThemeToggle.tsx`) at the top of the home page and in the editor's top bar, next
+  to Export ZIP. It goes to the theme's `pair`; a theme without one goes to Luxe light (from a dark theme) or Luxe (from a light
+  theme). Signed-out visitors can use it too.
+
+The choice is kept in this browser (`localStorage` key `bc-studio-theme`) and applied by a tiny script in `<head>` before the page
+paints, so there is no flash. No settings, no database change. The Razorpay payment window keeps the wine colour (#7A1F3D) in every
+theme.
+
+The themes, by group:
+
+- **Black and gold:** Luxe, Luxe light, Champagne, Champagne light, Antique gold, Antique gold light, Classic gold, Classic gold light
+- **Wine:** Wine and white, Soft wine, White and wine, Dark wine, Wine night, Midnight wine, Inverted
+- **Calm (easy on the eyes):** Sage, Dusk blue, Lavender, Calm teal, Mist grey, Graphite blue
+- **Colour:** Navy, Forest green, Indigo, Teal, Graphite and blue
+- **Dark:** Graphite, Midnight navy, Logo indigo, Logo duo, Forest, Code dark, Ocean teal, Aubergine, Nord slate, Pure black,
+  Emerald night, Royal indigo, Ruby charcoal, Steel cyan, Space grey, Neon terminal, Teal and coral, Mocha and mint
+
+`tests/studio-colours.test.ts` checks the contrast of text, muted text, buttons, badges, switches and success / warning colours in
+**every** theme and in each sidebar, that Luxe and Wine and white match their designs exactly, that no earlier colour is left and
+that no page uses a hard-coded colour. The main-button text of Sage, Calm teal, Logo duo, Aubergine and Royal indigo (and the switch
+of the last two) may be 4.2:1 instead of 4.5:1: a written exception that keeps their chosen colours. `tests/studio-theme-specs.test.ts`
+checks the list itself: unique ids, valid colours, pairs that point to a theme of the other mode and back, and the light / dark rule.
+
+Manual checklist: the home page and the editor open in Luxe. The sun / moon button switches between Luxe and Luxe light. Profile
+menu → Theme: each theme changes the whole studio at once; reload: the choice stays and nothing flashes. Sage, then the button:
+Forest green. Graphite, then the button: Luxe light. On a phone the chooser scrolls and shows two columns.
 
 ## Website or App
 

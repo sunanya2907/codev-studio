@@ -521,7 +521,7 @@ export default function VoiceBuilder({
                 </button>
               )}
               {canUse && phase !== "starting" && phase !== "thinking" && (!edit || active) && (
-                <button onClick={edit ? applyEdit : useForApp} className="flex-1 py-2.5 rounded-xl font-bold text-xs text-slate-950 bg-gradient-to-r from-brand-400 to-brand-300 hover:brightness-110 flex items-center justify-center gap-1.5">
+                <button onClick={edit ? applyEdit : useForApp} className="flex-1 py-2.5 rounded-xl font-bold text-xs text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110 flex items-center justify-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5" /> {edit ? "Apply changes" : "Use this for my app"}
                 </button>
               )}

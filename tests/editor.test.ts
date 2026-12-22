@@ -171,6 +171,8 @@ describe("ProfileMenu", () => {
     const p = props();
     const tree = render(ProfileMenu, p);
     expect(text(tree)).toContain("Free Plan · 3 / 5 tokens left");
+    // the Theme item (it reads the theme with a hook, so it stays a component here and is not called)
+    expect(all(tree, (el) => typeof el.type === "function" && el.type.name === "ThemeItem")).toHaveLength(1);
     click(clickable(tree, "Profile settings"));
     expect(p.onProfile).toHaveBeenCalled();
     click(clickable(tree, "Upgrade plan"));

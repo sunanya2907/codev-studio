@@ -125,7 +125,7 @@ export default function PricingPage() {
                     plan.id === "FREE"
                       ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
                       : isStandard
-                      ? "bg-gradient-to-r from-brand-400 to-brand-400 text-slate-950 hover:brightness-110"
+                      ? "bg-gradient-to-r from-brand-400 to-brand-400 text-brand-950 hover:brightness-110"
                       : isPro
                       ? "bg-gradient-to-r from-brand-500 to-brand-400 text-brand-950 hover:brightness-110"
                       : "bg-slate-800 text-white hover:bg-slate-700 border border-slate-700"
@@ -170,7 +170,7 @@ export default function PricingPage() {
             <button
               onClick={() => handleBuyTokens(extraTokensCount)}
               disabled={loadingPlan === "TOPUP"}
-              className="px-5 py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-brand-400 to-brand-300 hover:brightness-110 flex items-center gap-1.5 shadow-lg transition cursor-pointer"
+              className="px-5 py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110 flex items-center gap-1.5 shadow-lg transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               {loadingPlan === "TOPUP" ? "Adding..." : `Buy for ${usd(extraTokensCount * TOKEN_PRICE_CENTS)}`}

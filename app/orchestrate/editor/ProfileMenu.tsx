@@ -1,9 +1,12 @@
 "use client";
+import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
-import { Crown, FileText, LogOut, Settings, ShieldCheck, Sparkles } from "lucide-react";
+import { Crown, FileText, LogOut, Palette, Settings, ShieldCheck, Sparkles } from "lucide-react";
 import type { Tier } from "./useBilling";
-import StudioThemePicker from "@/components/StudioThemePicker";
+import ThemeChooser from "@/components/ThemeChooser";
+import { useStudioTheme } from "@/components/useStudioTheme";
+import { studioThemeOption } from "@/lib/studio-theme-options";
 
 /** The menu above the profile button at the bottom of the sidebar. */
 export default function ProfileMenu({
@@ -92,11 +95,7 @@ export default function ProfileMenu({
 
           <div className="my-1.5 border-t border-slate-800" />
 
-          {/* the studio's colours (lib/studio-themes.ts): saved in this browser */}
-          <div className="px-3 pt-1 pb-2">
-            <p className="mb-1.5 text-[11px] text-slate-500">Studio theme</p>
-            <StudioThemePicker />
-          </div>
+          <ThemeItem />
 
           <div className="my-1.5 border-t border-slate-800" />
 
@@ -120,5 +119,30 @@ export default function ProfileMenu({
           </button>
         </div>
       </>
+  );
+}
+
+/** The Theme item: shows the theme now on the studio (lib/studio-themes.ts) and opens the theme chooser over the page; focus comes
+ *  back to this item when it closes. A component of its own, so the menu above has no hooks (tests/editor.test.ts calls it as a
+ *  plain function). */
+function ThemeItem() {
+  const theme = useStudioTheme();
+  const [choosing, setChoosing] = useState(false);
+  const item = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setChoosing(false), []);
+  return (
+    <>
+      <button
+        ref={item}
+        role="menuitem"
+        aria-haspopup="dialog"
+        onClick={() => setChoosing(true)}
+        className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-800/70 transition"
+      >
+        <Palette className="w-4 h-4 text-slate-400" /> Theme
+        <span className="ml-auto min-w-0 truncate text-xs text-slate-400">{studioThemeOption(theme).label}</span>
+      </button>
+      {choosing && <ThemeChooser onClose={close} returnFocus={item} />}
+    </>
   );
 }

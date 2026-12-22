@@ -40,6 +40,7 @@ import FlowView from "@/components/FlowView";
 import AttachButton, { AttachChips } from "@/components/AttachButton";
 import GithubPush from "@/components/GithubPush";
 import DeployDialog from "@/components/DeployDialog";
+import ThemeToggle from "@/components/ThemeToggle";
 import { toPayload, type Attached } from "@/lib/attachments-client";
 import BuildQuestions, { type BuildQuestion } from "@/components/BuildQuestions";
 import type { BuildKind } from "@/lib/app-mode";
@@ -1116,7 +1117,7 @@ export default function EditorClient({
               <button
                 onClick={() => handleBuildApp(false)}
                 disabled={isGenerating || isAsking || !billingReady}
-                className={`${panelMode === "preview" ? "lg:basis-full" : ""} flex-1 min-w-0 h-10 whitespace-nowrap rounded-lg font-semibold text-xs text-brand-950 bg-brand-400 hover:bg-brand-300 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-50`}
+                className={`${panelMode === "preview" ? "lg:basis-full" : ""} flex-1 min-w-0 h-10 whitespace-nowrap rounded-lg font-semibold text-xs text-brand-950 bg-brand-400 hover:bg-brand-500 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-50`}
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 {!billingReady
@@ -1231,6 +1232,7 @@ export default function EditorClient({
                 Documents
               </a>
             )}
+            <ThemeToggle />
             <button
               onClick={() => void handleExportZip("postgresql")}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 border border-brand-500/30 text-brand-300 text-xs font-bold transition"
@@ -1360,7 +1362,7 @@ export default function EditorClient({
                       <button
                         onClick={() => handleSelectPlan("STANDARD")}
                         disabled={billingLoading === "STANDARD"}
-                        className="px-6 py-3 rounded-xl font-semibold text-sm text-brand-950 bg-brand-400 hover:bg-brand-300 transition"
+                        className="px-6 py-3 rounded-xl font-semibold text-sm text-brand-950 bg-brand-400 hover:bg-brand-500 transition"
                       >
                         {billingLoading === "STANDARD"
                           ? "Unlocking..."

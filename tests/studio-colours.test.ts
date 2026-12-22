@@ -1,5 +1,5 @@
-// The studio's own look (app/ and components/): a wine sidebar and a white workspace by default (other themes in lib/studio-themes.ts). One brand colour ("brand", tailwind.config.ts), one
-// grey scale, green (emerald) only for success states, amber only for warnings, and readable text on every solid brand fill. Generated websites have their own themes (lib/design) and are not checked here.
+// The studio's own look (app/ and components/): Luxe (black and bright gold) by default, and every theme of lib/studio-theme-specs.ts (built in lib/studio-themes.ts). One brand colour ("brand",
+// tailwind.config.ts), one grey scale, green (emerald) only for success states, amber only for warnings, and readable text on every solid brand fill. Generated websites have their own themes (lib/design) and are not checked here.
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -7,6 +7,7 @@ import { inr } from "@/lib/plans";
 import config from "../tailwind.config";
 import { DEFAULT_STUDIO_THEME, STUDIO_THEME_IDS, STUDIO_THEMES, studioThemeCss, themeVars, type StudioPalette } from "@/lib/studio-themes";
 import { STUDIO_THEME_SCRIPT } from "@/lib/studio-theme-options";
+import { THEME_SPECS } from "@/lib/studio-theme-specs";
 
 const root = path.resolve(__dirname, "..");
 const walk = (d: string): string[] =>
@@ -106,9 +107,39 @@ describe("studio colours", () => {
     expect(hits).toEqual([]);
   });
 
+  it("gives every gradient button the button's own text colour, on fills that text reads on (brand-300 is for text, not fills)", () => {
+    const hits: string[] = [];
+    for (const f of uiFiles) {
+      for (const m of fs.readFileSync(f, "utf8").matchAll(/(["'`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
+        const body = m[2];
+        // a solid brand gradient with something on it; thin progress bars (h-full) carry no text
+        if (!/\bbg-gradient-to-/.test(body) || !/(^|\s)from-brand-(400|500)(?![/\d])/.test(body) || /\bh-full\b/.test(body)) continue;
+        const wrongText = !/(^|\s)text-brand-950(?![\w-])/.test(body);
+        const wrongEnd = /(^|\s)(via|to)-brand-\d+/.test(body) && !/(^|\s)(via|to)-brand-(400|500)(?![/\d])/.test(body);
+        if (wrongText || wrongEnd) hits.push(`${rel(f)}: ${body.slice(0, 90)}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  // A written exception, chosen on purpose: these five themes keep the exact button colours of their spec (lib/studio-theme-specs.ts),
+  // whose text is a little under 4.5:1 (4.23 to 4.47). Their main button must still reach 4.2:1, and so must the selected switch of
+  // Aubergine and Royal indigo, which uses the same two colours. Every other check stays at 4.5:1.
+  const BUTTON_TEXT_EXCEPTIONS = new Set(["sage", "calm-teal", "logo-duo", "aubergine", "royal-indigo"]);
+  const SWITCH_TEXT_EXCEPTIONS = new Set(["aubergine", "royal-indigo"]);
+
   it("is readable in every studio theme and in each sidebar (text, muted text, buttons, badges, switches, success and warning colours)", () => {
     for (const id of STUDIO_THEME_IDS) {
       const theme = STUDIO_THEMES[id];
+      const spec = THEME_SPECS.find((s) => s.id === id)!;
+      // the exception covers only the spec's own button colours
+      if (BUTTON_TEXT_EXCEPTIONS.has(id)) expect([theme.brand["400"], theme.brand["950"]], id).toEqual(spec.button);
+      if (SWITCH_TEXT_EXCEPTIONS.has(id)) expect([theme.wine["500"], theme.onWine], id).toEqual(spec.button);
+      // a sidebar without a palette of its own but with its own text colour (lib/studio-themes.ts sideInk)
+      if (theme.sideInk) {
+        expect(contrast(theme.sideInk, theme.surface.side), `${id}: sidebar text`).toBeGreaterThanOrEqual(7);
+        expect(contrast(theme.sideInk, theme.surface.hover), `${id}: sidebar text on the hover surface`).toBeGreaterThanOrEqual(7);
+      }
       const parts: [string, StudioPalette, boolean][] = [[id, theme, !theme.sidebar]];
       if (theme.sidebar) parts.push([`${id} sidebar`, theme.sidebar, true]);
       for (const [name, t, withSide] of parts) {
@@ -129,17 +160,28 @@ describe("studio colours", () => {
           at("hints (slate-500)", t.slate["500"], bg, 4.5);
           for (const n of ["emerald", "amber", "red", "rose"]) at(`${n}-300 text`, tw(n, "300"), bg, 4.5);
         }
-        at("main button (brand-950 on brand-400)", t.brand["950"], t.brand["400"], 4.5);
-        at("main button hover (brand-950 on brand-300)", t.brand["950"], t.brand["300"], 4.5);
-        at("main button (brand-950 on brand-500)", t.brand["950"], t.brand["500"], 4.5);
+        at("main button (brand-950 on brand-400)", t.brand["950"], t.brand["400"], BUTTON_TEXT_EXCEPTIONS.has(id) ? 4.2 : 4.5);
+        at("main button hover (brand-950 on brand-500)", t.brand["950"], t.brand["500"], 4.5);
         at("agent badges (text on brand-700)", t.ink, t.brand["700"], 4.5);
-        at("selected switch (on-wine)", t.onWine, t.wine["500"], 4.5);
+        at("selected switch (on-wine)", t.onWine, t.wine["500"], SWITCH_TEXT_EXCEPTIONS.has(id) && t === theme ? 4.2 : 4.5);
       }
     }
   });
 
-  it("the default is the chosen option 2 exactly: a wine sidebar next to a white workspace, with nothing yellow", () => {
-    expect(DEFAULT_STUDIO_THEME).toBe("wine");
+  it("the default is Luxe exactly as its spec: a near-black studio with white text and bright gold buttons with black text", () => {
+    expect(DEFAULT_STUDIO_THEME).toBe("luxe");
+    const spec = THEME_SPECS.find((s) => s.id === "luxe")!;
+    const t = STUDIO_THEMES.luxe;
+    expect([t.surface.side, t.surface.canvas, t.ink, t.slate["400"], t.slate["800"], t.brand["400"], t.brand["950"], t.wine["500"], t.onWine]).toEqual(
+      [spec.side[0], spec.canvas, spec.ink, spec.muted, spec.line, spec.button[0], spec.button[1], spec.button[0], spec.button[1]],
+    );
+    expect([t.surface.side, t.surface.canvas, t.brand["400"], t.brand["950"]]).toEqual(["#050505", "#0e0e0e", "#f0c24b", "#0a0a0a"]);
+    // a black sidebar next to a near-black page: one palette, with the sidebar's own white text
+    expect(t.sidebar).toBeUndefined();
+    expect(t.sideInk).toBe(spec.side[1]);
+  });
+
+  it("Wine and white keeps its exact colours: a wine sidebar next to a white workspace, with nothing yellow", () => {
     const t = STUDIO_THEMES.wine;
     const side = t.sidebar!;
     // workspace: white, text #2B1520, muted #6B5560, lines #EFE3E8, wine buttons and switch #7A1F3D with white text
@@ -164,8 +206,17 @@ describe("studio colours", () => {
       }
     }
     expect(hue("#d9b3a2")).toBeGreaterThan(10); // the old rose gold would fail this check
-    // made fresh: none of the earlier palettes' colours are left
-    const all = JSON.stringify(STUDIO_THEMES);
+    // its spec (lib/studio-theme-specs.ts) and these hand-tuned colours agree
+    const spec = THEME_SPECS.find((s) => s.id === "wine")!;
+    expect([spec.side[0], spec.side[1], spec.canvas, spec.ink, spec.muted, spec.line, spec.button[0], spec.button[1]]).toEqual(
+      [side.surface.side, side.ink, t.surface.canvas, t.ink, t.slate["400"], t.slate["800"], t.brand["400"], t.brand["950"]],
+    );
+  });
+
+  it("comes from the new spec list only: the old theme names are gone and none of the earlier palettes' colours are left", () => {
+    expect(STUDIO_THEME_IDS).toEqual(THEME_SPECS.map((s) => s.id));
+    for (const old of ["white", "dark"]) expect(STUDIO_THEME_IDS).not.toContain(old); // "White and wine" is white-wine, "Dark wine" dark-wine
+    const all = JSON.stringify({ STUDIO_THEMES, THEME_SPECS });
     for (const old of ["#2a1620", "#24121b", "#33202a", "#eadde1", "#d9b3a2", "#f3e6ea", "#3b2431", "#f6efec", "#18213b"]) expect(all).not.toContain(old);
   });
 
@@ -192,20 +243,26 @@ describe("studio colours", () => {
     expect(layout).toContain("dangerouslySetInnerHTML={{ __html: STUDIO_THEME_SCRIPT }}");
     expect(layout).toContain("data-studio-theme={DEFAULT_STUDIO_THEME}");
     const css = studioThemeCss();
-    expect(css.startsWith(':root,[data-studio-theme="wine"]{')).toBe(true);
-    for (const id of STUDIO_THEME_IDS) expect(css).toContain(`[data-studio-theme="${id}"]`);
-    expect(css).toContain("--c-canvas:255 255 255"); // the white workspace
-    // the sidebar gets its own wine palette, in every theme (so switching never leaves old sidebar colours)
-    for (const id of STUDIO_THEME_IDS) expect(css).toContain(`[data-studio-theme="${id}"] .bc-side{`);
-    expect(css).toMatch(/\[data-studio-theme="wine"\] \.bc-side\{[^}]*--c-white:255 255 255[^}]*--c-side:94 21 48/);
+    expect(css.startsWith(':root,[data-studio-theme="luxe"]{')).toBe(true);
+    expect(css).toContain("--c-canvas:14 14 14"); // Luxe's near-black page
+    // every theme on <html>, and on the sidebar in every theme (so switching never leaves old sidebar colours)
+    for (const id of STUDIO_THEME_IDS) {
+      expect(css).toContain(`[data-studio-theme="${id}"]{`);
+      expect(css).toContain(`[data-studio-theme="${id}"] .bc-side{`);
+    }
+    // the default rule has every variable, the others only what differs from it; they come later, so they win
+    expect(css.indexOf(":root,")).toBe(0);
+    expect(css).toMatch(/\[data-studio-theme="wine"\]\{[^}]*--c-side:94 21 48/);
+    expect(css).toMatch(/\[data-studio-theme="wine"\] \.bc-side\{[^}]*--c-white:255 255 255[^}]*--c-canvas:94 21 48/);
     expect(fs.readFileSync(path.join(root, "app/orchestrate/EditorClient.tsx"), "utf8")).toMatch(/\bbc-side bg-side text-white\b/);
     expect(STUDIO_THEME_SCRIPT).toContain("localStorage.getItem");
     expect(STUDIO_THEME_SCRIPT).toContain(JSON.stringify([...STUDIO_THEME_IDS])); // only known themes are applied
-    expect(fs.readFileSync(path.join(root, "app/orchestrate/editor/ProfileMenu.tsx"), "utf8")).toContain("<StudioThemePicker />");
-    expect(fs.readFileSync(path.join(root, "components/Landing.tsx"), "utf8")).toContain("<StudioThemePicker compact />");
-    const picker = fs.readFileSync(path.join(root, "components/StudioThemePicker.tsx"), "utf8");
-    expect(picker).toContain('role="radiogroup" aria-label="Studio theme"');
-    expect(picker).toMatch(/try \{\s*localStorage\.setItem/);
+    // the chooser (profile menu) and the light / dark button both save the choice in this browser
+    expect(fs.readFileSync(path.join(root, "app/orchestrate/editor/ProfileMenu.tsx"), "utf8")).toMatch(/<ThemeChooser\b/);
+    expect(fs.readFileSync(path.join(root, "components/ThemeChooser.tsx"), "utf8")).toContain('role="radiogroup" aria-label="Studio theme"');
+    const store = fs.readFileSync(path.join(root, "components/useStudioTheme.ts"), "utf8");
+    expect(store).toMatch(/try \{\s*localStorage\.setItem/);
+    for (const f of ["components/ThemeChooser.tsx", "components/ThemeToggle.tsx"]) expect(fs.readFileSync(path.join(root, f), "utf8"), f).toContain("applyStudioTheme(");
   });
 
   it("shows no HTML entities as text on the home page", () => {

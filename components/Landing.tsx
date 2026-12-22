@@ -20,7 +20,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { PLAN_DETAILS } from "@/lib/plan-details";
-import StudioThemePicker from "@/components/StudioThemePicker";
+import ThemeToggle from "@/components/ThemeToggle";
 import { TIER_TOKENS } from "@/lib/plans";
 
 // Auth.js reports failures as short codes. Turn them into something a person can act on.
@@ -217,11 +217,13 @@ export default function Landing({ builds }: { builds: number | null }) {
           <Image src="/build-core-icon.svg" alt="" width={36} height={36} loading="eager" className="h-9 w-9" />
           Build_Core
         </Link>
-        <nav className="hidden items-center gap-8 text-[15px] text-slate-300 md:flex">
-          <a href="#agents" className="hover:text-white transition">Agents</a>
-          <a href="#how" className="hover:text-white transition">How it works</a>
-          <a href="#pricing" className="hover:text-white transition">Pricing</a>
-          <a href="#start" className="rounded-full border border-slate-700 px-5 py-2 hover:border-brand-400 hover:text-white transition">Sign in</a>
+        <nav className="flex items-center gap-8 text-[15px] text-slate-300">
+          <a href="#agents" className="hidden hover:text-white transition md:block">Agents</a>
+          <a href="#how" className="hidden hover:text-white transition md:block">How it works</a>
+          <a href="#pricing" className="hidden hover:text-white transition md:block">Pricing</a>
+          {/* light / dark (components/ThemeToggle.tsx): on phones too, where the links above are hidden */}
+          <ThemeToggle />
+          <a href="#start" className="hidden rounded-full border border-slate-700 px-5 py-2 hover:border-brand-400 hover:text-white transition md:block">Sign in</a>
         </nav>
         </div>
       </header>
@@ -244,7 +246,7 @@ export default function Landing({ builds }: { builds: number | null }) {
 
           <div className="bc-rise mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: "0.45s" }}>
             {/* Website or App: the builder opens with this choice (kept across sign-in, read by the editor) */}
-            <a href={current ? "/orchestrate" : "#start"} onClick={() => rememberKind("website")} className="inline-flex items-center rounded-md bg-brand-400 px-6 py-3 text-sm font-medium text-brand-950 transition hover:bg-brand-300">
+            <a href={current ? "/orchestrate" : "#start"} onClick={() => rememberKind("website")} className="inline-flex items-center rounded-md bg-brand-400 px-6 py-3 text-sm font-medium text-brand-950 transition hover:bg-brand-500">
               Build a website
             </a>
             <a href={current ? "/orchestrate?kind=app" : "#start"} onClick={() => rememberKind("app")} className="inline-flex items-center rounded-md border border-wine-900 px-6 py-3 text-sm font-medium text-white transition hover:border-brand-500">
@@ -517,11 +519,6 @@ export default function Landing({ builds }: { builds: number | null }) {
         <Link href="/privacy" className="hover:text-slate-400">Privacy</Link>
         <span className="mx-3">·</span>
         <Link href="/pricing" className="hover:text-slate-400">Pricing</Link>
-        {/* the studio's colours (lib/studio-themes.ts): saved in this browser */}
-        <div className="mt-5 flex items-center justify-center gap-3 normal-case tracking-normal">
-          <span>Theme</span>
-          <StudioThemePicker compact />
-        </div>
       </footer>
     </main>
   );
