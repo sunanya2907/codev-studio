@@ -37,6 +37,60 @@ const within = (promise, ms) => {
 
 const AUTH_PAGES = ["/login", "/register", "/forgot-password", "/reset-password", "/admin/login"];
 
+// ---------------------------------------------------------------- proof screenshots (Phase 4b)
+// A site that passed gets a few screenshots of its main pages as proof for its documents. JPEG, the visible part of the page only.
+export const MAX_PROOF = 5;
+export const MAX_PROOF_CHARS = 900_000; // all proof screenshots together, base64 (about 650 KB of JPEG)
+const PROOF_VIEWPORT = { width: 1280, height: 800 };
+const LISTINGS = ["/products", "/shop", "/store", "/catalog", "/menu", "/services", "/courses", "/classes", "/doctors", "/rooms", "/events", "/listings", "/properties", "/jobs", "/plans", "/blog"];
+const BOOKINGS = ["/cart", "/checkout", "/book", "/booking", "/appointments", "/reserve", "/contact"];
+
+/** The pages worth a screenshot: home, a listing, sign-in, cart or booking, sign-up. Only pages without [parameters]. */
+export function pickProofRoutes(routes) {
+  const fixed = routes.filter((r) => !r.includes("["));
+  const out = [];
+  const add = (r) => r && fixed.includes(r) && !out.includes(r) && out.push(r);
+  add("/");
+  add(LISTINGS.find((r) => fixed.includes(r)) ?? fixed.find((r) => r !== "/" && !AUTH_PAGES.includes(r) && !/^\/(admin|account|dashboard|profile|settings|orders)(\/|$)/.test(r)));
+  add(fixed.includes("/login") ? "/login" : "/register");
+  add(BOOKINGS.find((r) => fixed.includes(r)));
+  add(fixed.includes("/register") ? "/register" : "/admin/login");
+  return out.slice(0, MAX_PROOF);
+}
+
+export const proofTitle = (route) => (route === "/" ? "Home" : route.split("/").filter(Boolean).map((s) => s.replace(/[-_]+/g, " ")).join(" / ").replace(/^./, (c) => c.toUpperCase()));
+
+/** Screenshots of `routes` in a fresh window of `browser`; a page that does not open is left out. Never throws. */
+export async function proofShots(browser, base, routes, { deadline = Date.now() + 25_000 } = {}) {
+  const out = [];
+  let used = 0;
+  let ctx = null;
+  try {
+    ctx = await browser.newContext({ viewport: PROOF_VIEWPORT, serviceWorkers: "block", acceptDownloads: false, reducedMotion: "reduce" });
+    await ctx.route((url) => /^(https?|wss?):$/.test(url.protocol) && url.origin !== new URL(base).origin, (r) => r.abort());
+    const page = await ctx.newPage();
+    page.on("dialog", (d) => d.dismiss().catch(() => {}));
+    for (const route of routes) {
+      if (Date.now() > deadline - 3_000 || out.length >= MAX_PROOF) break;
+      const res = await page.goto(base + route, { waitUntil: "load", timeout: 10_000 }).catch(() => null);
+      if (!res || res.status() >= 400) continue;
+      await page.waitForLoadState("networkidle", { timeout: 2_500 }).catch(() => {});
+      if (await page.evaluate(() => /Application error: a (server|client)-side exception/.test(document.body?.innerText || "")).catch(() => true)) continue;
+      const jpg = await page.screenshot({ type: "jpeg", quality: 60, timeout: 5_000 }).catch(() => null);
+      if (!jpg) continue;
+      const b64 = jpg.toString("base64");
+      if (used + b64.length > MAX_PROOF_CHARS) break;
+      used += b64.length;
+      out.push({ route, title: proofTitle(route), jpg: b64 });
+    }
+  } catch {
+    // proof is a bonus: a browser problem here never changes the verdict
+  } finally {
+    await ctx?.close().catch(() => {});
+  }
+  return out;
+}
+
 /** Page routes of the project: "/products/[id]" style templates. */
 export function pageRoutes(files) {
   const out = [];
@@ -407,8 +461,9 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
   const schema = parsePrismaSchema(files.find((f) => f.path === "prisma/schema.prisma")?.content ?? "");
   const strong = (marker) => usesMarker(files, marker);
 
+  let proof = [];
   const started = await launch(base);
-  if (started.missing) return { available: false, reason: started.missing, browser: [], shots: [] };
+  if (started.missing) return { available: false, reason: started.missing, browser: [], shots: [], proof: [] };
   const { browser } = started;
 
   const pageProblems = new Map(); // route -> { crash, errors[] }
@@ -544,10 +599,12 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
     else await modalScan(has("/") ? ["/"] : [], null);
     await otherPages();
     pageVerdict();
+    // proof for the documents: only a site whose browser checks all passed (otherwise the check runs again after a repair)
+    if (!checks.some((c) => c.status === "fail") && left() > 8_000) proof = await proofShots(browser, base, pickProofRoutes(routes), { deadline: Date.now() + Math.min(left() - 2_000, 30_000) });
   } finally {
     await within(browser.close(), WAIT);
   }
-  return { available: true, browser: checks, shots: shots.filter((s) => checks.some((c) => c.id === s.id && c.status === "fail")) };
+  return { available: true, browser: checks, shots: shots.filter((s) => checks.some((c) => c.id === s.id && c.status === "fail")), proof };
 
   // ---------------------------------------------------------------- 1. leaving the auth pages
   async function authPages() {

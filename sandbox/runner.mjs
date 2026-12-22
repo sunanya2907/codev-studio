@@ -499,7 +499,7 @@ async function verify(project) {
 
   const failed = steps.filter((s) => s.status === "failed");
   const skippedDb = steps.some((s) => s.name === "db-push" && s.status === "skipped" && /no PostgreSQL/.test(s.reason || ""));
-  return { version: 1, ok: failed.length === 0, degraded: skippedDb, durationMs: Date.now() - t0, node: process.version, files: filePaths.length, steps, pages, security: { probes, audit }, journeys, browser: browser.browser, browserShots: browser.shots, browserCapable: browser.available, browserEnforced };
+  return { version: 1, ok: failed.length === 0, degraded: skippedDb, durationMs: Date.now() - t0, node: process.version, files: filePaths.length, steps, pages, security: { probes, audit }, journeys, browser: browser.browser, browserShots: browser.shots, browserCapable: browser.available, browserEnforced, ...(failed.length === 0 && browser.proof?.length ? { proofShots: browser.proof } : {}) };
 }
 
 // ---------------------------------------------------------------- main

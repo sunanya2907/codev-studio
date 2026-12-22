@@ -7,6 +7,27 @@ import { Download, FileText, Printer } from "lucide-react";
 import { Diagram } from "@/components/FlowView";
 
 export type Doc = { path: string; content: string };
+export type Screenshot = { n: number; title: string; route: string };
+const SHOTS = "screenshots";
+
+/** The proof screenshots of the build (lib/proof.ts), loaded from the studio (owner only). */
+export function Screenshots({ buildId, shots }: { buildId: string; shots: Screenshot[] }) {
+  return (
+    <section>
+      <h1 className="mt-2 text-2xl font-extrabold text-white">Screenshots</h1>
+      <p className="my-2 text-sm text-slate-300">Taken in a real Chromium browser in the build sandbox, right after the last check passed. Kept for 90 days.</p>
+      <div className="mt-4 grid gap-6">
+        {shots.map((s) => (
+          <figure key={s.n} className="break-inside-avoid rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a private image from the studio's own route */}
+            <img src={`/api/history/${encodeURIComponent(buildId)}/proof/${s.n}`} alt={`Screenshot of ${s.title} (${s.route})`} loading="lazy" className="w-full rounded-lg border border-slate-800" />
+            <figcaption className="mt-2 text-xs text-slate-400">{s.n}. {s.title} · <code>{s.route}</code></figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 const TITLES: Record<string, string> = {
   "docs/README.md": "Overview",
@@ -119,10 +140,10 @@ export function MarkdownDoc({ text, onDoc }: { text: string; onDoc: (path: strin
   return <>{out}</>;
 }
 
-export default function DocumentsView({ appName, docs }: { appName: string; docs: Doc[] }) {
+export default function DocumentsView({ appName, docs, buildId = "", shots = [] }: { appName: string; docs: Doc[]; buildId?: string; shots?: Screenshot[] }) {
   const [active, setActive] = useState(docs[0]?.path ?? "");
   const [printing, setPrinting] = useState(false);
-  const doc = docs.find((d) => d.path === active) ?? docs[0];
+  const doc = active === SHOTS ? null : (docs.find((d) => d.path === active) ?? docs[0]);
 
   useEffect(() => {
     if (!printing) return;
@@ -137,7 +158,7 @@ export default function DocumentsView({ appName, docs }: { appName: string; docs
   }, [printing]);
 
   const download = () => {
-    if (!doc) return;
+    if (!doc) return; // the screenshots tab: the images are downloaded from the page (or with the ZIP)
     const url = URL.createObjectURL(new Blob([doc.content], { type: "text/markdown;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
@@ -172,6 +193,16 @@ export default function DocumentsView({ appName, docs }: { appName: string; docs
               {TITLES[d.path] ?? d.path}
             </button>
           ))}
+          {shots.length > 0 && (
+            <button
+              type="button"
+              aria-current={active === SHOTS ? "page" : undefined}
+              onClick={() => setActive(SHOTS)}
+              className={`rounded-t-lg px-3 py-2 text-xs font-semibold ${active === SHOTS ? "bg-slate-800 text-white" : "text-slate-400 hover:text-slate-200"}`}
+            >
+              Screenshots ({shots.length})
+            </button>
+          )}
         </nav>
         <article className="mt-4">
           {printing
@@ -179,8 +210,10 @@ export default function DocumentsView({ appName, docs }: { appName: string; docs
                 <section key={d.path} className="break-after-page">
                   <MarkdownDoc text={d.content} onDoc={setActive} />
                 </section>
-              ))
-            : doc && <MarkdownDoc text={doc.content} onDoc={setActive} />}
+              )).concat(shots.length ? [<Screenshots key={SHOTS} buildId={buildId} shots={shots} />] : [])
+            : doc
+              ? <MarkdownDoc text={doc.content} onDoc={setActive} />
+              : <Screenshots buildId={buildId} shots={shots} />}
         </article>
       </div>
     </main>

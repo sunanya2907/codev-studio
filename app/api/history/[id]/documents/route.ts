@@ -3,7 +3,7 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { reportError } from "@/lib/debug-agent";
 import { STANDARD_PRICE_LABEL } from "@/lib/plans";
-import { documentsOfBuild } from "@/lib/docs";
+import { documentsOfBuild, parseVerification } from "@/lib/docs";
 
 export const dynamic = "force-dynamic"; // per-user data: never cached
 
@@ -21,7 +21,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const row = await db.generationHistory.findFirst({ where: { id, userId: session.user.id } });
     if (!row) return NextResponse.json({ error: "Build not found." }, { status: 404 });
     if (row.status !== "DONE") return NextResponse.json({ error: "The documents are made when the build has finished." }, { status: 409 });
-    return NextResponse.json({ files: documentsOfBuild(row) }, { headers: { "Cache-Control": "no-store" } });
+    // the proof screenshots: their numbers, titles and addresses (the images: /api/history/<id>/proof/<n>)
+    const proof = (parseVerification(row.verification)?.proof ?? []).map((p, i) => ({ n: i + 1, title: p.title, route: p.route }));
+    return NextResponse.json({ files: documentsOfBuild(row), proof }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     void reportError(e, { source: "server", route: "/api/history/[id]/documents" }); // shown on /admin/debug
     return NextResponse.json({ error: "The documents could not be made right now." }, { status: 500 });

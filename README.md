@@ -337,6 +337,30 @@ They are part of the ZIP, the GitHub push and every deploy. They are also shown 
 button in the editor), with "Download .md" and "Print / save as PDF". Only the owner on a paid plan can open them, and only
 for a finished build. `GET /api/history/<id>/documents` returns them as JSON.
 
+### Proof screenshots
+
+When every browser check of a paid build passes, the sandbox photographs up to 5 of its main pages in Chromium: home, a listing
+(products, services ...), sign-in, cart or booking, sign-up. The images are compressed JPEGs, about 60 KB each. The worker stores
+them in the sandbox's Cloud Storage bucket under `proofs/<build>/<n>.jpg` and keeps only their names with the build
+(`lib/proof.ts`). They appear in the test report, on the Documents page (tab "Screenshots") and in the ZIP
+(`docs/screenshots/`). Not in the GitHub push or deploys.
+
+Setup:
+1. **Rebuild the sandbox image and update the Cloud Run job** (sandbox/README.md, "After updating this folder"). Older
+   images take no screenshots, and nothing else changes.
+2. **The bucket's lifecycle rule:** the old rule deleted everything after 1 day. Replace it so the sandbox's files still go
+   after 1 day and screenshots after 90:
+
+       echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["verify/"]}},{"action":{"type":"Delete"},"condition":{"age":90,"matchesPrefix":["proofs/"]}}]}' > lifecycle.json
+       gcloud storage buckets update gs://$BUCKET --lifecycle-file=lifecycle.json
+
+   If you set `VERIFY_BUCKET_PREFIX`, use that folder instead of `verify/`.
+3. **On the studio (Vercel)**, also set `VERIFY_BUCKET` and `GCP_SERVICE_ACCOUNT_JSON`, with the same values as the worker, so the
+   Documents page can show the screenshots. Without them, the page says so and the rest of the documents work.
+
+Cost: about 300 KB per passing build. 1,000 builds come to about 300 MB, roughly $0.01 a month in Cloud Storage. Without a bucket
+(`VERIFY_SANDBOX=local`), builds simply have no screenshots.
+
 Each build now also keeps the details behind its verdict (`evidence` in its verification record: steps, probes with their
 evidence, dependency findings, repair rounds; about 20 KB). Builds made before this change have no details, so their reports
 show the summary only.

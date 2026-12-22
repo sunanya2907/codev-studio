@@ -85,7 +85,7 @@ describe("helpers of the tester", () => {
     const before = process.env.RUNNER_PLAYWRIGHT;
     process.env.RUNNER_PLAYWRIGHT = "tests/no-such-folder";
     try {
-      expect(await runBrowser({ base: "http://127.0.0.1:1", files })).toEqual({ available: false, reason: "no browser in this sandbox", browser: [], shots: [] });
+      expect(await runBrowser({ base: "http://127.0.0.1:1", files })).toEqual({ available: false, reason: "no browser in this sandbox", browser: [], shots: [], proof: [] });
     } finally {
       if (before === undefined) delete process.env.RUNNER_PLAYWRIGHT;
       else process.env.RUNNER_PLAYWRIGHT = before;

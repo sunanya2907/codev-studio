@@ -35,6 +35,8 @@ export type JourneyCheck = SecurityProbe;
 export type BrowserCheck = SecurityProbe;
 /** Screenshot (PNG, base64) of a failed browser check. */
 export type BrowserShot = { id: string; route?: string; png: string };
+/** Screenshot (JPEG, base64) of a page of a site that passed every check: proof for its documents (lib/proof.ts). */
+export type ProofShot = { route: string; title: string; jpg: string };
 
 export type AuditFinding = { package: string; id: string; severity: string; title: string; range: string; url: string; directDependency: boolean };
 
@@ -64,6 +66,8 @@ export type RunnerReport = {
   /** What a real browser could do on the running site (absent in reports of older runners). */
   browser?: BrowserCheck[];
   browserShots?: BrowserShot[];
+  /** Only when the whole check passed: screenshots of the main pages (sandbox/browser.mjs pickProofRoutes). */
+  proofShots?: ProofShot[];
   /** true = this sandbox has Chromium, so missing browser results are not proof. false / absent = it has none. */
   browserCapable?: boolean;
   /** false = report only (BROWSER_ENFORCE=0): browser failures are recorded but never fail the check or block the build. */

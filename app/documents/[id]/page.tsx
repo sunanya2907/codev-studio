@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { documentsOfBuild } from "@/lib/docs";
+import { documentsOfBuild, parseVerification } from "@/lib/docs";
 import { appNameFromSpec } from "@/lib/project";
 import DocumentsView from "@/components/DocumentsView";
 
@@ -32,5 +32,6 @@ export default async function DocumentsPage({ params }: { params: Promise<{ id: 
   if (!row) return <Notice><p>This build was not found.</p></Notice>;
   if (!me || me.tier === "FREE") return <Notice><p>Project documents (requirements, diagrams, test and security reports) are part of the paid plans.</p></Notice>;
   if (row.status !== "DONE") return <Notice><p>The documents are made when the build has finished.</p></Notice>;
-  return <DocumentsView appName={appNameFromSpec(row.spec)} docs={documentsOfBuild(row)} />;
+  const shots = (parseVerification(row.verification)?.proof ?? []).map((p, i) => ({ n: i + 1, title: p.title, route: p.route }));
+  return <DocumentsView appName={appNameFromSpec(row.spec)} docs={documentsOfBuild(row)} buildId={row.id} shots={shots} />;
 }

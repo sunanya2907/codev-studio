@@ -1,4 +1,5 @@
 import "server-only";
+import { proofStoreFromEnv, storeProofShots } from "@/lib/proof";
 // Wires the real database, billing and AI into the job runner and the worker loop.
 import { browserEnforced } from "@/lib/build/browser";
 import { randomBytes } from "node:crypto";
@@ -46,6 +47,7 @@ export function runnerDeps(workerId: string): RunnerDeps {
         })
       ).count === 1,
     report: (err) => void reportError(err, { source: "server", route: "/worker/build", method: "JOB" }),
+    storeProof: proofStorer(),
     // Compile-and-run check with automatic repair; null = verification is off (see VERIFY_SANDBOX in .env.example)
     verify: sandbox
       ? (i) => verifyAndRepair({ spec: i.spec, parts: i.parts }, { sandbox, callAI: i.callAI, emit: i.emit, deadline: i.deadline, maxRepairs: Number(process.env.VERIFY_MAX_REPAIRS) || undefined, browserEnforce: browserEnforced() })
@@ -67,7 +69,14 @@ export function versionJobDeps(workerId: string, verify: RunnerDeps["verify"]): 
     store: versionStore,
     refund: (userId) => refundTokens(userId, CUSTOMIZE_COST),
     maxMs: (Number(process.env.VERSION_CHECK_MAX_MINUTES) || 30) * 60_000,
+    storeProof: proofStorer(),
   };
+}
+
+/** Proof screenshots go to the sandbox's bucket (VERIFY_BUCKET, proofs/<id>/); without a bucket, builds simply have none. */
+function proofStorer(): RunnerDeps["storeProof"] {
+  const store = proofStoreFromEnv();
+  return store ? (id, shots) => storeProofShots(id, shots, store) : undefined;
 }
 
 /**

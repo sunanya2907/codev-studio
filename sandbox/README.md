@@ -34,9 +34,10 @@ JOB=build-verify
 gcloud config set project $PROJECT
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com storage.googleapis.com
 
-# 1. A bucket for the project going in and the report coming out (deleted after every check; the rule is a safety net)
+# 1. A bucket for the project going in and the report coming out (deleted after every check; the rule is a safety net),
+#    and for the proof screenshots of passing builds (kept 90 days)
 gcloud storage buckets create gs://$BUCKET --location=$REGION --uniform-bucket-level-access
-echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1}}]}' > lifecycle.json
+echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1,"matchesPrefix":["verify/"]}},{"action":{"type":"Delete"},"condition":{"age":90,"matchesPrefix":["proofs/"]}}]}' > lifecycle.json
 gcloud storage buckets update gs://$BUCKET --lifecycle-file=lifecycle.json
 
 # 2. Build the image (from this folder)

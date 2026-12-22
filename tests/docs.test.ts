@@ -208,7 +208,7 @@ describe("delivery", () => {
   it("deploys, the GitHub push and the ZIP all carry the documents", () => {
     expect(fs.readFileSync("app/api/deploy/route.ts", "utf8").match(/withDocuments\(project\.files, documentsOfBuild\(row\)\)/g)).toHaveLength(2);
     expect(fs.readFileSync("app/orchestrate/EditorClient.tsx", "utf8")).toMatch(/withDocuments\(collectProjectFiles\(\)\.files, docs\)/);
-    expect(fs.readFileSync("app/orchestrate/editor/exportZip.ts", "utf8")).toMatch(/fetchDocuments\(historyId, fetchImpl\)/);
+    expect(fs.readFileSync("app/orchestrate/editor/exportZip.ts", "utf8")).toMatch(/documentsOf\(historyId, fetchImpl\)/);
   });
 
   it("the documents API: owner only, paid plans only, finished builds only", async () => {

@@ -110,7 +110,13 @@ export function testReportMarkdown(o: { appName: string; buildId: string; verifi
     "## 8. Not tested",
     ...notTested(v).map((x) => "- " + x),
     "",
-    "## 9. Tests you can run yourself",
+    "## 9. Screenshots",
+    v?.proof?.length
+      ? table(["#", "Page", "Address", "File"], v.proof.map((p, i) => [i + 1, p.title, p.route, `screenshots/${i + 1}.jpg`]))
+      : "_None: screenshots are taken only of a build that passed every browser check, when the studio stores them (README \"Proof screenshots\")._",
+    ...(v?.proof?.length ? ["", "Taken in a real Chromium browser in the sandbox, right after the last check passed. The images are in `docs/screenshots/` of the ZIP and on the studio's Documents page; they are kept for 90 days."] : []),
+    "",
+    "## 10. Tests you can run yourself",
     `With the site running: \`npm run test:journeys\` repeats the user journeys and attacks against your own copy (see TESTING.md).${tests.length ? ` The project also has ${tests.length} test file(s): ${tests.slice(0, 10).map((t) => "`" + t + "`").join(", ")}.` : ""}`,
     "",
   ].join("\n");

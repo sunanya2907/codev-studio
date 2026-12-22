@@ -2,6 +2,8 @@
 // and lets go when another worker has taken the job over. Storage, billing and the pipeline are injected (tests use fakes;
 // lib/build/worker-deps.ts wires the real ones).
 import { JobAbortedError, makeCallAI, type CallAI, type GenerateFn } from "@/lib/build/ai-call";
+import { storedProof, type ProofRef } from "@/lib/proof";
+import type { ProofShot } from "@/lib/build/verify-types";
 import { evidenceOf, type VerifyEvidence } from "@/lib/build/evidence";
 import type { Parts } from "@/lib/build/fixes";
 import type { runBuildPipeline, PipelineResult } from "@/lib/build/pipeline";
@@ -62,6 +64,8 @@ export type VerificationRecord = {
   audit?: SiteAudit | null;
   /** The details behind the verdict (steps, probes with evidence, dependency findings, repair rounds): the documents' proof. */
   evidence?: VerifyEvidence;
+  /** Screenshots of the main pages of a build that passed, stored in Cloud Storage (lib/proof.ts): their names, not the images. */
+  proof?: ProofRef[];
 };
 
 export type RunnerDeps = {
@@ -80,6 +84,8 @@ export type RunnerDeps = {
   verify?: ((input: VerifyInput) => Promise<VerifyOutcome>) | null;
   /** Keeps the code of a build that failed verification as a draft (the row is still BUILDING; failBuild closes it right after). */
   saveDraft?: (historyId: string, userId: string, draft: { spec: string; frontend: string; backend: string; database: string; qa: string; verification?: VerificationRecord | null }) => Promise<void>;
+  /** Stores the proof screenshots of a record that passed (lib/proof.ts); returns their names. Optional: no bucket = no screenshots. */
+  storeProof?: (recordId: string, shots: ProofShot[]) => Promise<ProofRef[]>;
   report?: (err: unknown) => void;
   log?: Pick<Console, "log" | "error">;
   heartbeatMs?: number;
@@ -170,6 +176,9 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
           journeys = outcome.journeys;
           browser = outcome.browser ?? null;
           verification = { status: "passed", outcome: outcome.status, repairs: verified.repairs, degraded: outcome.degraded, message: outcome.message, checkedAt: checkedAt(), security, journeys, browser, ...(outcome.audit ? { audit: outcome.audit } : {}), evidence: evidenceOf(outcome) };
+          // proof screenshots of the passing site (a storage problem never changes the build)
+          const proof = await storedProof(deps.storeProof, job.historyId, outcome.report?.proofShots);
+          if (proof.length) verification = { ...verification, proof };
           audit = outcome.audit ?? null;
           if (security?.blocked) log.log("BUILD SECURITY GATE: not publishable", job.id, JSON.stringify(security.reasons));
         } else {

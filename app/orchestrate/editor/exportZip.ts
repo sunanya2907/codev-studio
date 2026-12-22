@@ -20,7 +20,11 @@ export async function buildProjectZip(
   const assembled = assembleProject(buffers).files;
   for (const f of engine === "postgresql" ? assembled : convertProject(assembled, engine).files) zip.file(f.path, f.content);
   // the build's documents (docs/: SRS, diagrams, test and security reports), made by the server from the saved build
-  if (historyId) for (const d of await fetchDocuments(historyId, fetchImpl)) zip.file(d.path, d.content);
+  if (historyId) {
+    const docs = await documentsOf(historyId, fetchImpl);
+    for (const d of docs.files) zip.file(d.path, d.content);
+    for (const shot of await fetchScreenshots(historyId, docs.proof, fetchImpl)) zip.file(`docs/screenshots/${shot.n}.jpg`, shot.jpg);
+  }
   let trialNote = "";
   if (historyId) {
     try {
@@ -43,13 +47,39 @@ export async function buildProjectZip(
   return { blob: await zip.generateAsync({ type: "blob" }), trialNote };
 }
 
-/** The documents of a saved build (GET /api/history/<id>/documents); none when they cannot be made (the download still works). */
-export async function fetchDocuments(historyId: string, fetchImpl: typeof fetch = fetch): Promise<{ path: string; content: string }[]> {
+type DocsAnswer = { files: { path: string; content: string }[]; proof: { n: number }[] };
+
+/** GET /api/history/<id>/documents: the documents (docs/ files only) and the numbers of the proof screenshots. Never throws. */
+export async function documentsOf(historyId: string, fetchImpl: typeof fetch = fetch): Promise<DocsAnswer> {
   try {
     const res = await fetchImpl(`/api/history/${encodeURIComponent(historyId)}/documents`);
     const d = await res.json().catch(() => null);
-    return res.ok && Array.isArray(d?.files) ? d.files.filter((f: { path?: unknown; content?: unknown }) => typeof f?.path === "string" && f.path.startsWith("docs/") && typeof f.content === "string") : [];
+    if (!res.ok || !Array.isArray(d?.files)) return { files: [], proof: [] };
+    return {
+      files: d.files.filter((f: { path?: unknown; content?: unknown }) => typeof f?.path === "string" && f.path.startsWith("docs/") && !f.path.includes("..") && typeof f.content === "string"),
+      proof: Array.isArray(d.proof) ? d.proof.filter((x: { n?: unknown }) => Number.isInteger(x?.n) && (x.n as number) >= 1 && (x.n as number) <= 5) : [],
+    };
   } catch {
-    return [];
+    return { files: [], proof: [] };
   }
+}
+
+/** The documents of a saved build; none when they cannot be made (the download or push still works). */
+export async function fetchDocuments(historyId: string, fetchImpl: typeof fetch = fetch): Promise<{ path: string; content: string }[]> {
+  return (await documentsOf(historyId, fetchImpl)).files;
+}
+
+/** The proof screenshots (JPEG bytes) of the numbers given; one that cannot be loaded is left out. */
+export async function fetchScreenshots(historyId: string, proof: { n: number }[], fetchImpl: typeof fetch = fetch): Promise<{ n: number; jpg: Uint8Array }[]> {
+  const out: { n: number; jpg: Uint8Array }[] = [];
+  for (const { n } of proof) {
+    try {
+      const res = await fetchImpl(`/api/history/${encodeURIComponent(historyId)}/proof/${n}`);
+      const jpg = new Uint8Array(await res.arrayBuffer());
+      if (res.ok && jpg[0] === 0xff && jpg[1] === 0xd8) out.push({ n, jpg });
+    } catch {
+      // left out
+    }
+  }
+  return out;
 }

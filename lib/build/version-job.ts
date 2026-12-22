@@ -3,6 +3,7 @@
 // Passed: the version is SAVED and its (repaired) code replaces the saved build. Not passed: the version is FAILED, the saved
 // build is untouched, and the customization's token is returned.
 import { makeCallAI, type GenerateFn } from "@/lib/build/ai-call";
+import { storedProof, type ProofRef } from "@/lib/proof";
 import { evidenceOf } from "@/lib/build/evidence";
 import type { BuildQueue, JobRow } from "@/lib/build/queue";
 import type { VerifyOutcome } from "@/lib/build/verify-loop";
@@ -23,9 +24,11 @@ export type VersionJobDeps = {
   heartbeatMs?: number;
   log?: Pick<Console, "log" | "error">;
   now?: () => number;
+  /** Proof screenshots of a version that passed (lib/proof.ts). */
+  storeProof?: RunnerDeps["storeProof"];
 };
 
-const verificationJson = (o: VerifyOutcome, status: "passed" | "failed") =>
+const verificationJson = (o: VerifyOutcome, status: "passed" | "failed", proof: ProofRef[] = []) =>
   JSON.stringify({
     status,
     outcome: o.status,
@@ -38,6 +41,7 @@ const verificationJson = (o: VerifyOutcome, status: "passed" | "failed") =>
     browser: o.browser ?? null,
     ...(o.audit ? { audit: o.audit } : {}),
     evidence: evidenceOf(o),
+    ...(proof.length ? { proof } : {}),
   });
 
 /** One plain sentence for the person, from the check's outcome. */
@@ -90,7 +94,8 @@ export async function runVersionJob(job: JobRow, deps: VersionJobDeps): Promise<
     if (lost) return "LOST";
     if (!outcome.ok) return await fail(versionFailureMessage(outcome), verificationJson(outcome, "failed"));
 
-    const r = await finishCheck(deps.store, v.id, { ok: true, parts: outcome.parts, verification: verificationJson(outcome, "passed") });
+    const proof = await storedProof(deps.storeProof, v.id, outcome.report?.proofShots);
+    const r = await finishCheck(deps.store, v.id, { ok: true, parts: outcome.parts, verification: verificationJson(outcome, "passed", proof) });
     if (r !== "SAVED") {
       await deps.queue.finish(job.id, deps.workerId, "FAILED", "the version was changed meanwhile");
       return "FAILED";
