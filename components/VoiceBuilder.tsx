@@ -434,10 +434,10 @@ export default function VoiceBuilder({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-[#24161D] border border-slate-800 rounded-3xl p-6 shadow-2xl select-text">
+      <div className="w-full max-w-lg bg-panel border border-slate-800 rounded-3xl p-6 shadow-2xl select-text">
         <div className="flex items-start justify-between mb-4">
           <div>
-            <h3 className="text-lg font-extrabold text-white flex items-center gap-2">
+            <h3 className="text-lg font-semibold text-white flex items-center gap-2">
               <Mic className="w-5 h-5 text-brand-400" /> {edit ? "Talk to edit" : "Talk to build"}
             </h3>
             <p className="text-[11px] text-slate-400 mt-1">
@@ -456,7 +456,7 @@ export default function VoiceBuilder({
           </p>
         ) : (
           <>
-            <div className="h-56 overflow-y-auto rounded-2xl bg-[#1F1218] border border-slate-800 p-3 space-y-2 mb-3">
+            <div className="h-56 overflow-y-auto rounded-2xl bg-canvas border border-slate-800 p-3 space-y-2 mb-3">
               {messages.length === 0 && (
                 <p className="text-xs text-slate-500 text-center mt-16">
                   {edit

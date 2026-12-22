@@ -118,9 +118,9 @@ export default function DomainSearch({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#24161D] border border-slate-800 shadow-2xl p-6">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-panel border border-slate-800 shadow-2xl p-6">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-extrabold text-white flex items-center gap-2">
+          <h3 className="text-lg font-semibold text-white flex items-center gap-2">
             <Globe className="w-5 h-5 text-brand-300" /> Find a domain
           </h3>
           <button onClick={onClose} className="text-slate-400 hover:text-white" aria-label="Close">
@@ -134,7 +134,7 @@ export default function DomainSearch({ onClose }: { onClose: () => void }) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && search()}
             placeholder="mybrand or mybrand.com"
-            className="select-text flex-1 bg-[#1C1016] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-brand-500"
+            className="select-text flex-1 bg-canvas border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-brand-500"
           />
           <button
             onClick={search}

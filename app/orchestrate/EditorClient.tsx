@@ -882,12 +882,12 @@ export default function EditorClient({
   const currentCodeValue = buffers[currentAgent.key as keyof typeof buffers];
 
   return (
-    <div className="h-[100dvh] overflow-y-auto lg:overflow-hidden bg-[#1C1016] text-slate-100 flex flex-col lg:flex-row font-sans select-none relative">
+    <div className="h-[100dvh] overflow-y-auto lg:overflow-hidden bg-canvas text-slate-100 flex flex-col lg:flex-row font-sans select-none relative">
       {/* 1. LEFTMOST COLLAPSIBLE NAVIGATION & PLAN PROGRESS SIDEBAR */}
       <aside
         className={`${
           sidebarOpen ? "lg:w-64 max-h-[75vh]" : "lg:w-16 max-h-16"
-        } w-full lg:max-h-none overflow-hidden transition-all duration-300 bg-[#1A0E14] border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between shrink-0 z-20`}
+        } w-full lg:max-h-none overflow-hidden transition-all duration-300 bc-side bg-side text-white border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between shrink-0 z-20`}
       >
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
           <div className="h-16 px-4 flex items-center justify-between border-b border-slate-800/80">
@@ -901,7 +901,7 @@ export default function EditorClient({
               </button>
               {sidebarOpen && (
                 <div className="flex items-center gap-1.5">
-                  <span className="font-extrabold text-base tracking-tight bg-gradient-to-r from-white via-brand-200 to-brand-300 bg-clip-text text-transparent">
+                  <span className="font-semibold text-base tracking-tight bg-gradient-to-r from-white via-brand-200 to-brand-300 bg-clip-text text-transparent">
                     Build_Core
                   </span>
                   <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-brand-500/20 text-brand-300 border border-brand-500/30 font-semibold">
@@ -917,7 +917,7 @@ export default function EditorClient({
               onClick={handleNewChat}
               disabled={isGenerating || isBuilding}
               title="Start a new chat"
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[11px] font-bold text-white bg-gradient-to-r from-brand-500/80 to-brand-400/80 hover:brightness-110 disabled:opacity-50 transition"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[11px] font-semibold text-white bg-hover hover:brightness-110 disabled:opacity-50 transition"
             >
               <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
               {sidebarOpen && <span>New Chat</span>}
@@ -1045,11 +1045,11 @@ export default function EditorClient({
       <section
         className={`w-full ${
           panelMode === "write" ? "lg:w-[30rem]" : panelMode === "preview" ? "lg:w-64" : "lg:w-80"
-        } lg:transition-[width] lg:duration-300 bg-[#24161D] border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between p-4 shrink-0 lg:overflow-y-auto`}
+        } lg:transition-[width] lg:duration-300 bg-panel border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between p-4 shrink-0 lg:overflow-y-auto`}
       >
         <div className="space-y-4">
           <div>
-            <h2 className="text-lg font-extrabold tracking-tight text-white">
+            <h2 className="text-lg font-semibold tracking-tight text-white">
               Build_Core Studio
             </h2>
             <p className="text-[11px] text-slate-400">
@@ -1057,9 +1057,9 @@ export default function EditorClient({
             </p>
           </div>
 
-          <div className="bg-[#2A1A21] border border-slate-800 rounded-2xl p-3.5 shadow-inner">
+          <div className="bg-raised border border-slate-800 rounded-2xl p-3.5 shadow-inner">
             {/* What to build: a website or a mobile app (lib/app-mode.ts) */}
-            <div role="radiogroup" aria-label="What to build" className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-[#1C1016] p-1">
+            <div role="radiogroup" aria-label="What to build" className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-canvas p-1">
               {(
                 [
                   ["website", "Website", Globe],
@@ -1074,7 +1074,7 @@ export default function EditorClient({
                   disabled={isGenerating || isAsking}
                   onClick={() => setBuildKind(kind)}
                   className={`h-9 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-50 ${
-                    buildKind === kind ? "bg-brand-500 text-brand-950 shadow" : "text-slate-400 hover:text-white"
+                    buildKind === kind ? "bg-wine-500 text-onwine" : "text-slate-400 hover:text-white"
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" aria-hidden="true" /> {label}
@@ -1107,7 +1107,7 @@ export default function EditorClient({
                   ? "e.g. A food ordering app for my café: menu, cart, my orders and a profile..."
                   : "e.g. A task manager with PostgreSQL database, user auth, and analytics..."
               }
-              className={`select-text w-full bg-[#1C1016] border border-slate-800/90 rounded-xl p-3 text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-brand-500 resize-none overflow-y-auto ${
+              className={`select-text w-full bg-canvas border border-slate-800/90 rounded-xl p-3 text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-brand-500 resize-none overflow-y-auto ${
                 panelMode === "preview" ? "lg:max-h-24" : "max-h-[60vh]"
               } ${panelMode === "write" ? "lg:min-h-[12rem]" : ""}`}
             />
@@ -1116,7 +1116,7 @@ export default function EditorClient({
               <button
                 onClick={() => handleBuildApp(false)}
                 disabled={isGenerating || isAsking || !billingReady}
-                className={`${panelMode === "preview" ? "lg:basis-full" : ""} flex-1 min-w-0 h-10 whitespace-nowrap rounded-lg font-bold text-[11px] uppercase tracking-wide text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110 active:scale-[0.99] transition shadow-lg flex items-center justify-center gap-2 disabled:opacity-50`}
+                className={`${panelMode === "preview" ? "lg:basis-full" : ""} flex-1 min-w-0 h-10 whitespace-nowrap rounded-lg font-semibold text-xs text-brand-950 bg-brand-400 hover:bg-brand-300 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-50`}
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 {!billingReady
@@ -1139,7 +1139,7 @@ export default function EditorClient({
                 disabled={!prompt.trim() || isEnhancing || isGenerating || isAsking}
                 title="Enhance prompt with AI (free)"
                 aria-label="Enhance prompt with AI"
-                className="shrink-0 w-9 h-10 rounded-lg bg-[#2E1F26] hover:bg-[#3A2830] border border-white/10 text-brand-300 transition active:scale-95 flex items-center justify-center disabled:opacity-40"
+                className="shrink-0 w-9 h-10 rounded-lg bg-raised hover:bg-hover border border-white/10 text-brand-300 transition active:scale-95 flex items-center justify-center disabled:opacity-40"
               >
                 <Wand2 className={`w-4 h-4 ${isEnhancing ? "animate-pulse" : ""}`} strokeWidth={1.75} />
               </button>
@@ -1153,7 +1153,7 @@ export default function EditorClient({
                 }}
                 title={`Talk to build · ${VOICE_PRICE_LABEL} (${VOICE_TOKEN_LABEL})`}
                 aria-label={`Talk to build · ${VOICE_PRICE_LABEL} (${VOICE_TOKEN_LABEL})`}
-                className="shrink-0 w-9 h-10 rounded-lg bg-[#2E1F26] hover:bg-[#3A2830] border border-white/10 text-white transition active:scale-95 flex items-center justify-center"
+                className="shrink-0 w-9 h-10 rounded-lg bg-raised hover:bg-hover border border-white/10 text-white transition active:scale-95 flex items-center justify-center"
               >
                 <Mic className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -1175,9 +1175,9 @@ export default function EditorClient({
       </section>
 
       {/* 3. RIGHT MAIN WORKSPACE: TOP TABS + SINGLE AGENT STAGE / UNLOCK + BOTTOM BAR */}
-      <main onPointerDown={() => setWriting(false)} className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col justify-between bg-[#1C1016] lg:overflow-hidden">
-        <header className="min-h-16 px-3 sm:px-6 py-2 gap-2 flex-wrap border-b border-slate-800/80 flex items-center justify-between bg-[#24161D]/60 backdrop-blur">
-          <div className="flex items-center gap-2 bg-[#1F1218] p-1 rounded-xl border border-slate-800">
+      <main onPointerDown={() => setWriting(false)} className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col justify-between bg-canvas lg:overflow-hidden">
+        <header className="min-h-16 px-3 sm:px-6 py-2 gap-2 flex-wrap border-b border-slate-800/80 flex items-center justify-between bg-panel/60 backdrop-blur">
+          <div className="flex items-center gap-2 bg-canvas p-1 rounded-xl border border-slate-800">
             <button
               onClick={() => {
                 setWriting(false);
@@ -1185,7 +1185,7 @@ export default function EditorClient({
               }}
               className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition ${
                 activeTab === "editor"
-                  ? "bg-gradient-to-r from-brand-500 to-brand-400 text-brand-950 shadow"
+                  ? "bg-hover text-white"
                   : "text-slate-400 hover:text-white"
               }`}
             >
@@ -1200,7 +1200,7 @@ export default function EditorClient({
               }}
               className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition ${
                 activeTab === "preview"
-                  ? "bg-gradient-to-r from-brand-500 to-brand-400 text-brand-950 shadow"
+                  ? "bg-hover text-white"
                   : "text-slate-400 hover:text-white"
               }`}
             >
@@ -1243,14 +1243,14 @@ export default function EditorClient({
 
         {/* CENTER STAGE: Active Agent Header + Code/Preview or UNLOCK FOR (Standard price) Overlay */}
         <div className="flex-1 min-h-[70vh] lg:min-h-0 p-3 sm:p-6 overflow-hidden flex flex-col">
-          <div className="flex-1 rounded-2xl bg-[#281920] border border-slate-800/90 shadow-2xl flex flex-col overflow-hidden relative">
-            <div className="px-3 sm:px-5 py-3.5 gap-2 flex-wrap bg-[#22151B] border-b border-slate-800 flex items-center justify-between">
+          <div className="flex-1 rounded-2xl bg-panel border border-slate-800/90 flex flex-col overflow-hidden relative">
+            <div className="px-3 sm:px-5 py-3.5 gap-2 flex-wrap bg-raised border-b border-slate-800 flex items-center justify-between">
               {activeTab === "preview" ? (
                 <div />
               ) : (
                 <div className="flex items-center gap-3">
                   <span
-                    className={`px-3 py-1 rounded-lg text-xs font-extrabold uppercase tracking-wider text-white bg-gradient-to-r ${currentAgent.badgeColor} shadow`}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold uppercase tracking-wider text-white bg-gradient-to-r ${currentAgent.badgeColor} shadow`}
                   >
                     {currentAgent.name}
                   </span>
@@ -1303,12 +1303,12 @@ export default function EditorClient({
             {activeTab === "editor" ? (
               <div className="flex-1 relative flex flex-col min-h-0">
                 {currentAgent.key === "flow" && !isCurrentAgentLocked && (
-                  <div className="flex items-center gap-1 px-4 py-2 bg-[#22151B] border-b border-slate-800 shrink-0">
+                  <div className="flex items-center gap-1 px-4 py-2 bg-raised border-b border-slate-800 shrink-0">
                     {([["diagram", "Flowchart view"], ["text", "Edit text"]] as const).map(([mode, label]) => (
                       <button
                         key={mode}
                         onClick={() => setFlowMode(mode)}
-                        className={`px-3 py-1 rounded-lg text-[11px] font-bold transition ${flowMode === mode ? "bg-brand-500 text-brand-950" : "text-slate-400 hover:text-white"}`}
+                        className={`px-3 py-1 rounded-lg text-[11px] font-bold transition ${flowMode === mode ? "bg-hover text-white" : "text-slate-400 hover:text-white"}`}
                       >
                         {label}
                       </button>
@@ -1335,7 +1335,7 @@ export default function EditorClient({
                     setBuffers((prev) => ({ ...prev, [key]: e.target.value }));
                   }}
                   readOnly={isCurrentAgentLocked}
-                  className={`select-text w-full flex-1 bg-[#1F1218] p-5 font-mono text-xs leading-relaxed text-brand-100 focus:outline-none resize-none ${
+                  className={`select-text w-full flex-1 bg-canvas p-5 font-mono text-xs leading-relaxed text-brand-100 focus:outline-none resize-none ${
                     isCurrentAgentLocked ? "blur-md select-none opacity-30" : ""
                   }`}
                 />
@@ -1344,13 +1344,13 @@ export default function EditorClient({
                 {/* UNLOCK FOR (STANDARD PRICE) OVERLAY ON AGENTS 2, 3, 4, 5 FOR FREE PLAN */}
                 {isCurrentAgentLocked && (
                   <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-10">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-400 to-brand-400 flex items-center justify-center text-slate-950 shadow-xl mb-4">
+                    <div className="w-14 h-14 rounded-2xl bg-raised border border-slate-800 flex items-center justify-center text-brand-300 mb-4">
                       <Lock className="w-7 h-7" />
                     </div>
                     <span className="px-3 py-1 rounded-full bg-brand-500/20 border border-brand-500/40 text-brand-300 text-[11px] font-bold uppercase tracking-wider mb-2">
                       Free Plan — Live Preview Only
                     </span>
-                    <h4 className="text-xl font-extrabold text-white mb-2">
+                    <h4 className="text-xl font-semibold text-white mb-2">
                       Unlock the code: {currentAgent.name}{currentAgent.role ? ` (${currentAgent.role})` : ""}
                     </h4>
                     <p className="text-xs text-slate-300 max-w-md mb-6 leading-relaxed">
@@ -1360,11 +1360,11 @@ export default function EditorClient({
                       <button
                         onClick={() => handleSelectPlan("STANDARD")}
                         disabled={billingLoading === "STANDARD"}
-                        className="px-7 py-3.5 rounded-xl font-extrabold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-brand-400 via-brand-300 to-brand-500 hover:brightness-110 shadow-xl transition transform hover:-translate-y-0.5"
+                        className="px-6 py-3 rounded-xl font-semibold text-sm text-brand-950 bg-brand-400 hover:bg-brand-300 transition"
                       >
                         {billingLoading === "STANDARD"
                           ? "Unlocking..."
-                          : `UNLOCK FOR (${STANDARD_PRICE_LABEL}) — ${TIER_TOKENS.STANDARD} TOKENS →`}
+                          : `Unlock for ${STANDARD_PRICE_LABEL} · ${TIER_TOKENS.STANDARD} tokens →`}
                       </button>
                       <button
                         onClick={() => setShowPricingModal(true)}
@@ -1379,7 +1379,7 @@ export default function EditorClient({
             ) : (
               <div
                 ref={previewRef}
-                className={`bg-[#1F1218] relative ${previewFull ? "fixed inset-0 z-[100]" : "flex-1"}`}
+                className={`bg-canvas relative ${previewFull ? "fixed inset-0 z-[100]" : "flex-1"}`}
               >
                 <iframe
                   title="Live App Preview"
@@ -1403,7 +1403,7 @@ export default function EditorClient({
         </div>
 
         {/* BOTTOM NAVIGATION & CUSTOMIZE BAR: [Back] [Next] [Customize Spec] */}
-        <footer className="min-h-20 px-3 sm:px-6 py-3 flex-wrap border-t border-slate-800/80 bg-[#24161D] flex items-center justify-between gap-3 sm:gap-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <footer className="min-h-20 px-3 sm:px-6 py-3 flex-wrap border-t border-slate-800/80 bg-panel flex items-center justify-between gap-3 sm:gap-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() =>
@@ -1449,13 +1449,13 @@ export default function EditorClient({
                   ? `Code is locked on the Free Plan — upgrade for ${STANDARD_PRICE_LABEL} to edit...`
                   : currentAgent.placeholder
               }
-              className="select-text flex-1 min-w-[10rem] bg-[#1F1218] border border-slate-800 rounded-xl px-4 py-2.5 text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 disabled:opacity-50"
+              className="select-text flex-1 min-w-[10rem] bg-canvas border border-slate-800 rounded-xl px-4 py-2.5 text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 disabled:opacity-50"
             />
 
             <button
               onClick={handleCustomizeAgent}
               disabled={isGenerating}
-              className="px-5 py-2.5 rounded-xl font-bold text-xs text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110 transition shadow-lg flex items-center gap-2 shrink-0"
+              className="px-5 py-2.5 rounded-xl font-semibold text-xs text-white bg-hover border border-slate-700 hover:bg-raised transition flex items-center gap-2 shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
               {currentAgent.buttonLabel}

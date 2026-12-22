@@ -23,7 +23,7 @@ export default function HostingDialog({
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Host your website">
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/70 backdrop-blur-sm cursor-default" />
-      <div className="relative w-full max-w-md flex flex-col rounded-2xl bg-[#22151B] border border-slate-800 shadow-2xl">
+      <div className="relative w-full max-w-md flex flex-col rounded-2xl bg-raised border border-slate-800 shadow-2xl">
         <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-slate-800">
           <div className="min-w-0">
             <div className="flex items-center gap-2">

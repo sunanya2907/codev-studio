@@ -64,8 +64,8 @@ export default function AdminOverview() {
 
           <div className="mt-6 grid gap-4 lg:grid-cols-3">
             <Panel title="New users (14 days)"><Bars data={d.series.signups} label="New users per day" /></Panel>
-            <Panel title="Builds (14 days)"><Bars data={d.series.builds} color="#E2B8A3" label="Builds per day" /></Panel>
-            <Panel title="Logins (14 days)"><Bars data={d.series.logins} color="#818CF8" label="Logins per day" /></Panel>
+            <Panel title="Builds (14 days)"><Bars data={d.series.builds} color="rgb(var(--c-brand-400))" label="Builds per day" /></Panel>
+            <Panel title="Logins (14 days)"><Bars data={d.series.logins} color="rgb(var(--c-wine-400))" label="Logins per day" /></Panel>
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-3">

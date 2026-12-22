@@ -71,7 +71,7 @@ export default function AdminCosts() {
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <Panel title="Cost per day (US cents)">
-              <Bars data={d.series.map((s) => ({ day: s.day, n: Math.round(s.usd * 100) }))} label="Cost per day in US cents" color="#E2B8A3" />
+              <Bars data={d.series.map((s) => ({ day: s.day, n: Math.round(s.usd * 100) }))} label="Cost per day in US cents" color="rgb(var(--c-brand-400))" />
             </Panel>
             <Panel title="Where the AI money goes">
               {d.byPurpose.length === 0 ? (

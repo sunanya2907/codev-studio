@@ -95,11 +95,11 @@ export default function BuildProgress({
   const working = steps.filter((s) => ["working", "retry"].includes(stateOf(s)));
 
   return (
-    <div role="status" aria-live="polite" className="absolute inset-0 z-20 bg-[#1C1016]/95 backdrop-blur-sm flex items-center justify-center p-6 overflow-y-auto">
+    <div role="status" aria-live="polite" className="absolute inset-0 z-20 bg-canvas/95 backdrop-blur-sm flex items-center justify-center p-6 overflow-y-auto">
       <div className="w-full max-w-lg">
         <div className="flex items-center gap-3 mb-1">
           <Loader2 className="w-5 h-5 text-brand-300 animate-spin" />
-          <h3 className="text-lg font-extrabold text-white">Your agents are building your app</h3>
+          <h3 className="text-lg font-semibold text-white">Your agents are building your app</h3>
         </div>
         <p className="text-xs text-slate-400 mb-5">
           {working.length > 0
@@ -140,7 +140,7 @@ export default function BuildProgress({
                   isDone
                     ? "border-emerald-500/30 bg-emerald-500/10"
                     : isWorking
-                    ? "border-brand-500/60 bg-brand-500/10 shadow-[0_0_24px_-6px_rgba(212,163,138,0.6)]"
+                    ? "border-brand-500/60 bg-brand-500/10"
                     : "border-slate-800 bg-slate-900/50 opacity-60"
                 }`}
               >

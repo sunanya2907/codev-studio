@@ -40,9 +40,9 @@ export default function TesterClient() {
   }, [code]);
 
   return (
-    <main className="min-h-screen bg-[#1A0E14] text-white flex items-center justify-center p-4">
-      <div className="bg-[#24161D] border border-slate-800 rounded-3xl max-w-md w-full p-8 shadow-2xl text-center">
-        <h1 className="text-2xl font-extrabold mb-3">Tester access</h1>
+    <main className="min-h-screen bg-canvas text-white flex items-center justify-center p-4">
+      <div className="bg-panel border border-slate-800 rounded-3xl max-w-md w-full p-8 shadow-2xl text-center">
+        <h1 className="text-2xl font-semibold mb-3">Tester access</h1>
 
         {state.s === "working" && <p className="text-sm text-slate-300">Activating your access…</p>}
 

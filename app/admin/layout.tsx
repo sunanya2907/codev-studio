@@ -13,7 +13,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!session?.user?.id) redirect("/");
   if (!isDebugAdmin(session.user.email)) notFound();
   return (
-    <div className="min-h-screen bg-[#1F1218] text-white lg:flex lg:items-start">
+    <div className="min-h-screen bg-canvas text-white lg:flex lg:items-start">
       <AdminNav email={session.user.email as string} />
       <div className="min-w-0 flex-1 p-4 sm:p-6">{children}</div>
     </div>

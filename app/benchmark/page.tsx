@@ -15,9 +15,9 @@ const VERDICT: Record<string, string> = { pass: "Passed", regressed: "Regressed"
 const verdictCls = (v: string) => (v === "pass" ? "text-emerald-300" : v === "regressed" ? "text-red-300" : "text-amber-300");
 
 const SERIES = [
-  { key: "compiledFirstTryPct", label: "Compiled on the first try", color: "#E2B8A3" },
-  { key: "journeysFirstTryPct", label: "All journeys passed on the first try", color: "#A78BFA" },
-  { key: "deliveredPct", label: "Delivered as a working site", color: "#E2B8A3" },
+  { key: "compiledFirstTryPct", label: "Compiled on the first try", color: "rgb(var(--c-brand-400))" },
+  { key: "journeysFirstTryPct", label: "All journeys passed on the first try", color: "rgb(var(--c-wine-400))" },
+  { key: "deliveredPct", label: "Delivered as a working site", color: "rgb(var(--c-brand-400))" },
 ] as const;
 
 /** Percentages over the runs, oldest on the left. Drawn on the server: no script needed. */
@@ -32,12 +32,12 @@ function TrendChart({ runs }: { runs: StoredRun[] }) {
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={label}>
         {[0, 25, 50, 75, 100].map((v) => (
           <g key={v}>
-            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#1E293B" />
-            <text x={L - 6} y={y(v) + 4} textAnchor="end" fontSize="10" fill="#64748B">{v}%</text>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="rgb(var(--c-slate-800))" />
+            <text x={L - 6} y={y(v) + 4} textAnchor="end" fontSize="10" fill="rgb(var(--c-slate-500))">{v}%</text>
           </g>
         ))}
         {pts.map((r, i) => (
-          <text key={r.id} x={x(i)} y={H - 8} textAnchor={pts.length > 1 && i === pts.length - 1 ? "end" : pts.length > 1 && i === 0 ? "start" : "middle"} fontSize="10" fill="#64748B">{new Date(r.finishedAt).toLocaleDateString("en-IN", { month: "short", year: "2-digit" })}</text>
+          <text key={r.id} x={x(i)} y={H - 8} textAnchor={pts.length > 1 && i === pts.length - 1 ? "end" : pts.length > 1 && i === 0 ? "start" : "middle"} fontSize="10" fill="rgb(var(--c-slate-500))">{new Date(r.finishedAt).toLocaleDateString("en-IN", { month: "short", year: "2-digit" })}</text>
         ))}
         {SERIES.map((s) => (
           <g key={s.key}>
@@ -78,10 +78,10 @@ export default async function BenchmarkPage() {
   const s = shown?.summary;
 
   return (
-    <main className="min-h-screen bg-[#1C1016] px-4 py-10 text-slate-100">
+    <main className="min-h-screen bg-canvas px-4 py-10 text-slate-100">
       <div className="mx-auto w-full max-w-5xl">
         <Link href="/" className="text-sm text-brand-300 hover:underline">Build_Core</Link>
-        <h1 className="mt-3 text-3xl font-extrabold tracking-tight">Public benchmark</h1>
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight">Public benchmark</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-300">
           A fixed suite of {BENCH_PROMPTS.length} realistic requests (shops, clinics, schools, bookings, SaaS and more) is built exactly like a
           paying customer&apos;s website: written, compiled, run, tested with real user journeys and attacks, and repaired. All {BENCH_PROMPTS.length} run once a month;

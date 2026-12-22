@@ -82,12 +82,12 @@ export default function VerifyClient() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#1A0E14] text-white px-4">
+    <main className="min-h-screen flex items-center justify-center bg-canvas text-white px-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/60 p-8 shadow-xl">
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-400 mb-4 text-brand-950">
           <MailCheck className="h-6 w-6" />
         </div>
-        <h1 className="text-xl font-extrabold">Check your email</h1>
+        <h1 className="text-xl font-semibold">Check your email</h1>
         <p className="mt-2 text-sm text-slate-400">
           {maskedEmail ? <>We sent a 6-digit code to <span className="text-slate-200 font-semibold">{maskedEmail}</span>.</> : "We are sending you a 6-digit code…"}{" "}
           Enter it to continue to your account.

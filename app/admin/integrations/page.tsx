@@ -103,7 +103,7 @@ export default function AdminIntegrations() {
           </div>
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <Panel title="AI calls per day (14 days)"><Bars data={d.usage.series.calls} label="AI calls per day" /></Panel>
-            <Panel title="Failed AI calls per day"><Bars data={d.usage.series.failed} color="#EF4444" label="Failed AI calls per day" /></Panel>
+            <Panel title="Failed AI calls per day"><Bars data={d.usage.series.failed} color="rgb(var(--c-red-500))" label="Failed AI calls per day" /></Panel>
           </div>
 
           <Panel title="By model (7 days)" className="mt-4">

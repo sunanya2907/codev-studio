@@ -60,14 +60,14 @@ export default function GithubPush({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 select-text" onClick={onClose}>
-      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#22151B] border border-slate-700 shadow-2xl p-5 sm:p-6" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-raised border border-slate-700 shadow-2xl p-5 sm:p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center">
               <Github className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-white">Push to GitHub</h2>
+              <h2 className="text-base font-semibold text-white">Push to GitHub</h2>
               <p className="text-xs text-slate-400">Then deploy it on any host you like.</p>
             </div>
           </div>
@@ -132,7 +132,7 @@ export default function GithubPush({
                 placeholder="github_pat_... or ghp_..."
                 autoComplete="off"
                 spellCheck={false}
-                className="mt-1 w-full rounded-lg bg-[#1C1016] border border-slate-700 focus:border-brand-500 outline-none px-3 py-2 text-base sm:text-sm text-white placeholder-slate-600"
+                className="mt-1 w-full rounded-lg bg-canvas border border-slate-700 focus:border-brand-500 outline-none px-3 py-2 text-base sm:text-sm text-white placeholder-slate-600"
               />
               <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
                 <a
@@ -161,7 +161,7 @@ export default function GithubPush({
                 value={name}
                 onChange={(e) => setName(e.target.value.replace(/\s+/g, "-"))}
                 maxLength={100}
-                className="mt-1 w-full rounded-lg bg-[#1C1016] border border-slate-700 focus:border-brand-500 outline-none px-3 py-2 text-base sm:text-sm text-white"
+                className="mt-1 w-full rounded-lg bg-canvas border border-slate-700 focus:border-brand-500 outline-none px-3 py-2 text-base sm:text-sm text-white"
               />
             </div>
             <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">

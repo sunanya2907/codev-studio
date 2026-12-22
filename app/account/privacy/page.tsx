@@ -58,7 +58,7 @@ export default function PrivacySettingsPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#1A0E14] text-white p-4 sm:p-8">
+    <main className="min-h-screen bg-canvas text-white p-4 sm:p-8">
       <div className="max-w-2xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold uppercase tracking-wider text-brand-400 flex items-center gap-1.5">
@@ -68,7 +68,7 @@ export default function PrivacySettingsPage() {
             ← Back to the studio
           </Link>
         </div>
-        <h1 className="text-2xl font-extrabold">Your privacy choices</h1>
+        <h1 className="text-2xl font-semibold">Your privacy choices</h1>
 
         {error && (
           <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
@@ -78,7 +78,7 @@ export default function PrivacySettingsPage() {
 
         {state && (
           <>
-            <section className="rounded-2xl border border-slate-800 bg-[#24161D] p-5 space-y-3">
+            <section className="rounded-2xl border border-slate-800 bg-panel p-5 space-y-3">
               <h2 className="text-lg font-bold">Use my prompts to improve Build_Core</h2>
               <p className="text-sm text-slate-300">
                 Optional. When it is on, we may use your prompts, with personal details removed, to improve Build_Core, including to test or train
@@ -102,7 +102,7 @@ export default function PrivacySettingsPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-slate-800 bg-[#24161D] p-5 space-y-2">
+            <section className="rounded-2xl border border-slate-800 bg-panel p-5 space-y-2">
               <h2 className="text-lg font-bold">Your other rights</h2>
               <p className="text-sm text-slate-300">
                 You can ask for a summary of your data, a correction, deletion of your account, or name someone to act for you. See section 7 of the{" "}
@@ -110,7 +110,7 @@ export default function PrivacySettingsPage() {
               </p>
             </section>
 
-            <section className="rounded-2xl border border-slate-800 bg-[#24161D] p-5">
+            <section className="rounded-2xl border border-slate-800 bg-panel p-5">
               <h2 className="text-lg font-bold mb-2">Record of your choices</h2>
               {state.history.length === 0 ? (
                 <p className="text-sm text-slate-400">No choices recorded yet.</p>

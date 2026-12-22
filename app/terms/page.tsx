@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic"; // the business details come from settin
 export default function TermsPage() {
   const legal = legalDetails();
   return (
-    <main className="min-h-screen bg-[#1A0E14] text-slate-300 py-16 px-6">
-      <div className="max-w-3xl mx-auto bg-[#1E1218] border border-white/10 rounded-2xl p-8 md:p-12 shadow-2xl">
+    <main className="min-h-screen bg-canvas text-slate-300 py-16 px-6">
+      <div className="max-w-3xl mx-auto bg-canvas border border-white/10 rounded-2xl p-8 md:p-12 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 pb-6 mb-8">
           <div>
             <span className="text-xs font-semibold uppercase tracking-widest text-brand-400">BUILD_CORE LEGAL</span>

@@ -14,7 +14,7 @@ const SHOTS = "screenshots";
 export function Screenshots({ buildId, shots }: { buildId: string; shots: Screenshot[] }) {
   return (
     <section>
-      <h1 className="mt-2 text-2xl font-extrabold text-white">Screenshots</h1>
+      <h1 className="mt-2 text-2xl font-semibold text-white">Screenshots</h1>
       <p className="my-2 text-sm text-slate-300">Taken in a real Chromium browser in the build sandbox, right after the last check passed. Kept for 90 days.</p>
       <div className="mt-4 grid gap-6">
         {shots.map((s) => (
@@ -112,7 +112,7 @@ export function MarkdownDoc({ text, onDoc }: { text: string; onDoc: (path: strin
     const h = /^(#{1,4})\s+(.*)$/.exec(line);
     if (h) {
       const level = h[1].length;
-      const cls = ["", "mt-2 text-2xl font-extrabold text-white", "mt-6 text-lg font-bold text-brand-200", "mt-4 text-base font-semibold text-brand-200", "mt-3 text-sm font-semibold text-slate-200"][level];
+      const cls = ["", "mt-2 text-2xl font-semibold text-white", "mt-6 text-lg font-bold text-brand-200", "mt-4 text-base font-semibold text-brand-200", "mt-3 text-sm font-semibold text-slate-200"][level];
       const Tag = (["h1", "h2", "h3", "h4"] as const)[level - 1];
       out.push(<Tag key={k++} className={cls}><Inline text={h[2]} onDoc={onDoc} /></Tag>);
       i++;
@@ -169,7 +169,7 @@ export default function DocumentsView({ appName, docs, buildId = "", shots = [] 
   };
 
   return (
-    <main className="min-h-screen bg-[#1C1016] px-4 py-6 text-slate-100 [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+    <main className="min-h-screen bg-canvas px-4 py-6 text-slate-100 [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
       <div className="mx-auto w-full max-w-5xl">
         <header className="flex flex-wrap items-center justify-between gap-3 print:hidden">
           <h1 className="flex items-center gap-2 text-lg font-bold"><FileText className="h-5 w-5 text-brand-300" aria-hidden /> Documents: {appName}</h1>

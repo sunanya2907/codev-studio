@@ -20,6 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import { PLAN_DETAILS } from "@/lib/plan-details";
+import StudioThemePicker from "@/components/StudioThemePicker";
 import { TIER_TOKENS } from "@/lib/plans";
 
 // Auth.js reports failures as short codes. Turn them into something a person can act on.
@@ -118,7 +119,7 @@ function LiveBuildMock() {
     { icon: GitBranch, label: "Pseudocode & Flowchart · Drawing the logic" },
   ];
   return (
-    <div className="rounded-2xl border border-slate-800 bg-[#1D1117]/90 backdrop-blur p-4" aria-hidden="true">
+    <div className="rounded-2xl border border-slate-800 bg-canvas/90 backdrop-blur p-4" aria-hidden="true">
       <div className="flex items-center gap-1.5 mb-3">
         <span className="w-2.5 h-2.5 rounded-full bg-rose-400/80" />
         <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
@@ -205,13 +206,13 @@ export default function Landing({ builds }: { builds: number | null }) {
   };
 
   return (
-    <main className="relative min-h-screen bg-[#120a0e] text-white overflow-x-hidden">
+    <main className="relative min-h-screen bg-canvas text-white overflow-x-hidden">
       {/* one even wine background: no glows, no dark corners */}
 
       {/* nav */}
-      <header className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-[#120a0e]/85 backdrop-blur-md">
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-canvas/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-        <Link href="/" className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
+        <Link href="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
           <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-brand-400 text-brand-950">
             <Zap className="h-4 w-4" />
           </span>
@@ -232,12 +233,12 @@ export default function Landing({ builds }: { builds: number | null }) {
           <p className="bc-rise text-xs font-medium uppercase tracking-[0.2em] text-brand-500" style={{ animationDelay: "0.05s" }}>
             AI software engineering
           </p>
-          <h1 className="bc-rise mt-5 font-serif text-[2.6rem] font-normal leading-[1.15] text-[#f6eef0] sm:text-[3.6rem]" style={{ animationDelay: "0.15s" }}>
+          <h1 className="bc-rise mt-5 font-serif text-[2.6rem] font-normal leading-[1.15] text-white sm:text-[3.6rem]" style={{ animationDelay: "0.15s" }}>
             Describe your idea.<br />
             Five agents build your<br />
             <span className="inline-block min-h-[1.15em]"><RotatingWord /></span>
           </h1>
-          <p className="bc-rise mt-6 max-w-xl text-base leading-relaxed text-[#a8949b]" style={{ animationDelay: "0.3s" }}>
+          <p className="bc-rise mt-6 max-w-xl text-base leading-relaxed text-slate-400" style={{ animationDelay: "0.3s" }}>
             Build_Core writes the requirements, the frontend, the backend and the database, then reviews its own work.
             You watch a live preview while it builds. Type your idea, or just talk to it.
           </p>
@@ -247,7 +248,7 @@ export default function Landing({ builds }: { builds: number | null }) {
             <a href={current ? "/orchestrate" : "#start"} onClick={() => rememberKind("website")} className="inline-flex items-center rounded-md bg-brand-400 px-6 py-3 text-sm font-medium text-brand-950 transition hover:bg-brand-300">
               Build a website
             </a>
-            <a href={current ? "/orchestrate?kind=app" : "#start"} onClick={() => rememberKind("app")} className="inline-flex items-center rounded-md border border-wine-900 px-6 py-3 text-sm font-medium text-[#f0e2e6] transition hover:border-brand-500">
+            <a href={current ? "/orchestrate?kind=app" : "#start"} onClick={() => rememberKind("app")} className="inline-flex items-center rounded-md border border-wine-900 px-6 py-3 text-sm font-medium text-white transition hover:border-brand-500">
               Build an app
             </a>
           </div>
@@ -268,7 +269,7 @@ export default function Landing({ builds }: { builds: number | null }) {
       {builds !== null && builds >= 10 && (
         <Reveal className="relative z-10 mx-auto -mt-8 mb-14 max-w-6xl px-6">
           <p className="text-center text-sm text-slate-400">
-            <span className="font-extrabold text-white">{builds.toLocaleString("en-IN")}</span> apps built on Build_Core so far
+            <span className="font-semibold text-white">{builds.toLocaleString("en-IN")}</span> apps built on Build_Core so far
           </p>
         </Reveal>
       )}
@@ -348,7 +349,7 @@ export default function Landing({ builds }: { builds: number | null }) {
             return (
               <Reveal key={s.n} delay={i * 120}>
                 <div className="relative h-full rounded-2xl border border-slate-800 bg-slate-900/60 p-6 backdrop-blur">
-                  <span className="absolute right-5 top-4 text-4xl font-extrabold text-slate-800">{s.n}</span>
+                  <span className="absolute right-5 top-4 text-4xl font-semibold text-slate-800">{s.n}</span>
                   <Icon className="h-6 w-6 text-brand-300" />
                   <h3 className="mt-4 text-lg font-bold">{s.t}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-400">{s.d}</p>
@@ -373,7 +374,7 @@ export default function Landing({ builds }: { builds: number | null }) {
                   <h3 className="font-bold">{p.name}</h3>
                   {p.tag && <span className="rounded-full bg-brand-500/20 px-2 py-0.5 text-[10px] font-bold text-brand-200">{p.tag}</span>}
                 </div>
-                <p className="mt-3 text-3xl font-extrabold">{p.price}<span className="text-xs font-medium text-slate-500"> {p.period}</span></p>
+                <p className="mt-3 text-3xl font-semibold">{p.price}<span className="text-xs font-medium text-slate-500"> {p.period}</span></p>
                 <p className="mt-1 text-xs font-semibold text-brand-300">{p.badge}</p>
                 <ul className="mt-4 space-y-2 text-xs text-slate-300">
                   {p.features.map((f) => (
@@ -517,6 +518,11 @@ export default function Landing({ builds }: { builds: number | null }) {
         <Link href="/privacy" className="hover:text-slate-400">Privacy</Link>
         <span className="mx-3">·</span>
         <Link href="/pricing" className="hover:text-slate-400">Pricing</Link>
+        {/* the studio's colours (lib/studio-themes.ts): saved in this browser */}
+        <div className="mt-5 flex items-center justify-center gap-3 normal-case tracking-normal">
+          <span>Theme</span>
+          <StudioThemePicker compact />
+        </div>
       </footer>
     </main>
   );

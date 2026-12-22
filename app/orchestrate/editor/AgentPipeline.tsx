@@ -61,7 +61,7 @@ export default function AgentPipeline({
             } rounded-xl border text-left transition-all ${
               isSelected
                 ? "bg-gradient-to-r from-brand-500/25 via-brand-500/20 to-transparent border-brand-500 text-white shadow-md"
-                : "bg-[#2A1A21]/70 hover:bg-[#2A1A21] border-slate-800/80 text-slate-300"
+                : "bg-raised/70 hover:bg-raised border-slate-800/80 text-slate-300"
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -70,7 +70,7 @@ export default function AgentPipeline({
               >
                 <Icon className="w-4 h-4" />
                 {!sidebarOpen && isLocked && (
-                  <Lock className="absolute -top-1 -right-1 w-3 h-3 text-brand-400 bg-[#1A0E14] rounded-full p-[1px]" />
+                  <Lock className="absolute -top-1 -right-1 w-3 h-3 text-brand-400 bg-canvas rounded-full p-[1px]" />
                 )}
               </div>
               {sidebarOpen && (

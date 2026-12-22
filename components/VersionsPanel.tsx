@@ -86,7 +86,7 @@ function DiffView({ diff }: { diff: DiffBody }) {
               (f.tooLarge ? (
                 <p className="text-[11px] text-slate-400 px-3 py-2">This file is too large to show line by line.</p>
               ) : (
-                <div className="overflow-x-auto bg-[#1D1117]">
+                <div className="overflow-x-auto bg-canvas">
                   <table className="w-full font-mono text-[11px] leading-5 border-collapse">
                     <tbody>
                       {f.hunks.map((h, hi) => (
@@ -231,7 +231,7 @@ export default function VersionsPanel({
         aria-modal="true"
         aria-labelledby="versions-title"
         onClick={(e) => e.stopPropagation()}
-        className="h-full w-full max-w-2xl bg-[#22151B] border-l border-slate-800 shadow-2xl flex flex-col"
+        className="h-full w-full max-w-2xl bg-raised border-l border-slate-800 shadow-2xl flex flex-col"
       >
         <header className="flex items-center gap-3 px-4 sm:px-5 py-4 border-b border-slate-800">
           <History className="w-5 h-5 text-brand-300" aria-hidden />
@@ -271,7 +271,7 @@ export default function VersionsPanel({
           {data?.versions.map((v) => {
             const isCurrent = v.number === data.current;
             return (
-              <div key={v.id} className={`rounded-xl border ${isCurrent ? "border-emerald-500/40" : "border-slate-800"} bg-[#281920] p-3`}>
+              <div key={v.id} className={`rounded-xl border ${isCurrent ? "border-emerald-500/40" : "border-slate-800"} bg-panel p-3`}>
                 <div className="flex items-start gap-3">
                   <span className="shrink-0 w-9 text-center font-mono text-xs font-bold text-slate-300 bg-slate-800 rounded-md py-1">v{v.number}</span>
                   <div className="flex-1 min-w-0">

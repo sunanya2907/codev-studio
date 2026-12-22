@@ -107,14 +107,14 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
   );
 }
 
-export function Bars({ data, color = "#D4A38A", label }: { data: { day: string; n: number }[]; color?: string; label: string }) {
+export function Bars({ data, color = "rgb(var(--c-brand-500))", label }: { data: { day: string; n: number }[]; color?: string; label: string }) {
   const max = Math.max(1, ...data.map((d) => d.n));
   return (
     <div role="img" aria-label={`${label}: ${data.map((d) => `${d.day} ${d.n}`).join(", ")}`}>
       <div className="flex h-28 items-end gap-1">
         {data.map((d) => (
           <div key={d.day} title={`${d.day}: ${d.n}`} className="flex h-full flex-1 flex-col justify-end">
-            <div className="w-full rounded-t" style={{ height: `${Math.max(d.n ? 4 : 1, (d.n / max) * 100)}%`, background: d.n ? color : "#1E293B" }} />
+            <div className="w-full rounded-t" style={{ height: `${Math.max(d.n ? 4 : 1, (d.n / max) * 100)}%`, background: d.n ? color : "rgb(var(--c-slate-800))" }} />
           </div>
         ))}
       </div>
@@ -169,7 +169,7 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
 }
 
 export const inputCls =
-  "w-full rounded-lg border border-slate-700 bg-[#1F1218] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none";
+  "w-full rounded-lg border border-slate-700 bg-canvas px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none";
 export const btnCls =
   "rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50";
 export const btnPrimary =

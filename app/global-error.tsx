@@ -7,7 +7,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   useEffect(() => reportClientError(error), [error]);
   return (
     <html lang="en">
-      <body style={{ background: "#0a0a0a", color: "#fff", fontFamily: "sans-serif", display: "grid", placeItems: "center", minHeight: "100vh" }}>
+      <body style={{ background: "#ffffff", color: "#2b1520", fontFamily: "sans-serif", display: "grid", placeItems: "center", minHeight: "100vh" }}>
         <div style={{ textAlign: "center" }}>
           <h2>Something went wrong</h2>
           <button onClick={reset} style={{ marginTop: 12, padding: "8px 16px", borderRadius: 8 }}>

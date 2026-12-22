@@ -44,17 +44,17 @@ export default function TermsConsentPage() {
 
   const box = "mt-0.5 h-4 w-4 shrink-0 rounded border-slate-700 bg-slate-900 cursor-pointer accent-brand-400";
   return (
-    <main className="min-h-screen bg-[#1A0E14] text-white flex items-center justify-center p-4">
-      <div className="bg-[#24161D] border border-slate-800 rounded-3xl max-w-lg w-full p-8 shadow-2xl">
+    <main className="min-h-screen bg-canvas text-white flex items-center justify-center p-4">
+      <div className="bg-panel border border-slate-800 rounded-3xl max-w-lg w-full p-8 shadow-2xl">
         <span className="text-[11px] font-bold uppercase tracking-wider text-brand-400 flex items-center gap-1.5 mb-2">
           <ShieldCheck className="w-4 h-4" /> Terms and privacy
         </span>
-        <h1 className="text-2xl font-extrabold mb-3">Before you start</h1>
+        <h1 className="text-2xl font-semibold mb-3">Before you start</h1>
         <p className="text-sm text-slate-300 leading-relaxed mb-5">
           Please read how Build_Core works and how we handle your data. The short version:
         </p>
 
-        <ul className="bg-[#1F1218] border border-slate-800 rounded-xl p-4 text-sm text-slate-300 space-y-2 mb-6 list-disc pl-8">
+        <ul className="bg-canvas border border-slate-800 rounded-xl p-4 text-sm text-slate-300 space-y-2 mb-6 list-disc pl-8">
           <li>You own the code generated from your prompts.</li>
           <li>
             We use your prompts and projects to build, check and store your websites. To do that, your prompts are sent to our AI providers

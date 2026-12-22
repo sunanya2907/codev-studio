@@ -34,9 +34,9 @@ export default function BuildQuestions({ open, idea, questions, advanced = false
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#1C1016] border border-slate-800 shadow-2xl p-6">
+      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-canvas border border-slate-800 shadow-2xl p-6">
         <div className="flex items-start justify-between gap-3 mb-1">
-          <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
+          <h2 className="text-lg font-semibold text-white flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-brand-400" />
             {advanced ? `${questions.length} advanced website questions` : "3 quick questions"}
           </h2>
@@ -83,14 +83,14 @@ export default function BuildQuestions({ open, idea, questions, advanced = false
                   onChange={(e) => set(q.id, e.target.value.slice(0, maxLen))}
                   rows={3}
                   placeholder="Type your answer in detail..."
-                  className="w-full resize-y bg-[#1F1218] border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                  className="w-full resize-y bg-canvas border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
                 />
               ) : (
                 <input
                   value={answers[q.id] || ""}
                   onChange={(e) => set(q.id, e.target.value.slice(0, maxLen))}
                   placeholder="Or type your own answer..."
-                  className="w-full bg-[#1F1218] border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
+                  className="w-full bg-canvas border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500"
                 />
               )}
             </div>

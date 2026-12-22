@@ -3,6 +3,7 @@ import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { Crown, FileText, LogOut, Settings, ShieldCheck, Sparkles } from "lucide-react";
 import type { Tier } from "./useBilling";
+import StudioThemePicker from "@/components/StudioThemePicker";
 
 /** The menu above the profile button at the bottom of the sidebar. */
 export default function ProfileMenu({
@@ -36,7 +37,7 @@ export default function ProfileMenu({
         <div
           role="menu"
           style={{ left: pos.left, bottom: pos.bottom }}
-          className="fixed z-50 w-64 rounded-2xl bg-[#22151B] border border-slate-800 p-2 shadow-2xl"
+          className="fixed z-50 w-72 rounded-2xl bg-raised border border-slate-800 p-2"
         >
           <div className="px-3 pt-2 pb-2.5">
             <p className="text-xs text-slate-400 truncate">{label}</p>
@@ -88,6 +89,14 @@ export default function ProfileMenu({
               <ShieldCheck className="w-4 h-4 text-brand-400" /> Admin dashboard
             </Link>
           )}
+
+          <div className="my-1.5 border-t border-slate-800" />
+
+          {/* the studio's colours (lib/studio-themes.ts): saved in this browser */}
+          <div className="px-3 pt-1 pb-2">
+            <p className="mb-1.5 text-[11px] text-slate-500">Studio theme</p>
+            <StudioThemePicker />
+          </div>
 
           <div className="my-1.5 border-t border-slate-800" />
 

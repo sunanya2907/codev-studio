@@ -404,6 +404,33 @@ Each build now also keeps the details behind its verdict (`evidence` in its veri
 evidence, dependency findings, repair rounds; about 20 KB). Builds made before this change have no details, so their reports
 show the summary only.
 
+## Studio themes
+
+The studio's own colours (not the generated websites: those have `lib/design`) come from a **studio theme**: CSS variables on
+`<html data-studio-theme="…">` (`lib/studio-themes.ts`, written into the page by `app/layout.tsx`). `tailwind.config.ts` maps every
+colour name the studio uses to them: `slate` (greys), `brand` (main accent), `wine`, `white` (the text colour), `black` (overlays),
+`emerald` / `amber` / `red` / `rose` (success, warning, danger) and the surfaces `side`, `canvas`, `panel`, `raised`, `hover`, plus
+`onwine` (text on a selected switch). The pages use no hard-coded colours.
+
+The colours were made fresh (none of the earlier palettes are kept). A theme can give the editor's sidebar (the element with class
+`bc-side`) a palette of its own: the variables are set again on that element, so everything inside it, menus included, takes the
+sidebar's colours.
+
+| Theme | id | Look |
+| --- | --- | --- |
+| **Wine and white** (default) | `wine` | Deep wine sidebar (#5E1530, white text, #7A2242 for New chat and lines) next to a white workspace: white pages and cards, text #2B1520, muted text #6B5560, lines #EFE3E8, wine buttons and switch (#7A1F3D) with white text. Nothing yellow |
+| White and wine | `white` | White everywhere (sidebar #FAF5F7), the same wine buttons |
+| Dark wine | `dark` | Clean true wine (sidebar #3A0D20, page #430F26, cards #47112A), white text, white buttons with wine text |
+
+People choose in the profile menu (editor) or at the bottom of the home page (`components/StudioThemePicker.tsx`). The choice is kept
+in this browser (`localStorage` key `bc-studio-theme`) and applied by a tiny script in `<head>` before the page paints, so there is no
+flash. No settings, no database change. `tests/studio-colours.test.ts` checks the default against the chosen design exactly, that
+nothing in it is yellow and no earlier colour is left, the contrast of text, muted text, buttons, badges, switches and success /
+warning colours in **every** theme and in each sidebar, and that no page uses a hard-coded colour.
+
+Manual checklist: open the editor, profile menu, Studio theme: each theme changes the whole studio at once; reload: the choice stays
+and nothing flashes; the home page footer has the same choice.
+
 ## Website or App
 
 Users choose what to build: **Website** or **App** (a switch above the idea box in the builder; "Build a website" and "Build an app" on

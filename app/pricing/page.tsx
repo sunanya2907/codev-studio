@@ -46,8 +46,8 @@ export default function PricingPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#120a0e] text-white p-6 md:p-12 flex flex-col items-center justify-center font-sans">
-      <div className="bg-[#24161D] border border-slate-800 rounded-3xl max-w-6xl w-full p-6 md:p-8 relative">
+    <main className="min-h-screen bg-canvas text-white p-6 md:p-12 flex flex-col items-center justify-center font-sans">
+      <div className="bg-panel border border-slate-800 rounded-3xl max-w-6xl w-full p-6 md:p-8 relative">
         
         {/* Header */}
         <div className="flex items-center justify-between pb-6 mb-8 border-b border-slate-800">
@@ -55,7 +55,7 @@ export default function PricingPage() {
             <span className="text-[11px] font-bold uppercase tracking-wider text-brand-400 flex items-center gap-1.5">
               <Crown className="w-3.5 h-3.5" /> BUILD CORE PLANS & TOKEN BILLING
             </span>
-            <h1 className="text-2xl md:text-3xl font-extrabold text-white mt-1">
+            <h1 className="text-2xl md:text-3xl font-semibold text-white mt-1">
               Unlock All 5 AI Agents or Top Up Extra Tokens ({TOKEN_PRICE_LABEL})
             </h1>
           </div>
@@ -98,7 +98,7 @@ export default function PricingPage() {
                   </div>
 
                   <div className="my-3">
-                    <span className="text-3xl font-extrabold text-white">{plan.price}</span>
+                    <span className="text-3xl font-semibold text-white">{plan.price}</span>
                     <span className="text-xs text-slate-400 ml-1">{plan.period}</span>
                   </div>
 
@@ -139,7 +139,7 @@ export default function PricingPage() {
         </div>
 
         {/* Extra Token Top-Up Bar */}
-        <div className="rounded-2xl bg-[#1F1218] border border-brand-500/40 p-5 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="rounded-2xl bg-canvas border border-brand-500/40 p-5 flex flex-col md:flex-row items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-brand-400 font-bold text-sm">
               <Coins className="w-4 h-4" />
@@ -170,7 +170,7 @@ export default function PricingPage() {
             <button
               onClick={() => handleBuyTokens(extraTokensCount)}
               disabled={loadingPlan === "TOPUP"}
-              className="px-5 py-2.5 rounded-xl font-extrabold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-brand-400 to-brand-300 hover:brightness-110 flex items-center gap-1.5 shadow-lg transition cursor-pointer"
+              className="px-5 py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-brand-400 to-brand-300 hover:brightness-110 flex items-center gap-1.5 shadow-lg transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               {loadingPlan === "TOPUP" ? "Adding..." : `Buy for ${usd(extraTokensCount * TOKEN_PRICE_CENTS)}`}

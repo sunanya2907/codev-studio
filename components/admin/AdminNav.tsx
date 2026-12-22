@@ -22,10 +22,10 @@ export default function AdminNav({ email }: { email: string }) {
   const active = (href: string) => (href === "/admin" ? path === "/admin" : path === href || path.startsWith(href + "/"));
 
   return (
-    <aside className="border-b border-slate-800 bg-[#1C1016] lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:border-b-0 lg:border-r">
+    <aside className="border-b border-slate-800 bg-canvas lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:border-b-0 lg:border-r">
       <div className="flex items-center justify-between gap-3 px-4 py-3 lg:block lg:py-5">
         <div>
-          <div className="text-lg font-extrabold tracking-tight">
+          <div className="text-lg font-semibold tracking-tight">
             Build<span className="text-brand-400">_</span><span className="text-brand-400">Core</span>
           </div>
           <div className="text-[11px] uppercase tracking-widest text-slate-500">Admin</div>

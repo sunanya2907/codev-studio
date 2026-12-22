@@ -24,7 +24,7 @@ type Deployment = {
 
 const BUSY = new Set(["QUEUED", "INITIALIZING", "BUILDING"]);
 const input =
-  "mt-1 w-full rounded-lg bg-[#1C1016] border border-slate-700 focus:border-brand-500 outline-none px-3 py-2 text-base sm:text-sm text-white placeholder-slate-600";
+  "mt-1 w-full rounded-lg bg-canvas border border-slate-700 focus:border-brand-500 outline-none px-3 py-2 text-base sm:text-sm text-white placeholder-slate-600";
 
 async function post(url: string, body: unknown): Promise<{ ok: boolean; data: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any -- the routes' JSON is read field by field
   try {
@@ -208,14 +208,14 @@ export default function DeployDialog({
 
   return (
     <div className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 select-text" role="dialog" aria-modal="true" aria-labelledby="deploy-title">
-      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#22151B] border border-slate-700 shadow-2xl p-5 sm:p-6">
+      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-raised border border-slate-700 shadow-2xl p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center">
               <Rocket className="w-5 h-5 text-white" aria-hidden="true" />
             </div>
             <div>
-              <h2 id="deploy-title" className="text-base font-extrabold text-white">Deploy live</h2>
+              <h2 id="deploy-title" className="text-base font-semibold text-white">Deploy live</h2>
               <p className="text-xs text-slate-400">Any host, any database, on your own accounts. You own everything.</p>
             </div>
           </div>

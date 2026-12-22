@@ -31,13 +31,13 @@ export default function PricingModal({
 }) {
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-[#24161D] border border-slate-800 rounded-3xl max-w-5xl w-full p-6 md:p-8 relative my-auto">
+      <div className="bg-panel border border-slate-800 rounded-3xl max-w-5xl w-full p-6 md:p-8 relative my-auto">
         <div className="flex items-center justify-between pb-4 mb-6 border-b border-slate-800">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-brand-400 flex items-center gap-1.5">
               <Crown className="w-3.5 h-3.5" /> Build_Core Plans & Token Billing
             </span>
-            <h3 className="text-2xl font-extrabold text-white mt-1">
+            <h3 className="text-2xl font-semibold text-white mt-1">
               Unlock All 5 AI Agents or Top Up Extra Tokens ({TOKEN_PRICE_LABEL})
             </h3>
           </div>
@@ -89,7 +89,7 @@ export default function PricingModal({
                   </div>
 
                   <div className="my-3">
-                    <span className="text-3xl font-extrabold text-white">
+                    <span className="text-3xl font-semibold text-white">
                       {plan.price}
                     </span>
                     <span className="text-xs text-slate-400 ml-1">
@@ -136,7 +136,7 @@ export default function PricingModal({
         </div>
 
         {/* Extra Token Instant Top-Up Bar */}
-        <div className="rounded-2xl bg-[#1F1218] border border-brand-500/40 p-5 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="rounded-2xl bg-canvas border border-brand-500/40 p-5 flex flex-col md:flex-row items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-brand-400 font-bold text-sm">
               <Coins className="w-4 h-4" />
@@ -165,7 +165,7 @@ export default function PricingModal({
             <button
               onClick={() => onBuyTokens(extraTokensCount)}
               disabled={billingLoading === "TOPUP"}
-              className="px-5 py-2.5 rounded-xl font-extrabold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-brand-400 to-brand-300 hover:brightness-110 flex items-center gap-1.5 shadow-lg transition"
+              className="px-5 py-2.5 rounded-xl font-semibold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-brand-400 to-brand-300 hover:brightness-110 flex items-center gap-1.5 shadow-lg transition"
             >
               <Plus className="w-4 h-4" />
               {billingLoading === "TOPUP"
