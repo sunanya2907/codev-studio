@@ -1,0 +1,74 @@
+name: benchmark
+# The public benchmark (README "Public benchmark"): real builds with the real AI and the Cloud Run sandbox, so every run COSTS
+# MONEY (about $2 per build at list prices: pilot ~$10, release check ~$20, monthly full run ~$100).
+#   release published -> 10 prompts ("gate"); the job fails if they got clearly worse than the previous release check
+#   1st of every month -> all 50 ("full"), the published trend on /benchmark
+#   Run workflow (by hand) -> choose pilot / gate / full
+# Never on pull requests: the AI and Google Cloud keys must not reach code from a fork.
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: "23 2 1 * *"
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "pilot = 5 prompts (~$10), gate = 10 (~$20), full = 50 (~$100)"
+        type: choice
+        options: [pilot, gate, full]
+        default: pilot
+permissions:
+  contents: read
+concurrency:
+  group: benchmark
+  cancel-in-progress: false
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      SUITE: ${{ github.event_name == 'release' && 'gate' || github.event_name == 'schedule' && 'full' || inputs.suite }}
+      VERIFY_SANDBOX: cloudrun
+      # AI (the same models and routing as the studio)
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+      ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+      AI_ROUTING: ${{ vars.AI_ROUTING }}
+      AI_PRICES: ${{ vars.AI_PRICES }}
+      # pictures for the generated sites (optional)
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+      # the build sandbox (Cloud Run job, see sandbox/README.md)
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      CLOUD_RUN_JOB: ${{ vars.CLOUD_RUN_JOB }}
+      VERIFY_BUCKET: ${{ vars.VERIFY_BUCKET }}
+      VERIFY_BUCKET_PREFIX: ${{ vars.VERIFY_BUCKET_PREFIX }}
+      GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
+      SANDBOX_VCPU: ${{ vars.SANDBOX_VCPU }}
+      SANDBOX_MEMORY_GIB: ${{ vars.SANDBOX_MEMORY_GIB }}
+      SANDBOX_PRICE_VCPU_SECOND: ${{ vars.SANDBOX_PRICE_VCPU_SECOND }}
+      SANDBOX_PRICE_GIB_SECOND: ${{ vars.SANDBOX_PRICE_GIB_SECOND }}
+      # where the results go (the studio's /benchmark page)
+      BENCHMARK_URL: ${{ vars.BENCHMARK_URL }}
+      BENCHMARK_SECRET: ${{ secrets.BENCHMARK_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run the ${{ env.SUITE }} suite
+        run: node --conditions=react-server --import tsx scripts/benchmark.ts --suite "$SUITE" --concurrency ${{ env.SUITE == 'full' && 8 || 5 }} --publish
+      - name: Keep the raw results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ env.SUITE }}-${{ github.run_id }}
+          path: benchmark-results/
+          if-no-files-found: ignore
+          retention-days: 90

@@ -24,6 +24,7 @@ const EXEMPT_PREFIXES = [
   "/api/auth", // NextAuth callbacks (Google OAuth)
   "/api/debug/run", // protected by its own secret (CI agent)
   "/api/gateway/v1", // called by exported sites' servers with a bearer token (own quota + burst limit)
+  "/api/benchmark", // the GitHub workflow posts runs with BENCHMARK_SECRET; reading is public
 ];
 
 const FORBIDDEN_PATH = /(\.map$|\/\.(git|env|svn|hg|devin|cursor|claude|agents|github)(\/|$)|\.env)/i;

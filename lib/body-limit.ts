@@ -15,6 +15,7 @@ const LIMITS: [prefix: string, bytes: number][] = [
   ["/api/github/push", 4_500_000], // every file of a site (3.5 million characters); Vercel's own cap is ~4.5 MB
   ["/api/stripe/webhook", 512 * 1024],
   ["/api/razorpay/webhook", 512 * 1024],
+  ["/api/benchmark", 1_000_000], // one run: 50 builds with their numbers
 ];
 
 export function bodyLimitFor(pathname: string): number {

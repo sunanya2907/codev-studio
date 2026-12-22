@@ -456,3 +456,22 @@ model SandboxRun {
   @@index([historyId])
   @@index([createdAt])
 }
+
+// One run of the public benchmark (benchmarks/prompts.ts, scripts/benchmark.ts), sent by the GitHub workflow with
+// BENCHMARK_SECRET. Shown on the public page /benchmark; the latest run of a suite is the next run's baseline.
+model BenchmarkRun {
+  id          String   @id @default(cuid())
+  suite       String // pilot | gate | full
+  verdict     String // pass | regressed | inconclusive | no-baseline
+  commit      String?
+  ref         String? // the release tag or branch
+  event       String? // release | schedule | workflow_dispatch
+  summary     String   @db.Text // JSON BenchSummary
+  records     String   @db.Text // JSON BenchRecord[]
+  regressions String?  @db.Text // JSON string[]
+  startedAt   DateTime
+  finishedAt  DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([suite, createdAt])
+}

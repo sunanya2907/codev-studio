@@ -398,6 +398,53 @@ Built-in prices, checked 2026-12-21, USD per 1M tokens in / out:
 After pulling this, run `npx prisma db push` once (new table `SandboxRun`, and `historyId` / `jobId` on `AiCallLog`). Costs are
 recorded from then on. Older AI calls have no build and show under "not tied to a build".
 
+## Public benchmark
+
+A fixed suite of 50 realistic requests (`benchmarks/prompts.ts`: shops, clinics, schools, bookings, SaaS, food, logistics, local
+services, events, real estate, non-profits, jobs, fitness). Each is built exactly like a paying customer's PRO build: written,
+compiled, run, tested with user journeys and attacks, and repaired. Nobody is charged tokens, and the studio database is not used.
+
+For every build it records:
+- compiled on the first try
+- all journeys passed on the first try
+- delivered as a working site
+- repair rounds
+- security findings
+- time to a working site
+- cost: AI tokens and sandbox minutes, priced with `lib/costs.ts`
+
+Results are on the public page **`/benchmark`**, with the trend and every prompt.
+
+| Suite | When | Prompts | Cost (estimate) |
+|---|---|---|---|
+| `pilot` | by hand | 5 | ~$10 |
+| `gate` | every published GitHub release | 10 | ~$20 |
+| `full` | the 1st of every month | 50 | ~$100 |
+
+**Release rule** (`lib/benchmark.ts`). A run must not be clearly worse than the previous run of the same suite. The checks:
+- first-try and delivered rates
+- repairs
+- security findings and blocked builds
+- time to a working site
+- AI tokens and sandbox minutes per build
+
+Dollars are shown but do not block a release, because provider prices change on their own. Small runs vary more, so the
+10-prompt check only fails on large drops (20 points, against 8 for the full run). A run where fewer than 70% of builds reached
+the sandbox (an outage) is "inconclusive" and has to be run again. A regressed or inconclusive release check turns the GitHub
+release's benchmark job red. Vercel still deploys `main` by itself, so the rule is: **publish a release only when its benchmark
+job is green**.
+
+**Setup** (`.github/workflows/benchmark.yml`):
+1. On the studio (Vercel), add `BENCHMARK_SECRET`: a random string of at least 24 characters. Run `npx prisma db push` once (new table `BenchmarkRun`).
+2. In GitHub → Settings → Secrets and variables → Actions:
+   - **Secrets:** `BENCHMARK_SECRET` (the same value), `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` (the ones you use), `GCP_SERVICE_ACCOUNT_JSON`, and optionally `PEXELS_API_KEY` / `UNSPLASH_ACCESS_KEY`.
+   - **Variables:** `BENCHMARK_URL` (your studio address, for example `https://build-core-sigma.vercel.app`), `GCP_PROJECT`, `GCP_REGION`, `CLOUD_RUN_JOB`, `VERIFY_BUCKET`, and the same `GEMINI_MODEL` / `ANTHROPIC_MODEL` / `OPENAI_MODEL` / `AI_ROUTING` / `AI_PRICES` as the studio, if you set them.
+3. Actions → benchmark → Run workflow → `pilot`. Check the cost per build on `/benchmark` (and in the job summary) before the schedule starts.
+
+To run it on your own machine (same settings in `.env`), add `--publish` only if you want the run on `/benchmark`:
+
+    node --env-file=.env --conditions=react-server --import tsx scripts/benchmark.ts --suite pilot
+
 ## Quality gates
 
 | Command | What it checks |
