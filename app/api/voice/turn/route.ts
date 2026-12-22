@@ -5,6 +5,7 @@ import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { AiNotConfiguredError, AiUnavailableError, aiConfigured, generateText } from "@/lib/ai";
 import { chargeElapsed } from "@/lib/voice";
+import { consentMissing } from "@/lib/consent-guard";
 
 export const maxDuration = 60;
 
@@ -56,6 +57,8 @@ export async function POST(req: Request) {
     const session = await auth();
     const userId = session?.user?.id;
     if (!userId) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+    const noConsent = await consentMissing(userId); // the current terms + privacy notice (lib/consent.ts)
+    if (noConsent) return noConsent;
     const lim = await rateLimit(`voice:user:${userId}`, LIMITS.voicePerUser);
     if (!lim.ok) return tooManyRequests(lim);
 

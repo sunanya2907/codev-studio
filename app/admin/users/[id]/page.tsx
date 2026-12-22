@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   Badge, Empty, ErrorBox, PageHeader, Panel, Skeleton, Stat, Table, ago, btnCls, btnPrimary, fmt, inputCls, place, postJson, tierTone, useApi, when,
@@ -39,6 +39,8 @@ export default function AdminUserDetail() {
   const [tier, setTier] = useState("STANDARD");
   const [days, setDays] = useState(30);
   const [blockReason, setBlockReason] = useState("");
+  const [eraseEmail, setEraseEmail] = useState("");
+  const router = useRouter();
 
   async function act(body: Record<string, unknown>, okText: string) {
     setBusy(true);
@@ -126,6 +128,27 @@ export default function AdminUserDetail() {
               onClick={() => u.blockedAt ? act({ action: "unblock" }, "Unblocked.") : confirm(`Block ${u.email}? They are signed out immediately.`) && act({ action: "block", reason: blockReason }, "Blocked.")}
             >
               {u.blockedAt ? "Unblock" : "Block"}
+            </button>
+          </div>
+          <div className="space-y-2 border-t border-slate-800 pt-3">
+            <h3 className="text-sm font-semibold text-red-300">Delete account (on the person&apos;s request)</h3>
+            <p className="text-xs text-slate-400">
+              Deletes their account, projects, builds, logs and choices for good. Payment references stay for tax records. Type their email to confirm.
+            </p>
+            <input className={inputCls} value={eraseEmail} onChange={(e) => setEraseEmail(e.target.value)} placeholder={u.email} aria-label="Type the email to confirm" />
+            <button
+              disabled={busy || eraseEmail.trim().toLowerCase() !== u.email.toLowerCase()}
+              className="rounded-lg bg-red-800 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+              onClick={async () => {
+                setBusy(true);
+                setMsg("");
+                const r = await postJson("/api/admin/user", { id, action: "delete_account", confirmEmail: eraseEmail });
+                setBusy(false);
+                if (!r.ok) return setMsg(r.json.error || "Failed.");
+                router.push("/admin/users");
+              }}
+            >
+              Delete account
             </button>
           </div>
         </div>

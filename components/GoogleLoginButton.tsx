@@ -28,7 +28,11 @@ export default function GoogleLoginButton({
           >
             Terms & Conditions
           </Link>{" "}
-          (including AI agent training data usage) and Privacy Policy.
+          and the{" "}
+          <Link href="/privacy" target="_blank" className="text-cyan-400 underline hover:text-cyan-300 font-medium">
+            Privacy Notice
+          </Link>
+          .
         </span>
       </label>
 

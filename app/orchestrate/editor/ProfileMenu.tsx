@@ -64,6 +64,14 @@ export default function ProfileMenu({
           </Link>
           <Link
             role="menuitem"
+            href="/account/privacy"
+            onClick={onClose}
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-800/70 transition"
+          >
+            <ShieldCheck className="w-4 h-4 text-slate-400" /> Privacy &amp; data
+          </Link>
+          <Link
+            role="menuitem"
             href="/request"
             onClick={onClose}
             className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-800/70 transition"

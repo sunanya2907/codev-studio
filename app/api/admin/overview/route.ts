@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { adminGuard, bucketByDay, usersById } from "@/lib/admin";
+import { legalDetails } from "@/lib/legal";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -88,6 +89,7 @@ export async function GET() {
     requests: { pending: pendingRequests },
     errors: { open: (errors.NEW ?? 0) + (errors.ANALYZING ?? 0) + (errors.DIAGNOSED ?? 0) + (errors.FAILED ?? 0) },
     testers: { activeLinks: invitesActive, redemptions },
+    legalMissing: legalDetails().missing, // business details the Terms and Privacy Notice still need (lib/legal.ts)
     payments30d: payments30,
     series: {
       signups: bucketByDay(signupRows.map((r) => r.createdAt), 14),

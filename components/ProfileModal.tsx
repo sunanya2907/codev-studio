@@ -138,6 +138,13 @@ export default function ProfileModal({ open, profile, onClose, onSaved }: Props)
           <FileText className="w-4 h-4 text-slate-400" />
           Terms &amp; Conditions
         </Link>
+        <Link
+          href="/account/privacy"
+          className="mt-2 w-full flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-900/60 border border-slate-800 transition"
+        >
+          <FileText className="w-4 h-4 text-slate-400" />
+          Privacy &amp; data
+        </Link>
       </div>
     </div>
   );

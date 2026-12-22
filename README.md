@@ -456,6 +456,43 @@ Manual checklist after going live: open `https://buildcore.com` and `https://www
 arrives), run a customization for a few minutes in the editor (the stream does not stop), and check that the admin activity page
 shows your city.
 
+## Privacy and consent (India DPDP Act)
+
+The studio asks for consent the way India's Digital Personal Data Protection Act 2023 and the DPDP Rules 2025 require
+(`lib/consent.ts`, version `TERMS_VERSION`):
+
+- **Required to use the studio:** the Terms, the Privacy Notice (`/privacy`) and "I am 18 or older", on `/terms-consent`. Accepting an
+  older version does not count: everyone sees the page once again after this update, and again whenever `TERMS_VERSION` changes.
+  The routes that send a person's words to the AI (builds, changes, questions, prompt improvement, voice) also refuse with
+  `CONSENT_REQUIRED` until then (`lib/consent-guard.ts`).
+- **Optional and separate:** "use my prompts to improve Build_Core". Never ticked for the person, off for everyone who accepted the
+  old terms, and switchable at any time in Profile → Privacy & data (`/account/privacy`). The studio works the same either way.
+- **Proof:** every decision is a `ConsentRecord` row (purpose, yes/no, version, where, when; no IP address).
+- **Using data to improve Build_Core:** only with `scripts/export-improvement-data.ts`. It takes prompts of people who opted in,
+  removes personal details and keys, leaves out prompts about children or health, and never takes the code or text the AI providers
+  wrote (Google's and Anthropic's terms forbid training models on it). Run it again before every use, so withdrawn consent counts.
+- **Erasure:** an admin deletes an account on `/admin/users/<id>` (type the email to confirm, `lib/account-erasure.ts`): everything
+  personal is deleted; payment references stay for tax law; AI cost and error records stay without the person.
+- **Retention:** activity and sign-in logs are deleted after `ACTIVITY_RETENTION_DAYS` (default 180), error reports a year after they
+  were last seen, by the scheduled call to `/api/debug/run` (`lib/retention.ts`).
+- **Gemini must be on a paid (billing) account.** The Privacy Notice says the AI providers do not train on prompts; that is true for
+  Gemini only with billing on (on the free quota Google uses prompts to improve its products).
+
+Settings shown on the Terms and the Privacy Notice (the Consumer Protection (E-Commerce) Rules and the DPDP Act ask for them; `/admin`
+warns while one is missing):
+
+| Setting | Example |
+|---|---|
+| `LEGAL_NAME` | the registered name of your business, e.g. "Build_Core Technologies" or your own name as a sole proprietor |
+| `BUSINESS_ADDRESS` | its postal address |
+| `CONTACT_EMAIL` | customer care, e.g. support@buildcore.com |
+| `GRIEVANCE_OFFICER_NAME` | the person who answers complaints and privacy requests |
+| `GRIEVANCE_EMAIL` | their address (default: `CONTACT_EMAIL`) |
+| `ACTIVITY_RETENTION_DAYS` | optional, 30 to 730, default 180 |
+
+After applying: `npx prisma db push` (new fields on `User`, new table `ConsentRecord`). This is a checklist made with care, not
+legal advice: have a lawyer read the Terms and the Privacy Notice before launch, and before using any data for training.
+
 ## Studio security (Phase 5)
 
 - **Rate limits shared by every server** (table `RateLimit`, `lib/rate-limit.ts`). Password sign-in: 10 tries per email and

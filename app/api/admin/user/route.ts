@@ -5,6 +5,7 @@ import { adminGuard } from "@/lib/admin";
 import { logAdminAction } from "@/lib/activity";
 import { clampInt, isTier } from "@/lib/admin-actions";
 import { verificationEnabled } from "@/lib/email-verify";
+import { eraseAccount } from "@/lib/account-erasure";
 
 export const dynamic = "force-dynamic";
 
@@ -127,6 +128,16 @@ export async function POST(req: Request) {
       await db.user.update({ where: { id }, data: { blockedAt: null, blockedReason: null } });
       await logAdminAction(g.email, "unblock", id);
       break;
+    }
+    case "delete_account": {
+      // on the person's request (Privacy Notice section 7): the admin types the person's email to confirm
+      if (user.email.toLowerCase() === g.email.toLowerCase()) return NextResponse.json({ error: "You cannot delete your own account here." }, { status: 400 });
+      const typed = typeof body.confirmEmail === "string" ? body.confirmEmail.trim().toLowerCase() : "";
+      if (typed !== user.email.toLowerCase()) return NextResponse.json({ error: "Type the person's email address exactly to confirm." }, { status: 400 });
+      const removed = await eraseAccount(id, user.email);
+      // the audit line holds no email or name: the account it points to no longer exists
+      await logAdminAction(g.email, "delete_account", id, `deleted on request${reason ? `: ${reason}` : ""}`);
+      return NextResponse.json({ ok: true, deleted: true, removed });
     }
     default:
       return NextResponse.json({ error: "Unknown action." }, { status: 400 });

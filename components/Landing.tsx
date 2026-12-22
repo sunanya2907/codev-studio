@@ -421,7 +421,8 @@ export default function Landing({ builds }: { builds: number | null }) {
                   <span className="leading-relaxed">
                     I agree to the{" "}
                     <Link href="/terms" target="_blank" className="font-medium text-cyan-400 underline">Terms &amp; Conditions</Link>{" "}
-                    (including AI agent training data usage).
+                    and the{" "}
+                    <Link href="/privacy" target="_blank" className="font-medium text-cyan-400 underline">Privacy Notice</Link>.
                   </span>
                 </label>
               </div>
@@ -498,6 +499,8 @@ export default function Landing({ builds }: { builds: number | null }) {
         Build intelligently. Ship confidently.
         <span className="mx-3">·</span>
         <Link href="/terms" className="hover:text-slate-400">Terms</Link>
+        <span className="mx-3">·</span>
+        <Link href="/privacy" className="hover:text-slate-400">Privacy</Link>
         <span className="mx-3">·</span>
         <Link href="/pricing" className="hover:text-slate-400">Pricing</Link>
       </footer>

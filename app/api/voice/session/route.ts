@@ -7,12 +7,15 @@ import { logActivity } from "@/lib/activity";
 import { VOICE_SECONDS_PER_TOKEN } from "@/lib/plans";
 import { getBillingState } from "@/lib/tokens";
 import { chargeElapsed, endVoiceSession, startVoiceSession } from "@/lib/voice";
+import { consentMissing } from "@/lib/consent-guard";
 
 export async function POST(req: Request) {
   try {
     const session = await auth();
     const userId = session?.user?.id;
     if (!userId) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+    const noConsent = await consentMissing(userId); // the current terms + privacy notice (lib/consent.ts)
+    if (noConsent) return noConsent;
     const lim = await rateLimit(`voice:user:${userId}`, LIMITS.voicePerUser);
     if (!lim.ok) return tooManyRequests(lim);
 

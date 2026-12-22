@@ -11,6 +11,7 @@ type Overview = {
   requests: { pending: number };
   errors: { open: number };
   testers: { activeLinks: number; redemptions: number };
+  legalMissing?: string[];
   payments30d: number;
   series: { signups: { day: string; n: number }[]; builds: { day: string; n: number }[]; logins: { day: string; n: number }[] };
   countries: { country: string; n: number }[];
@@ -39,6 +40,12 @@ export default function AdminOverview() {
             <Stat label="Failed logins (24 h)" value={fmt(d.logins.failed24h)} tone={d.logins.failed24h > 10 ? "bad" : undefined} sub={`${fmt(d.users.blocked)} blocked users`} />
             <Stat label="Payments (30 d)" value={fmt(d.payments30d)} sub="Razorpay payments recorded" />
           </div>
+
+          {!!d.legalMissing?.length && (
+            <p role="alert" className="mt-4 rounded-xl border border-amber-700/60 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
+              The Terms and the Privacy Notice need your business details. Add these settings: {d.legalMissing.join(", ")} (README: Privacy and consent).
+            </p>
+          )}
 
           {(d.requests.pending > 0 || d.errors.open > 0) && (
             <div className="mt-4 flex flex-wrap gap-3">

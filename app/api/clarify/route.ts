@@ -5,6 +5,7 @@ import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { auth } from "@/auth";
 import { AiNotConfiguredError, aiConfigured, generateText } from "@/lib/ai";
 import { logActivity } from "@/lib/activity";
+import { consentMissing } from "@/lib/consent-guard";
 
 export const maxDuration = 60;
 
@@ -51,6 +52,8 @@ export async function POST(req: Request) {
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
     }
+    const noConsent = await consentMissing(session.user.id); // the current terms + privacy notice (lib/consent.ts)
+    if (noConsent) return noConsent;
     // asking the questions is free: limited per person (each call is an AI call Build_Core pays for)
     const lim = await rateLimit(`ai:user:${session.user.id}`, LIMITS.freeAiPerUser);
     if (!lim.ok) return tooManyRequests(lim);

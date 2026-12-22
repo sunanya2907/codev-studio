@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { runDebugAgent } from "@/lib/debug-agent";
 import { pruneRateLimits } from "@/lib/rate-limit";
+import { prunePersonalData } from "@/lib/retention";
 
 // Trigger for schedulers (Vercel Cron, GitHub Actions, cron-job.org, ...):
 //   GET /api/debug/run   with header  Authorization: Bearer <CRON_SECRET>
@@ -25,7 +26,9 @@ async function handle(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const summary = await runDebugAgent(5, { deadline: Date.now() + (maxDuration - 10) * 1000 });
   const rateLimitRowsPruned = await pruneRateLimits().catch(() => 0); // finished rate-limit windows
-  return NextResponse.json({ ...summary, rateLimitRowsPruned });
+  // old activity, sign-in and error records, as the Privacy Notice promises (lib/retention.ts)
+  const personalDataPruned = await prunePersonalData().catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
+  return NextResponse.json({ ...summary, rateLimitRowsPruned, personalDataPruned });
 }
 
 export const GET = handle;

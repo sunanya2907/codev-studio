@@ -27,6 +27,7 @@ import { customizePrompt } from "@/lib/agents";
 import { CHECKED_AGENTS, customizationChecksOn, finishCheck, recordCustomization, VersionError } from "@/lib/versions";
 import { versionStore } from "@/lib/versions-db";
 import { VERSION_JOB_KIND } from "@/lib/build/version-job";
+import { consentMissing } from "@/lib/consent-guard";
 
 // Full builds run in a worker (lib/build/*, `npm run worker`): this request only queues them, so it is quick.
 // Single-agent customization still runs inside this request, which is why the limit stays.
@@ -49,6 +50,8 @@ export async function POST(req: Request) {
         { status: 401 }
       );
     }
+    const noConsent = await consentMissing(session.user.id); // the current terms + privacy notice (lib/consent.ts)
+    if (noConsent) return noConsent;
 
     let body: Record<string, unknown>;
     try {

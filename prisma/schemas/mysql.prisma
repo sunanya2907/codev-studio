@@ -30,6 +30,10 @@ model User {
   tokenPeriodStart DateTime          @default(now()) // start of the current monthly token period (see lib/tokens.ts)
   termsAccepted   Boolean            @default(false)
   termsAcceptedAt DateTime?          // set only when the user accepts the terms
+  termsVersion    String?            // which version of the terms and privacy notice was accepted (lib/consent.ts TERMS_VERSION)
+  ageConfirmedAt  DateTime?          // the person confirmed being 18 or older
+  improveConsent  Boolean            @default(false) // OPTIONAL: may we use their prompts to improve Build_Core? Off unless they opt in
+  improveConsentAt DateTime?         // when they last switched it on or off
   // Admin dashboard (see lib/activity.ts): last seen info + block switch
   blockedAt       DateTime?          // set by an admin: the person can no longer use the app
   blockedReason   String?
@@ -43,6 +47,7 @@ model User {
   history         GenerationHistory[]
   voiceSessions   VoiceSession[]
   testerRedemptions TesterRedemption[]
+  consents        ConsentRecord[]
   accounts        Account[]
   sessions        Session[]
   createdAt       DateTime           @default(now())
@@ -129,6 +134,20 @@ model GenerationHistory {
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+}
+
+// Proof of consent (India DPDP Act): one row per decision, kept as long as the account exists. No IP address (not needed).
+model ConsentRecord {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   String   // TERMS (terms + privacy notice + 18 or older) | IMPROVE (optional: use prompts to improve Build_Core)
+  granted   Boolean
+  version   String   // the TERMS_VERSION shown at that moment
+  source    String   // consent-page | privacy-settings
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // Stripe retries webhooks, so every event id is stored once to make sure

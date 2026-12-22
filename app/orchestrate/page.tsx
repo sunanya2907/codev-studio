@@ -1,3 +1,4 @@
+import { needsConsent } from "@/lib/consent";
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -29,7 +30,8 @@ export default async function OrchestratePage() {
   if (!dbUser) {
     redirect("/?error=SessionExpired");
   }
-  if (!dbUser.termsAccepted) {
+  // the current terms, privacy notice and "18 or older" (lib/consent.ts): an acceptance of older terms asks again
+  if (needsConsent(dbUser)) {
     redirect("/terms-consent");
   }
 
