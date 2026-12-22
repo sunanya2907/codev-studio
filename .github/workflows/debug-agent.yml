@@ -1,11 +1,33 @@
 name: debug-agent
+# Once a day this calls the studio's /api/debug/run: the debug agent looks at new error reports (a few AI calls when there are
+# any), finished rate-limit windows are removed, and old activity, sign-in and error records are deleted as the Privacy Notice
+# promises (lib/retention.ts). It can also be started by hand: Actions > debug-agent > Run workflow.
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   CRON_SECRET  the same value as the studio's CRON_SECRET setting
+#   SITE_URL     the studio's address, for example https://buildcore.com
+# The reply is not printed: this repository is public, and so are its logs. Only the counts are shown.
 on:
   workflow_dispatch:
-  # schedule:
-  #   - cron: "*/10 * * * *"   # turn on after the debug endpoint is audited (Phase 5)
+  schedule:
+    - cron: "37 21 * * *" # 21:37 UTC = 03:07 in India, a quiet hour
+permissions: {}
 jobs:
   run:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - run: |
-          curl -fsS -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.SITE_URL }}/api/debug/run"
+      - name: Call /api/debug/run
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$SITE_URL" ]; then
+            echo "::error::Add the repository secrets CRON_SECRET and SITE_URL (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          curl -fsS --max-time 120 -H "Authorization: Bearer $CRON_SECRET" "${SITE_URL%/}/api/debug/run" -o reply.json
+          jq -c '{analyzed, failed, pending, skipped, rateLimitRowsPruned, activityDeleted: .personalDataPruned.activity, loginsDeleted: .personalDataPruned.logins, errorsDeleted: .personalDataPruned.errors}' reply.json
+          if jq -e '.personalDataPruned.error' reply.json > /dev/null; then
+            echo "::error::Deleting old records failed. Call /api/debug/run yourself to see why."
+            exit 1
+          fi
