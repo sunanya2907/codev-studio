@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { sendVerificationEmail, verificationEnabled } from "@/lib/email-verify";
@@ -36,12 +37,14 @@ export async function POST() {
     try {
       await sendVerificationEmail(user.email, code);
     } catch (e) {
+      void reportError(e, { source: "server", route: "/api/verify/send" }); // shown on /admin/debug
       console.error("VERIFICATION EMAIL FAILED:", e instanceof Error ? e.message : e);
       await db.emailVerification.deleteMany({ where: { userId } }); // let them try again right away
       return NextResponse.json({ error: "We could not send the email. Please try again in a moment." }, { status: 502 });
     }
     return NextResponse.json({ ok: true, cooldownSeconds: RESEND_COOLDOWN_MS / 1000, email: maskEmail(user.email) });
   } catch (err) {
+    void reportError(err, { source: "server", route: "/api/verify/send" }); // shown on /admin/debug
     console.error("VERIFY SEND ERROR:", err);
     return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }

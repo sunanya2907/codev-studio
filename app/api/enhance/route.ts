@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { auth } from "@/auth";
@@ -54,7 +55,8 @@ export async function POST(req: Request) {
       .trim();
     if (!text) throw new Error("Empty");
     return NextResponse.json({ prompt: text });
-  } catch {
+  } catch (err) {
+    void reportError(err, { source: "server", route: "/api/enhance" }); // shown on /admin/debug
     return NextResponse.json({ error: "Could not enhance the prompt. Please try again." }, { status: 500 });
   }
 }

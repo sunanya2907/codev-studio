@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -28,6 +29,7 @@ const full = (v: VersionRow) => ({ ...toMeta(v), spec: v.spec, frontend: v.front
 
 function failure(e: unknown) {
   if (e instanceof VersionError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.status });
+  void reportError(e, { source: "server", route: "/api/history/[id]/versions" }); // shown on /admin/debug
   console.error("VERSIONS ERROR:", e instanceof Error ? e.message : e);
   return NextResponse.json({ error: "Version history is not available right now." }, { status: 500 });
 }

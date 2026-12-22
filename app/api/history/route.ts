@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { reconcileStaleBuilds } from "@/lib/builds";
@@ -52,6 +53,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ history });
   } catch (error: unknown) {
+    void reportError(error, { source: "server", route: "/api/history" }); // shown on /admin/debug
     console.error("FETCH HISTORY ERROR:", error);
     return NextResponse.json({ error: "Failed to fetch history." }, { status: 500 });
   }

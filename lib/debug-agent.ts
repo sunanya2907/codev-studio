@@ -12,6 +12,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { db } from "@/lib/db";
 import { aiConfigured, generateText } from "@/lib/ai";
+import { sendErrorAlert } from "@/lib/error-alerts";
 
 export type ErrorSource = "server" | "client";
 export type ErrorContext = { source: ErrorSource; route?: string; method?: string; userId?: string };
@@ -93,7 +94,7 @@ export async function reportError(err: unknown, ctx: ErrorContext): Promise<void
     state.lastSeen.set(fingerprint, now);
     if (state.lastSeen.size > 500) state.lastSeen.clear();
 
-    await db.errorLog.upsert({
+    const row = await db.errorLog.upsert({
       where: { fingerprint },
       create: {
         fingerprint,
@@ -107,10 +108,14 @@ export async function reportError(err: unknown, ctx: ErrorContext): Promise<void
       update: { count: { increment: 1 }, lastSeenAt: new Date() },
     });
     // The same bug coming back after it was marked resolved is a regression: reopen it.
-    await db.errorLog.updateMany({
+    const reopened = await db.errorLog.updateMany({
       where: { fingerprint, status: "RESOLVED" },
       data: { status: "NEW", attempts: 0 },
     });
+    // Tell the admins about a new error or a regression (never about repeats): lib/error-alerts.ts
+    if (row.count === 1 || reopened.count > 0) {
+      await sendErrorAlert({ kind: row.count === 1 ? "new" : "back", source: ctx.source, message, route: row.route, count: row.count });
+    }
 
     scheduleSoon();
   } catch (e) {

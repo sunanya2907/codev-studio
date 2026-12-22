@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enterCostScope } from "@/lib/cost-scope";
 import { readJsonBody } from "@/lib/body-limit";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     }
     const historyId = typeof body.historyId === "string" ? body.historyId : "";
     if (!historyId) return NextResponse.json({ error: "Missing build id." }, { status: 400 });
+    enterCostScope({ historyId }); // the AI calls below count toward this build's cost (only if the person owns it: checked next)
 
     const row = await db.generationHistory.findFirst({
       where: { id: historyId, userId }, // ownership check

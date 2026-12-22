@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { db } from "@/lib/db";
 import { adminGuard } from "@/lib/admin";
@@ -73,6 +74,7 @@ export async function POST(req: Request) {
       await grantAccess(tx, request.userId, { tier, tokens, days });
     });
   } catch (e) {
+    void reportError(e, { source: "server", route: "/api/admin/requests" }); // shown on /admin/debug
     if (e instanceof Error && e.message === "ALREADY_DECIDED") {
       return NextResponse.json({ error: "This request was already decided." }, { status: 409 });
     }

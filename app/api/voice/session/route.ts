@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { auth } from "@/auth";
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ error: "Invalid action." }, { status: 400 });
   } catch (err) {
+    void reportError(err, { source: "server", route: "/api/voice/session" }); // shown on /admin/debug
     console.error("VOICE SESSION ERROR:", err);
     return NextResponse.json({ error: "Voice request failed. Please try again." }, { status: 500 });
   }

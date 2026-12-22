@@ -351,6 +351,46 @@ No new settings. After pulling this, run `npx prisma db push` once (new table `R
   hiding the browser code.
 - The lint baseline is now 50.
 
+### Error monitoring and cost per build (Phase 5c)
+
+**Errors.** Uncaught server errors, browser errors, build-worker errors and every API route that answers 500 are stored on
+`/admin/debug`. Repeats of the same error are grouped, and the debugging agent writes a diagnosis. New: the admins get an
+email the first time an error appears, and when a resolved one comes back. Repeats never send email. The email uses the same SMTP
+settings as the sign-in codes, so it costs nothing extra.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ERROR_ALERT_EMAILS` | `ADMIN_EMAILS` | Who gets error alerts (comma-separated) |
+| `ERROR_ALERTS_PER_HOUR` | `10` | At most this many alert emails per hour, across all servers |
+| `ERROR_ALERTS` | on | `off` = no alert emails (errors are still stored) |
+
+Alerts need `EMAIL_SERVER` and `EMAIL_FROM`; without them nothing is sent.
+
+**Cost per build** (`/admin/costs`). Every AI call and every sandbox run is tagged with its build
+(`lib/cost-scope.ts`): the build itself, its customizations and their checks, its reviews. The page shows, per build:
+- the first build's cost
+- what later changes cost
+- AI tokens, sandbox minutes and repairs
+- totals and the average and median finished build
+- cost per day
+- the cost of AI work that is not tied to a build (questions, prompt help, voice)
+
+These are estimates at list prices: free tiers and discounts are not taken off.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `AI_PRICES` | built-in table | JSON, USD per 1M tokens: `{"gemini-3.5-flash":{"in":0.5,"out":3}}`. Adds or replaces model prices. A model with no price shows as "price unknown" and is not guessed |
+| `SANDBOX_VCPU` / `SANDBOX_MEMORY_GIB` | `4` / `8` | Size of the Cloud Run sandbox job (as created in `sandbox/README.md`) |
+| `SANDBOX_PRICE_VCPU_SECOND` / `SANDBOX_PRICE_GIB_SECOND` | `0.000018` / `0.000002` | Cloud Run job prices; some regions cost more (for example 0.0000216 / 0.0000024) |
+| `SANDBOX_LOCAL_COST_PER_MINUTE` | `0` | Price of a minute of the local sandbox (`VERIFY_SANDBOX=local`) |
+
+Built-in prices, checked 2026-12-21, USD per 1M tokens in / out:
+- Gemini 3.8 Flash and 3.7 Flash: 0.75 / 3.75 until 2026-12-31, then 1.50 / 7.50 from 2027-01-01
+- Claude Sonnet 5.5: 2 / 10
+
+After pulling this, run `npx prisma db push` once (new table `SandboxRun`, and `historyId` / `jobId` on `AiCallLog`). Costs are
+recorded from then on. Older AI calls have no build and show under "not tied to a build".
+
 ## Quality gates
 
 | Command | What it checks |

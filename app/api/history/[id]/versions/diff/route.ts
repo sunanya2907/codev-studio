@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { current, diffSnapshots, VersionError, versionsOf } from "@/lib/versions";
@@ -45,6 +46,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     });
     return NextResponse.json({ from: from.number, to: to.number, files: out, truncated });
   } catch (e) {
+    void reportError(e, { source: "server", route: "/api/history/[id]/versions/diff" }); // shown on /admin/debug
     if (e instanceof VersionError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.status });
     console.error("VERSION DIFF ERROR:", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "The comparison is not available right now." }, { status: 500 });

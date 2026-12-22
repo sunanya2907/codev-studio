@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 
@@ -21,6 +22,7 @@ export async function POST() {
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
+    void reportError(error, { source: "server", route: "/api/terms" }); // shown on /admin/debug
     console.error("TERMS ERROR:", error);
     return NextResponse.json(
       { error: "Failed to save terms acceptance." },

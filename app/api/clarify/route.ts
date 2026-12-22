@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { auth } from "@/auth";
@@ -93,6 +94,7 @@ export async function POST(req: Request) {
     if (questions.length === 0) throw new Error("No questions");
     return NextResponse.json({ questions });
   } catch (err) {
+    void reportError(err, { source: "server", route: "/api/clarify" }); // shown on /admin/debug
     // The editor falls back to building straight from the idea when this fails.
     return NextResponse.json({ error: "Could not prepare questions." }, { status: 500 });
   }

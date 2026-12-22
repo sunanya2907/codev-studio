@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { auth } from "@/auth";
@@ -140,6 +141,7 @@ export async function POST(req: Request) {
     await logActivity(session.user.id, "GITHUB_PUSH", `GitHub push: ${owner}/${repoName} (${seen.size} files)`, 0);
     return NextResponse.json({ url: repoUrl, owner, repo: repoName, files: seen.size, isPrivate });
   } catch (e) {
+    void reportError(e, { source: "server", route: "/api/github/push" }); // shown on /admin/debug
     console.error("GITHUB PUSH ERROR:", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "The push failed. Please try again." }, { status: 500 });
   }

@@ -18,11 +18,19 @@ import { versionStore } from "@/lib/versions-db";
 import { refundTokens } from "@/lib/tokens";
 import { CUSTOMIZE_COST } from "@/lib/plans";
 import type { JobRow } from "@/lib/build/queue";
+import { meterSandbox, type SandboxRunRecord } from "@/lib/build/metered-sandbox";
+import { withCostScope, type CostScope } from "@/lib/cost-scope";
 
 export const newWorkerId = () => process.env.WORKER_ID?.trim() || `${hostname()}-${process.pid}-${randomBytes(3).toString("hex")}`;
 
+/** Every sandbox run is saved with its build and job (SandboxRun): the sandbox time per build (lib/costs.ts). */
+export const recordSandboxRun = async (r: SandboxRunRecord): Promise<void> => {
+  await db.sandboxRun.create({ data: { historyId: r.scope.historyId ?? null, jobId: r.scope.jobId ?? null, mode: r.mode, ms: Math.max(0, Math.round(r.ms)), ok: r.ok, error: r.error ?? null } });
+};
+
 export function runnerDeps(workerId: string): RunnerDeps {
-  const { sandbox } = sandboxFromEnv();
+  const selected = sandboxFromEnv();
+  const sandbox = selected.sandbox ? meterSandbox(selected.sandbox, selected.mode, recordSandboxRun) : null;
   return {
     queue,
     workerId,
@@ -62,10 +70,28 @@ export function versionJobDeps(workerId: string, verify: RunnerDeps["verify"]): 
   };
 }
 
-/** One worker takes both kinds of job: builds, and checks of customizations. */
-export function dispatch(deps: RunnerDeps, vdeps: VersionJobDeps) {
+/**
+ * The build a job's costs belong to. A build job writes into its history row (job.historyId); the check of a customization
+ * has the VERSION's id there, so its build is looked up. Never throws: without it the costs are still recorded, just without the build.
+ */
+export async function costScopeOf(job: JobRow, versionHistoryId: (versionId: string) => Promise<string | null> = defaultVersionHistoryId): Promise<CostScope> {
+  if (job.kind !== VERSION_JOB_KIND) return { jobId: job.id, historyId: job.historyId };
+  try {
+    return { jobId: job.id, historyId: await versionHistoryId(job.historyId) };
+  } catch {
+    return { jobId: job.id, historyId: null };
+  }
+}
+const defaultVersionHistoryId = async (versionId: string) =>
+  (await db.buildVersion.findUnique({ where: { id: versionId }, select: { historyId: true } }))?.historyId ?? null;
+
+/** One worker takes both kinds of job: builds, and checks of customizations. Each runs inside its cost scope. */
+export function dispatch(deps: RunnerDeps, vdeps: VersionJobDeps, scopeOf: (job: JobRow) => Promise<CostScope> = (job) => costScopeOf(job)) {
   return {
-    runJob: (job: JobRow) => (job.kind === VERSION_JOB_KIND ? runVersionJob(job, vdeps) : runJob(job, deps)),
+    runJob: async (job: JobRow) => {
+      const scope = await scopeOf(job);
+      return withCostScope(scope, () => (job.kind === VERSION_JOB_KIND ? runVersionJob(job, vdeps) : runJob(job, deps)));
+    },
     onAbandoned: (job: JobRow) => (job.kind === VERSION_JOB_KIND ? failAbandonedVersionJob(job, vdeps) : failAbandonedJob(job, { queue, failBuild })),
   };
 }

@@ -5,6 +5,7 @@ import "server-only"; // build fails if a client component ever imports this fil
 // The router (lib/ai/router.ts) picks the models for the calling agent (AI_ROUTING, see lib/ai/config.ts), fails over
 // to the next provider on errors, and skips a provider that keeps failing (lib/ai/breaker.ts).
 import { logAiCall } from "@/lib/activity"; // every call is counted for the admin dashboard (/admin/api)
+import { currentCostScope } from "@/lib/cost-scope";
 import { anthropicAdapter } from "@/lib/ai/anthropic";
 import { entryLabel, parseRouting } from "@/lib/ai/config";
 import { geminiAdapter } from "@/lib/ai/gemini";
@@ -20,7 +21,11 @@ const adapters = [geminiAdapter, anthropicAdapter, openaiAdapter];
 const router = createRouter({
   adapters,
   env: () => process.env,
-  onCall: (r) => logAiCall({ userId: r.userId, purpose: r.purpose, model: r.model, ok: r.ok, ms: r.ms, error: r.error, tokensIn: r.tokensIn, tokensOut: r.tokensOut }),
+  // each call is tied to the build it was made for, when there is one (lib/cost-scope.ts): the cost per build
+  onCall: (r) => {
+    const scope = currentCostScope();
+    return logAiCall({ userId: r.userId, purpose: r.purpose, model: r.model, ok: r.ok, ms: r.ms, error: r.error, tokensIn: r.tokensIn, tokensOut: r.tokensOut, historyId: scope.historyId, jobId: scope.jobId });
+  },
 });
 
 export const generateText = router.generateText;

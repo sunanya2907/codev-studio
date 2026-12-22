@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -78,7 +79,8 @@ export async function PATCH(req: Request) {
   try {
     const user = await db.user.update({ where: { id: session.user.id }, data, select: publicUser });
     return NextResponse.json({ user });
-  } catch {
+  } catch (err) {
+    void reportError(err, { source: "server", route: "/api/profile" }); // shown on /admin/debug
     return NextResponse.json({ error: "Could not save your profile. Please try again." }, { status: 500 });
   }
 }

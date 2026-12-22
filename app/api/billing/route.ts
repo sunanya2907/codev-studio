@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -47,6 +48,7 @@ export async function GET() {
       tokenBalance: user.tokenBalance,
     });
   } catch (error: unknown) {
+    void reportError(error, { source: "server", route: "/api/billing" }); // shown on /admin/debug
     console.error("BILLING GET ERROR:", error);
     return NextResponse.json(
       { error: "Failed to load billing status." },
@@ -144,6 +146,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   } catch (error: unknown) {
+    void reportError(error, { source: "server", route: "/api/billing" }); // shown on /admin/debug
     console.error("BILLING POST ERROR:", error);
     return NextResponse.json(
       { error: "Billing request failed." },

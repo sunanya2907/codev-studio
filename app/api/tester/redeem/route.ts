@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { LIMITS, rateLimitAll, clientIpOf, tooManyRequests } from "@/lib/rate-limit";
 import { auth } from "@/auth";
@@ -30,6 +31,7 @@ export async function POST(req: Request) {
     await logActivity(userId, "TESTER_REDEEM", `Tester link redeemed (${r.tier})`);
     return NextResponse.json(r);
   } catch (e) {
+    void reportError(e, { source: "server", route: "/api/tester/redeem" }); // shown on /admin/debug
     console.error("TESTER REDEEM ERROR:", e);
     return NextResponse.json({ error: "Could not redeem the link." }, { status: 500 });
   }

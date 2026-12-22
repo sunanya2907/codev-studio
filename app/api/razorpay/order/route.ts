@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { auth } from "@/auth";
@@ -84,6 +85,7 @@ export async function POST(req: Request) {
       prefill: { name: user.name ?? "", email: user.email },
     });
   } catch (err) {
+    void reportError(err, { source: "server", route: "/api/razorpay/order" }); // shown on /admin/debug
     console.error("RAZORPAY ORDER ERROR:", err);
     return NextResponse.json({ error: "Could not start the payment. Please try again." }, { status: 500 });
   }

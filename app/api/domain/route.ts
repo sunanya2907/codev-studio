@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { logActivity } from "@/lib/activity";
 import {
@@ -117,6 +118,7 @@ export async function GET(request: Request) {
       unsupportedCount: candidates.length - known.length,
     });
   } catch (error: unknown) {
+    void reportError(error, { source: "server", route: "/api/domain" }); // shown on /admin/debug
     console.error("DOMAIN SEARCH ERROR:", error);
     if (error instanceof VercelApiError) {
       const status = error.status === 429 ? 429 : 502;

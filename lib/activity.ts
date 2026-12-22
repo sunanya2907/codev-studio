@@ -173,6 +173,8 @@ export async function logAiCall(d: {
   error?: string | null;
   tokensIn?: number;
   tokensOut?: number;
+  historyId?: string | null;
+  jobId?: string | null;
 }) {
   try {
     await db.aiCallLog.create({
@@ -185,6 +187,8 @@ export async function logAiCall(d: {
         error: clip(d.error, 600),
         tokensIn: Math.max(0, Math.round(d.tokensIn || 0)),
         tokensOut: Math.max(0, Math.round(d.tokensOut || 0)),
+        historyId: clip(d.historyId, 40),
+        jobId: clip(d.jobId, 40),
       },
     });
   } catch (err) {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { queue } from "@/lib/build/queue-store";
 
@@ -21,6 +22,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (!poll) return NextResponse.json({ error: "Build not found." }, { status: 404 });
     return NextResponse.json(poll, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
+    void reportError(e, { source: "server", route: "/api/orchestrate/jobs/[id]" }); // shown on /admin/debug
     console.error("JOB POLL ERROR:", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "Could not read the build progress." }, { status: 500 });
   }

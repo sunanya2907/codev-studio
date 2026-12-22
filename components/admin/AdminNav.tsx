@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/admin/requests", label: "Requests" },
   { href: "/admin/testers", label: "Tester links" },
   { href: "/admin/debug", label: "Errors" },
+  { href: "/admin/costs", label: "Build costs" },
 ];
 
 export default function AdminNav({ email }: { email: string }) {

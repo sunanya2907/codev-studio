@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { enterCostScope } from "@/lib/cost-scope";
 import { readJsonBody } from "@/lib/body-limit";
 import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { reportError } from "@/lib/debug-agent";
@@ -139,6 +140,7 @@ export async function POST(req: Request) {
               .findFirst({ where: { id: historyId, userId: session.user.id }, select: { prompt: true, spec: true, frontend: true, backend: true, database: true } })
               .catch(() => null)
           : null;
+        if (saved) enterCostScope({ historyId }); // this customization's AI calls count toward that build's cost
         const idea = (saved?.prompt || prompt).slice(0, 6000);
         const clientSpec = typeof body.spec === "string" && !/^\/\/ Locked on Free Plan/.test(body.spec) ? body.spec.slice(0, 120000) : "";
         const specText = agent === "spec" ? currentCode : clientSpec || saved?.spec || "";

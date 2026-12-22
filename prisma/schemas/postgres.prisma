@@ -274,10 +274,13 @@ model AiCallLog {
   error     String?  @db.Text
   tokensIn  Int      @default(0)
   tokensOut Int      @default(0)
+  historyId String? // the build this call was for (lib/cost-scope.ts); null = not tied to one build
+  jobId     String? // the worker job that made it (a build, or the check of a customization)
   createdAt DateTime @default(now())
 
   @@index([createdAt])
   @@index([model, createdAt])
+  @@index([historyId])
 }
 
 // A person asks the admin for something (tester access, more tokens, an upgrade). The admin accepts or rejects.
@@ -437,4 +440,19 @@ model RateLimit {
   resetAt DateTime
 
   @@index([resetAt])
+}
+
+// One run of the build sandbox (compile + run + tests of one round): the time is what the sandbox costs (lib/costs.ts).
+model SandboxRun {
+  id        String   @id @default(cuid())
+  historyId String?
+  jobId     String?
+  mode      String // cloudrun | local
+  ms        Int
+  ok        Boolean // false = the sandbox itself failed (not the project's tests)
+  error     String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([historyId])
+  @@index([createdAt])
 }

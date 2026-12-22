@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
@@ -56,6 +57,7 @@ export async function POST(req: Request) {
     ]);
     return NextResponse.json({ ok: true });
   } catch (err) {
+    void reportError(err, { source: "server", route: "/api/verify/confirm" }); // shown on /admin/debug
     console.error("VERIFY CONFIRM ERROR:", err);
     return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
   }
