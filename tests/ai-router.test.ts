@@ -186,3 +186,36 @@ describe("time limits", () => {
     expect(r.attempts[0].error).toMatch(/Timed out \(no data for/);
   });
 });
+
+// GEMINI_MAX_OUTPUT_TOKENS / ANTHROPIC_MAX_OUTPUT_TOKENS / OPENAI_MAX_OUTPUT_TOKENS (README, AI providers): the most tokens one answer may
+// write. A big frontend part needs more than the default 32768 (Gemini 3.8 Flash allows up to 65536).
+describe("output token limit per provider", () => {
+  const limitOf = (call: ReturnType<typeof fakeAdapter>["call"]) => (call.mock.calls[0] as unknown as [{ maxTokens: number }])[0].maxTokens;
+  const only = (id: ProviderId, extra: Env = {}): Env => ({ ...baseEnv, AI_ROUTING: JSON.stringify({ default: [`${id}:m1`] }), ...extra });
+
+  it("uses the provider's setting when it is set, and 32768 otherwise", async () => {
+    for (const id of ["gemini", "anthropic", "openai"] as const) {
+      const unset = fakeAdapter(id, async () => OK("x"));
+      await make([unset.adapter], only(id)).router.generateText("p");
+      expect(limitOf(unset.call)).toBe(32768);
+      const set = fakeAdapter(id, async () => OK("x"));
+      await make([set.adapter], only(id, { [`${id.toUpperCase()}_MAX_OUTPUT_TOKENS`]: "65536" })).router.generateText("p");
+      expect(limitOf(set.call)).toBe(65536);
+    }
+  });
+
+  it("one provider's setting does not change another's, and a call that asks for its own limit keeps it", async () => {
+    const claude = fakeAdapter("anthropic", async () => OK("x"));
+    await make([claude.adapter], only("anthropic", { GEMINI_MAX_OUTPUT_TOKENS: "65536" })).router.generateText("p");
+    expect(limitOf(claude.call)).toBe(32768);
+    const demo = fakeAdapter("gemini", async () => OK("x"));
+    await make([demo.adapter], only("gemini", { GEMINI_MAX_OUTPUT_TOKENS: "65536" })).router.generateText("p", { maxOutputTokens: 12000 });
+    expect(limitOf(demo.call)).toBe(12000);
+  });
+
+  it("ignores a setting that is not a number", async () => {
+    const g = fakeAdapter("gemini", async () => OK("x"));
+    await make([g.adapter], only("gemini", { GEMINI_MAX_OUTPUT_TOKENS: "lots" })).router.generateText("p");
+    expect(limitOf(g.call)).toBe(32768);
+  });
+});

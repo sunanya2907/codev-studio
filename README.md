@@ -23,6 +23,13 @@ All AI calls go through `lib/ai` (Gemini, Claude and GPT behind one interface):
   A provider that keeps failing is skipped for a while (circuit breaker); a rejected key is skipped for 10 minutes.
 - `AI_ROUTING` chooses the models per agent (see `.env.example`). Open `/api/health/ai` as an admin to test every model.
 
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `GEMINI_MAX_OUTPUT_TOKENS` | `32768` | Most tokens one AI answer may write (default 32768). Gemini 3.8 Flash allows up to 65536; set 65536 so big frontend parts are not cut off. |
+| `ANTHROPIC_MAX_OUTPUT_TOKENS` / `OPENAI_MAX_OUTPUT_TOKENS` | `32768` | The same limit for Claude and GPT answers. |
+
+A call that asks for its own smaller limit (for example the demo data) keeps it; a value that is not a number is ignored.
+
 ## Builds run in a worker
 
 `POST /api/orchestrate` only authenticates, reserves the token and puts a job in the database (`BuildJob`). A **worker**
