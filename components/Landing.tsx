@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { signIn, signOut } from "next-auth/react";
 import {
@@ -17,7 +18,6 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
-  Zap,
 } from "lucide-react";
 import { PLAN_DETAILS } from "@/lib/plan-details";
 import StudioThemePicker from "@/components/StudioThemePicker";
@@ -213,9 +213,8 @@ export default function Landing({ builds }: { builds: number | null }) {
       <header className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-canvas/85 backdrop-blur-md">
         <div className="flex w-full items-center justify-between px-6 py-5 sm:px-10 lg:px-16">
         <Link href="/" className="flex items-center gap-2 text-xl font-semibold tracking-tight">
-          <span className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-brand-400 text-brand-950">
-            <Zap className="h-5 w-5" />
-          </span>
+          {/* the Build_Core bracket icon (public/build-core-icon.svg); alt="" because the link already says Build_Core */}
+          <Image src="/build-core-icon.svg" alt="" width={36} height={36} loading="eager" className="h-9 w-9" />
           Build_Core
         </Link>
         <nav className="hidden items-center gap-8 text-[15px] text-slate-300 md:flex">
