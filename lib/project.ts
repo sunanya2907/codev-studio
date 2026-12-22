@@ -10,6 +10,7 @@ import { scaffoldFiles } from "@/lib/scaffold";
 import { seoFiles, siteDescription } from "@/lib/seo";
 import { blockProtectedPaths } from "@/lib/blocks/catalog";
 import { designProtectedPaths, THEME_PATH } from "@/lib/design/catalog";
+import { appShellFiles, isReservedAppPath } from "@/lib/app-shell";
 
 export type ProjectParts = {
   spec: string;
@@ -37,7 +38,6 @@ export const AI_MAY_REPLACE_PATHS: ReadonlySet<string> = new Set<string>([
   "app/globals.css",
   THEME_PATH, // the build writes the theme chosen for its idea over the scaffold's default (lib/design)
   "public/icon.svg",
-  "public/manifest.webmanifest",
   "README.md",
 ]);
 
@@ -96,7 +96,8 @@ function projectPath(raw: string): string | null {
 
 export function assembleProject(parts: ProjectParts, opts: { appName?: string } = {}): AssembledProject {
   const appName = opts.appName || appNameFromSpec(parts.spec);
-  const scaffold = scaffoldFiles(appName, { description: siteDescription(parts.spec, appName) });
+  const description = siteDescription(parts.spec, appName);
+  const scaffold = scaffoldFiles(appName, { description });
   const owned = scaffoldOwnedPaths(appName);
 
   const byPath = new Map<string, GenFile>();
@@ -110,7 +111,7 @@ export function assembleProject(parts: ProjectParts, opts: { appName?: string } 
     for (const f of parseFiles(blob, defaultPath)) {
       const path = projectPath(f.path);
       if (!path) continue;
-      if (owned.has(path)) {
+      if (owned.has(path) || isReservedAppPath(path)) {
         rejected.push(path);
         continue;
       }
@@ -125,6 +126,10 @@ export function assembleProject(parts: ProjectParts, opts: { appName?: string } 
 
   // Sitemap, robots and a title for every client page (lib/seo.ts): written by code, never replacing a file the AI wrote.
   for (const f of seoFiles([...byPath.values()])) byPath.set(f.path, f);
+
+  // The app files that depend on this build (lib/app-shell.ts): name and colours for the manifest and icons, the offline page, and the
+  // install prompt in a layout the AI wrote without it.
+  for (const f of appShellFiles([...byPath.values()], appName, description)) byPath.set(f.path, f);
 
   return { appName, files: [...byPath.values()], rejected: [...new Set(rejected)] };
 }

@@ -16,6 +16,7 @@ import {
   Mic,
   Server,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Zap,
 } from "lucide-react";
@@ -314,6 +315,16 @@ export default function Landing({ builds }: { builds: number | null }) {
               <p className="mt-4 text-[11px] font-mono uppercase tracking-widest text-slate-500">Also</p>
               <h3 className="mt-1 text-lg font-bold">Talk to build</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-400">Describe the app out loud and answer a few spoken questions. Build_Core turns it into your prompt.</p>
+            </div>
+          </Reveal>
+          <Reveal delay={7 * 90}>
+            <div className="h-full rounded-2xl border border-dashed border-slate-700 bg-slate-900/30 p-5 backdrop-blur">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800">
+                <Smartphone className="h-5 w-5 text-emerald-300" />
+              </span>
+              <p className="mt-4 text-[11px] font-mono uppercase tracking-widest text-slate-500">Also</p>
+              <h3 className="mt-1 text-lg font-bold">Every site is an app</h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-400">Installs on Android and iPhone home screens with its own icon, opens full screen, and is ready for Google Play.</p>
             </div>
           </Reveal>
         </div>

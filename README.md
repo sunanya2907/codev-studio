@@ -404,6 +404,39 @@ Each build now also keeps the details behind its verdict (`evidence` in its veri
 evidence, dependency findings, repair rounds; about 20 KB). Builds made before this change have no details, so their reports
 show the summary only.
 
+## Every website is also an app
+
+Every generated project installs on phones like an app (a PWA) and is ready for Google Play. The files are written by code, not by
+the AI (`lib/app-shell.ts`, `lib/app-shell-sources.ts`), and the AI and the Fixer cannot replace them:
+
+| File in the generated project | What it does |
+| --- | --- |
+| `lib/app-brand.ts` | Name, short name, initials and colours, written for every build from the site's name and theme (`app/theme.css`) |
+| `app/manifest.ts` | The web app manifest at `/manifest.webmanifest` (Next.js links it by itself) |
+| `lib/app-icon.tsx`, `app/pwa-icon/{192,512,maskable}`, `app/apple-icon.tsx`, `app/icon.tsx` | PNG icons drawn from the colours and initials at build time (Android, iPhone, browser tab) |
+| `components/PwaRegister.tsx` | Registers `public/sw.js`; on phones offers "Install" (Android) or the Share, "Add to Home Screen" steps (iPhone). Never on `/admin`, never inside the installed app; "Not now" is remembered for 30 days |
+| `public/sw.js`, `public/offline.html` | A page in the site's colours when there is no internet. API calls and pages are never cached (private data) |
+| `app/.well-known/assetlinks.json/route.ts` | The Google Play link (Trusted Web Activity). Answers 404 until the site's host has both settings below |
+| `MOBILE_APP.md` | The owner's guide: install from the browser, Google Play with PWABuilder, App Store, background location (Capacitor) |
+
+If the AI writes its own `app/layout.tsx` without the install prompt, `lib/project.ts` adds it before `</body>`. AI files that would
+clash (another manifest, icon or service worker, e.g. `public/manifest.json`, `app/icon.png`) are refused.
+
+Settings of a **generated site** (in its host, not in the studio; listed in its `.env.example`):
+
+| Setting | Example | Meaning |
+| --- | --- | --- |
+| `ANDROID_PACKAGE_NAME` | `com.chaicorner.app` | The Google Play app's package ID |
+| `ANDROID_SHA256_FINGERPRINTS` | `AA:BB:…` (32 pairs, comma-separated for several) | SHA-256 fingerprint(s) of the app's signing key (PWABuilder's and Play Console's) |
+
+Tests: `tests/app-shell.test.ts`; `SMOKE_BUILD=1 npx vitest run tests/scaffold-build.test.ts` builds a real project, starts it and
+checks the manifest, the PNG icons (sizes read from the files), the service worker, the offline page and the 404 of the Play link.
+
+Manual checklist: build a site, deploy it, open it on an Android phone in Chrome (an "Install" card appears after a few seconds;
+install it; the icon shows the site's initials in its colour; it opens without the browser bar), open it on an iPhone in Safari (the
+Share, "Add to Home Screen" card appears after about 8 seconds), switch the phone to airplane mode and open the app (the offline
+page in the site's colours).
+
 ## Hosting the studio on Google Cloud Run
 
 The studio runs on Google Cloud Run in Singapore (`asia-southeast1`), behind Google's load balancer at your own domain, with one

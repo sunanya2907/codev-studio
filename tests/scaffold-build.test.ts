@@ -1,6 +1,6 @@
 // Slow integration test (needs network, ~1 minute): a generated project must REALLY install, type-check and build.
 // Off by default; CI runs it in its own job:   SMOKE_BUILD=1 npx vitest run tests/scaffold-build.test.ts
-import { execSync } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -51,6 +51,38 @@ describe.skipIf(!enabled)("a generated project really builds", () => {
     expect(r.out).toContain("Compiled successfully");
     expect(r.out).toMatch(/Route \(app\)/);
   }, 300_000);
+
+  it("is an installable app: manifest, PNG icons, service worker, offline page, Google Play link", async () => {
+    const port = 3900 + (process.pid % 90);
+    const server = spawn("npx", ["next", "start", "-p", String(port)], { cwd: dir, env: { ...env, ANDROID_PACKAGE_NAME: "", ANDROID_SHA256_FINGERPRINTS: "" }, stdio: "ignore" });
+    try {
+      const base = `http://127.0.0.1:${port}`;
+      for (let i = 0; i < 60; i++) {
+        const ok = await fetch(base + "/manifest.webmanifest").then((r) => r.ok).catch(() => false);
+        if (ok) break;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      const manifest = await (await fetch(base + "/manifest.webmanifest")).json();
+      expect(manifest).toMatchObject({ name: "Smoke Shop", display: "standalone", start_url: "/" });
+      expect(manifest.icons.map((i: { sizes: string }) => i.sizes)).toEqual(["192x192", "512x512", "512x512"]);
+      const PNG = [0x89, 0x50, 0x4e, 0x47];
+      for (const [p, px] of [["/pwa-icon/192", 192], ["/pwa-icon/512", 512], ["/pwa-icon/maskable", 512], ["/apple-icon", 180]] as const) {
+        const r = await fetch(base + p);
+        expect(r.headers.get("content-type")).toBe("image/png");
+        const b = Buffer.from(await r.arrayBuffer());
+        expect([...b.subarray(0, 4)]).toEqual(PNG);
+        expect(b.readUInt32BE(16)).toBe(px); // PNG width (IHDR)
+      }
+      expect((await fetch(base + "/sw.js")).ok).toBe(true);
+      expect(await (await fetch(base + "/offline.html")).text()).toContain("You are offline");
+      expect((await fetch(base + "/.well-known/assetlinks.json")).status).toBe(404); // off until the Play app's settings are set
+      const html = await (await fetch(base + "/")).text();
+      expect(html).toContain('rel="manifest"');
+      expect(html).toContain('rel="apple-touch-icon"');
+    } finally {
+      server.kill();
+    }
+  }, 120_000);
 
   it("a type error FAILS the build (nothing is hidden any more)", () => {
     const page = path.join(dir, "app/page.tsx");
