@@ -5,7 +5,8 @@ name: debug-agent
 # Needs two repository secrets (Settings > Secrets and variables > Actions):
 #   CRON_SECRET  the same value as the studio's CRON_SECRET setting
 #   SITE_URL     the studio's address, for example https://buildcore.com
-# The reply is not printed: this repository is public, and so are its logs. Only the counts are shown.
+# The reply is not printed: this repository is public, and so are its logs. Only the counts are shown. When the call fails,
+# the run's page says what the studio answered and what to fix. tests/debug-schedule.test.ts runs this step's script.
 on:
   workflow_dispatch:
   schedule:
@@ -25,7 +26,49 @@ jobs:
             echo "::error::Add the repository secrets CRON_SECRET and SITE_URL (Settings > Secrets and variables > Actions)."
             exit 1
           fi
-          curl -fsS --max-time 120 -H "Authorization: Bearer $CRON_SECRET" "${SITE_URL%/}/api/debug/run" -o reply.json
+          # No -f: a refused call still gives its status, so the run can say what to fix. The reply goes to a file, never to the log.
+          rc=0
+          status=$(curl -sS --max-time 120 -o reply.json -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" "${SITE_URL%/}/api/debug/run") || rc=$?
+          if [ "$rc" = 28 ]; then
+            echo "::error::The studio did not answer within 2 minutes. Try again later; the host's logs say why."
+            exit 1
+          elif [ "$rc" != 0 ]; then
+            echo "::error::Could not reach the studio (curl error $rc). SITE_URL must be the studio's address, starting with https://."
+            exit 1
+          fi
+          case "$status" in
+            200) ;;
+            401)
+              if grep -qsF '"error":"Unauthorized."' reply.json; then
+                echo "::error::The studio answered 401: the CRON_SECRET secret here is not the same as the studio's CRON_SECRET setting."
+              else
+                echo "::error::Something in front of the studio answered 401, for example Vercel's deployment protection. SITE_URL must be the studio's main address."
+              fi
+              exit 1 ;;
+            403)
+              echo "::error::The studio's host answered 403: a firewall or bot-protection rule refused the call. Let calls to /api/debug/run through."
+              exit 1 ;;
+            404)
+              echo "::error::The studio answered 404: SITE_URL must be only the studio's address, like https://your-studio.vercel.app, with nothing after it."
+              exit 1 ;;
+            503)
+              if grep -qsF '"error":"CRON_SECRET is not set."' reply.json; then
+                echo "::error::The studio answered 503: its CRON_SECRET setting is missing. Add it on the host, then redeploy."
+              else
+                echo "::error::The studio answered 503: it is down or still starting. Try again in a few minutes."
+              fi
+              exit 1 ;;
+            3??)
+              echo "::error::The studio answered $status, a redirect. SITE_URL must be the final address, starting with https://."
+              exit 1 ;;
+            *)
+              echo "::error::The studio answered $status. The host's logs say why."
+              exit 1 ;;
+          esac
+          if ! jq -e 'type == "object" and has("personalDataPruned")' reply.json > /dev/null 2>&1; then
+            echo "::error::SITE_URL answered, but not the way the studio does. SITE_URL must be the studio's address."
+            exit 1
+          fi
           jq -c '{analyzed, failed, pending, skipped, rateLimitRowsPruned, activityDeleted: .personalDataPruned.activity, loginsDeleted: .personalDataPruned.logins, errorsDeleted: .personalDataPruned.errors}' reply.json
           if jq -e '.personalDataPruned.error' reply.json > /dev/null; then
             echo "::error::Deleting old records failed. Call /api/debug/run yourself to see why."
