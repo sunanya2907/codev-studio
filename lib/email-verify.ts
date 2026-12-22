@@ -8,11 +8,14 @@ import "server-only"; // build fails if a client component ever imports this fil
 // If either is missing the whole verification step is OFF, so nobody can get locked out by a
 // missing setting. Optional: EMAIL_VERIFY_GOOGLE=false  => people who sign in with Google skip the code
 // (Google has already confirmed their address).
+import { isPlainEmail } from "@/lib/email-address";
 
 export const verificationEnabled = () =>
   !!(process.env.EMAIL_SERVER?.trim() && process.env.EMAIL_FROM?.trim());
 
 export async function sendVerificationEmail(to: string, code: string): Promise<void> {
+  // nodemailer reads "to" as a list: anything but one plain address could reach people who never signed up.
+  if (!isPlainEmail(to)) throw new Error("Not sent: the account's email is not one plain address.");
   const nodemailer = (await import("nodemailer")).default;
   const transport = nodemailer.createTransport(process.env.EMAIL_SERVER!.trim());
   const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;

@@ -8,6 +8,7 @@ import bcrypt from "bcryptjs";
 import { clientIpOf, loginAllowed, signupAllowed } from "@/lib/rate-limit";
 import { verificationEnabled } from "@/lib/email-verify";
 import { logLogin } from "@/lib/activity";
+import { MAX_EMAIL_LENGTH, isPlainEmail } from "@/lib/email-address";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -53,6 +54,10 @@ class PasswordTooShortError extends CredentialsSignin {
 class TooManyAttemptsError extends CredentialsSignin {
   code = "too_many_attempts";
 }
+// A new account needs one plain address (lib/email-address.ts): the code email goes to it, and a list would reach everyone on it.
+class InvalidEmailError extends CredentialsSignin {
+  code = "invalid_email";
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter,
@@ -83,6 +88,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // Returning null => the client receives the generic "CredentialsSignin" error.
         // (Throwing a plain Error here shows up in the browser as "Configuration".)
         if (!email || !password) return null;
+        if (email.length > MAX_EMAIL_LENGTH) return null; // longer than any real address: not worth a lookup
 
         const ip = clientIpOf(request.headers);
         if (!(await loginAllowed(email, ip)).ok) throw new TooManyAttemptsError();
@@ -91,6 +97,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         // Unknown email => create the account (sign-up).
         if (!user) {
+          // Only for NEW accounts, so nobody who already has one is locked out.
+          if (!isPlainEmail(email)) throw new InvalidEmailError();
           if (password.length < MIN_PASSWORD_LENGTH) {
             throw new PasswordTooShortError();
           }

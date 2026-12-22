@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { sendVerificationEmail, verificationEnabled } from "@/lib/email-verify";
 import { CODE_TTL_MS, RESEND_COOLDOWN_MS, cooldownLeftMs, hashCode, maskEmail, newCode } from "@/lib/verify-core";
+import { isPlainEmail } from "@/lib/email-address";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,10 @@ export async function POST() {
     const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } });
     if (!user) return NextResponse.json({ error: "Account not found." }, { status: 404 });
     if (user.emailVerified) return NextResponse.json({ ok: true, verified: true });
+    // An account made with anything but one plain address gets no email at all (lib/email-address.ts).
+    if (!isPlainEmail(user.email)) {
+      return NextResponse.json({ error: "This account's email address cannot receive a code. Please sign up with one email address." }, { status: 400 });
+    }
 
     const existing = await db.emailVerification.findUnique({ where: { userId } });
     const wait = existing ? cooldownLeftMs(existing.sentAt) : 0;
