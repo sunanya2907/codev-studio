@@ -37,6 +37,20 @@ const AUTH_ERRORS: Record<string, string> = {
 };
 const friendlyError = (code?: string | null) => (code && AUTH_ERRORS[code]) || "Sign-in failed. Please try again.";
 
+/** What the visitor wants to build (lib/app-mode.ts): remembered until sign-in, then the builder opens with it (?kind=app). */
+function rememberKind(kind: "website" | "app") {
+  try {
+    sessionStorage.setItem("bc-build-kind", kind);
+  } catch {}
+}
+function studioUrl(): string {
+  try {
+    return sessionStorage.getItem("bc-build-kind") === "app" ? "/orchestrate?kind=app" : "/orchestrate";
+  } catch {
+    return "/orchestrate";
+  }
+}
+
 const WORDS = ["SaaS dashboard", "online store", "booking app", "portfolio site", "CRM", "marketplace"];
 
 const AGENTS = [
@@ -183,7 +197,7 @@ export default function Landing({ builds }: { builds: number | null }) {
         redirect: false,
       });
       if (res?.error) setError(friendlyError(res.code ?? res.error));
-      else window.location.href = "/orchestrate";
+      else window.location.href = studioUrl();
     } catch {
       setError("Authentication failed. Please check your connection and try again.");
     } finally {
@@ -241,12 +255,15 @@ export default function Landing({ builds }: { builds: number | null }) {
           </p>
 
           <div className="bc-rise mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: "0.45s" }}>
-            <a href="#start" className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-lime-400 px-6 py-3 text-sm font-bold shadow-lg shadow-emerald-500/30 transition hover:brightness-110 text-emerald-950">
-              Start free
+            {/* Website or App: the builder opens with this choice (kept across sign-in, read by the editor) */}
+            <a href={current ? "/orchestrate" : "#start"} onClick={() => rememberKind("website")} className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-lime-400 px-6 py-3 text-sm font-bold shadow-lg shadow-emerald-500/30 transition hover:brightness-110 text-emerald-950">
+              <Globe className="h-4 w-4" aria-hidden="true" />
+              Build a website
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </a>
-            <a href="#how" className="rounded-xl border border-slate-700 px-6 py-3 text-sm font-semibold text-slate-200 transition hover:border-slate-500 hover:bg-slate-900/60">
-              See how it works
+            <a href={current ? "/orchestrate?kind=app" : "#start"} onClick={() => rememberKind("app")} className="inline-flex items-center gap-2 rounded-xl border border-slate-700 px-6 py-3 text-sm font-semibold text-slate-200 transition hover:border-slate-500 hover:bg-slate-900/60">
+              <Smartphone className="h-4 w-4" aria-hidden="true" />
+              Build an app
             </a>
           </div>
 
@@ -454,7 +471,7 @@ export default function Landing({ builds }: { builds: number | null }) {
                     await signOut({ redirect: false });
                     await fetch("/api/auth-clear", { method: "POST", cache: "no-store" });
                   } catch {}
-                  signIn("google", { callbackUrl: "/orchestrate" });
+                  signIn("google", { callbackUrl: studioUrl() });
                 }}
                 className={`mb-4 flex w-full items-center justify-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold shadow transition-all ${
                   accepted ? "cursor-pointer bg-white text-slate-900 hover:bg-slate-100" : "cursor-not-allowed bg-slate-800 text-slate-500 opacity-60"

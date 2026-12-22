@@ -4,11 +4,12 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { isDebugAdmin } from "@/lib/debug-agent";
 import EditorClient from "./EditorClient";
+import { parseBuildKind } from "@/lib/app-mode";
 
 // Always rendered for the person who is signed in right now, never served from a cache.
 export const dynamic = "force-dynamic";
 
-export default async function OrchestratePage() {
+export default async function OrchestratePage({ searchParams }: { searchParams: Promise<{ kind?: string | string[] }> }) {
   const session = await auth();
 
   // Signed in but the email code was not entered yet: go to the verification page.
@@ -41,6 +42,7 @@ export default async function OrchestratePage() {
       userEmail={dbUser.email}
       userImage={dbUser.image}
       isAdmin={isDebugAdmin(dbUser.email)}
+      initialKind={parseBuildKind((await searchParams).kind)}
     />
   );
 }

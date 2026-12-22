@@ -5,7 +5,8 @@ import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { reportError } from "@/lib/debug-agent";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { ADVANCED_BUILD_COST, BUILD_COST, CUSTOMIZE_COST, STANDARD_PRICE_LABEL, TOKEN_PRICE_LABEL } from "@/lib/plans";
+import { buildCostFor, CUSTOMIZE_COST, STANDARD_PRICE_LABEL, TOKEN_PRICE_LABEL } from "@/lib/plans";
+import { applyAppMode, isAppFrontend, parseBuildKind } from "@/lib/app-mode";
 import { getBillingState, reserveTokens, refundTokens } from "@/lib/tokens";
 import { cleanPath, normalizeFiles, parseFiles, serializeFiles } from "@/lib/files";
 import { failBuild, reconcileStaleBuilds } from "@/lib/builds";
@@ -165,7 +166,9 @@ export async function POST(req: Request) {
         const theme = designFor(agent === "frontend" ? currentCode : saved?.frontend ?? "", idea).theme;
         // made with the India pack: its rules and files stay (an app made before the pack keeps its own ways, it may count in rupees)
         const india = hasIndiaPack(saved?.frontend, saved?.backend, agent === "frontend" || agent === "backend" ? currentCode : "");
-        const basePrompt = customizePrompt(agent, { idea, instruction, currentCode, contract, siblings, attachmentsText: attached.textBlock, blocks, theme, industry, india });
+        // an App build (lib/app-mode.ts) stays an app: app screens, and its tab bar is written again from the pages after the change
+        const app = isAppFrontend(agent === "frontend" ? currentCode : saved?.frontend);
+        const basePrompt = customizePrompt(agent, { idea, instruction, currentCode, contract, siblings, attachmentsText: attached.textBlock, blocks, theme, industry, app, india });
         const think = isFileModule ? 4096 : 2048;
 
         // Pull the "ALSO UPDATE" line and the DELETE lines out of the answer.
@@ -225,6 +228,7 @@ export async function POST(req: Request) {
         // Keep the guaranteed files (AuthShell, cart, secure session) in place after every change.
         // the app's theme (or one the AI chose on request by rewriting app/theme.css) and its photos stay
         if (agent === "frontend") updatedCode = applyDesign(applyBlockFiles(applyQualityFrontend(updatedCode, isCommerceText(`${idea}\n${contract}`)), "frontend", blocks), designFor(updatedCode, idea));
+        if (agent === "frontend" && app) updatedCode = applyAppMode(updatedCode);
         if (agent === "backend") updatedCode = applyBlockFiles(applyQualityBackend(updatedCode), "backend", blocks);
         if (agent === "database") updatedCode = applyBlockSchema(updatedCode, blocks);
         if (india && (agent === "frontend" || agent === "backend")) updatedCode = applyIndiaFiles(updatedCode, agent);
@@ -281,12 +285,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Please describe the app you want to build." }, { status: 400 });
     }
     const advanced = body.advanced === true;
-    const buildCost = advanced ? ADVANCED_BUILD_COST : BUILD_COST;
+    const kind = parseBuildKind(body.kind); // "website" (default) or "app" (lib/app-mode.ts)
+    const buildCost = buildCostFor(kind, advanced);
     const maxPrompt = advanced ? MAX_ADVANCED_PROMPT_LENGTH : MAX_PROMPT_LENGTH;
     if (prompt.length > maxPrompt) {
       return NextResponse.json(
         { error: `Prompt is too long (max ${maxPrompt} characters).` },
         { status: 413 }
+      );
+    }
+
+    // App builds are for paid plans: say so before anything is charged
+    if (kind === "app" && user.tier === "FREE") {
+      return NextResponse.json(
+        { error: `App builds are part of the paid plans (from ${STANDARD_PRICE_LABEL}). Your free tokens can build a website.`, code: "APP_NEEDS_PLAN" },
+        { status: 402 }
       );
     }
 
@@ -314,7 +327,7 @@ export async function POST(req: Request) {
     const balanceAfterReserve = await reserveTokens(userId, buildCost);
     if (balanceAfterReserve === null) return outOfTokens(buildCost);
 
-    await logActivity(userId, "BUILD", `${advanced ? "[advanced] " : ""}${prompt}`, buildCost);
+    await logActivity(userId, "BUILD", `${kind === "app" ? "[app] " : ""}${advanced ? "[advanced] " : ""}${prompt}`, buildCost);
 
     let buildId: string;
     try {
@@ -332,7 +345,7 @@ export async function POST(req: Request) {
     // frontend is always written, and closing the tab never stops it. This request only queues the job.
     let jobId: string;
     try {
-      const job = await queue.enqueue({ userId, historyId: buildId, payload: { prompt, tier: user.tier, cost: buildCost, tokenBalance: balanceAfterReserve } });
+      const job = await queue.enqueue({ userId, historyId: buildId, payload: { prompt, tier: user.tier, cost: buildCost, tokenBalance: balanceAfterReserve, kind } });
       jobId = job.id;
     } catch (e) {
       await failBuild(userId, buildId, "The build could not be queued. Your tokens were returned."); // flips the row and refunds, once

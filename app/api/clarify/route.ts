@@ -13,6 +13,8 @@ const MAX_PROMPT = 1000;
 
 export type ClarifyQuestion = { id: string; question: string; options: string[] };
 
+const APP_QUESTION_NOTE = `\n\nThis person is building a MOBILE APP (installed on the phone's home screen, with a bottom tab bar), not a website: say "app" and "screens" instead of "website" and "pages", and ask about the main screens and tabs where it fits.`;
+
 const buildPrompt = (idea: string) => `You help a person who wants a website or web app built from a short idea. Ask exactly 3 short questions whose answers matter most for building THIS specific idea (for example: who will use it, the most important features, the look and feel, whether login or saving data is needed).
 
 Idea: """${idea}"""
@@ -58,7 +60,7 @@ export async function POST(req: Request) {
     const lim = await rateLimit(`ai:user:${session.user.id}`, LIMITS.freeAiPerUser);
     if (!lim.ok) return tooManyRequests(lim);
 
-    let body: { prompt?: unknown; mode?: unknown };
+    let body: { prompt?: unknown; mode?: unknown; kind?: unknown };
     try {
       body = await readJsonBody(req);
     } catch {
@@ -74,7 +76,9 @@ export async function POST(req: Request) {
     const advanced = body.mode === "advanced";
     await logActivity(session.user.id, "QUESTIONS", `${advanced ? "[advanced] " : ""}${prompt}`);
     // Asking the questions is free: no token is charged here, only the build costs tokens.
-    const r = await generateText(advanced ? buildAdvancedPrompt(prompt) : buildPrompt(prompt), {
+    // an App build (lib/app-mode.ts): the questions are about a phone app (its screens and tabs), not a website
+    const forApp = body.kind === "app" ? APP_QUESTION_NOTE : "";
+    const r = await generateText((advanced ? buildAdvancedPrompt(prompt) : buildPrompt(prompt)) + forApp, {
       meta: { userId: session.user.id, purpose: "questions" },
       deadline: Date.now() + (advanced ? 50_000 : 40_000),
       attemptTimeoutMs: advanced ? 40_000 : 30_000,

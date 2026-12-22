@@ -12,6 +12,7 @@ import { validateFrontend } from "@/lib/validate";
 import { applyQualityFrontend, isCommerceText, mergeCompletion, missingPages, type MissingPage } from "@/lib/quality";
 import { applyBlockFiles, blocksFor } from "@/lib/blocks";
 import { applyDesign, designFor } from "@/lib/design";
+import { applyAppMode, isAppFrontend } from "@/lib/app-mode";
 import { industryPages, pickIndustry, withIndustryBlocks } from "@/lib/industries";
 import { applyIndiaFiles, hasIndiaPack } from "@/lib/india-pack";
 
@@ -58,6 +59,7 @@ export async function POST(req: Request) {
     const india = hasIndiaPack(row.frontend); // made with the India pack: the new pages follow its rules and its files stay
     const deadline = Date.now() + (maxDuration - 25) * 1000;
     let frontend = row.frontend;
+    const app = isAppFrontend(row.frontend); // an App build: app screens, and the new pages join the tab bar (lib/app-mode.ts)
     let missing = missingPages(contract, frontend, commerce, pagesOfIndustry);
     const startCount = missing.length;
     const sharedNames = /(^|\/)(components\/(Navbar|Footer)\.tsx|components\/admin\/AdminShell\.tsx|lib\/api\.ts|lib\/types[A-Za-z-]*\.ts)$/;
@@ -71,7 +73,7 @@ export async function POST(req: Request) {
 
       const results = await Promise.allSettled(
         batches.map((b) =>
-          generateText(completePagesPrompt(contract, b, paths, shared, { blocks, theme: design.theme, industry, india }), {
+          generateText(completePagesPrompt(contract, b, paths, shared, { blocks, theme: design.theme, industry, india, app }), {
             deadline,
             attemptTimeoutMs: 170_000,
             thinkingBudget: 1024,
@@ -91,6 +93,7 @@ export async function POST(req: Request) {
       }
       const withBlocks = applyBlockFiles(applyQualityFrontend(merged, commerce), "frontend", blocks);
       frontend = applyDesign(india ? applyIndiaFiles(withBlocks, "frontend") : withBlocks, design);
+      if (app) frontend = applyAppMode(frontend);
       const after = missingPages(contract, frontend, commerce, pagesOfIndustry);
       const progressed = after.length < missing.length;
       missing = after;

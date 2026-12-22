@@ -404,6 +404,34 @@ Each build now also keeps the details behind its verdict (`evidence` in its veri
 evidence, dependency findings, repair rounds; about 20 KB). Builds made before this change have no details, so their reports
 show the summary only.
 
+## Website or App
+
+Users choose what to build: **Website** or **App** (a switch above the idea box in the builder; "Build a website" and "Build an app" on
+the home page open the builder with that choice, also across sign-in, as `/orchestrate?kind=app`).
+
+An App build is the same full-stack project (same agents, same checks, same export and deploy), shaped as a mobile app
+(`lib/app-mode.ts`):
+
+- The agents get app rules: app screens instead of a marketing site, `/` is the home screen, 2 to 4 main sections and `/profile`.
+- A bottom tab bar, `components/AppTabBar.tsx`, is **written by code** from the pages that exist (Home, up to 3 main sections such as
+  Orders or Menu, then Profile; never sign-in, admin, legal or marketing pages). It is written again when pages are added (page
+  completion, customizations), and `lib/project.ts` puts it into the layout, also into a layout the AI wrote. The Fixer cannot change
+  it. Its presence marks a project as an App build (no database change).
+- Like every project it installs on phones (see "Every website is also an app").
+
+| | Website | App |
+| --- | --- | --- |
+| Build | 5 tokens (`BUILD_COST`) | 6 tokens (`APP_BUILD_COST`) |
+| Advanced build | 7 tokens (`ADVANCED_BUILD_COST`) | 8 tokens (`ADVANCED_APP_BUILD_COST`) |
+| Free plan | yes | no: the API answers 402 `APP_NEEDS_PLAN` before charging; the builder offers an upgrade |
+
+Old queued jobs without a kind are websites. Tests: `tests/app-mode.test.ts`; the real-build smoke test compiles an App build's tab bar
+(with every icon it may use) and checks it is on the page.
+
+Manual checklist: as a Free user choose App (the note and "Upgrade to Build Apps" appear, nothing is charged); as a paid user build
+an app (the button says 6 tokens); open the result on a phone: bottom tabs, the active tab highlighted, no tabs on /login and /admin,
+the install card sits above the tabs; customize "add a favourites page" and see a new tab.
+
 ## Every website is also an app
 
 Every generated project installs on phones like an app (a PWA) and is ready for Google Play. The files are written by code, not by

@@ -15,7 +15,7 @@ export default function HistoryList({
     <div className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5">
       {items.length === 0 ? (
         <p className="text-[11px] text-slate-500 text-center py-4 px-2">
-          No builds yet. Click &quot;Build App&quot; to create your first project!
+          No builds yet. Choose Website or App, describe your idea and click Build.
         </p>
       ) : (
         items.map((item) => (

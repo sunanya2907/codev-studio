@@ -15,6 +15,7 @@ import type { SiteAudit } from "@/lib/build/audit";
 import type { BrowserShot } from "@/lib/build/verify-types";
 import { failureReport, type VerifyOutcome } from "@/lib/build/verify-loop";
 import { AiUnavailableError } from "@/lib/ai/types";
+import { parseBuildKind, type BuildKind } from "@/lib/app-mode";
 
 /** Put in front of the QA report of a paid build that was delivered WITHOUT being compiled and run (verification switched off). */
 export const UNVERIFIED_NOTICE =
@@ -44,6 +45,8 @@ export type JobPayload = {
   /** What the build cost (tokens) and the user's balance after the charge: shown in the UI when the build is done. */
   cost: number;
   tokenBalance: number;
+  /** "app": an App build (lib/app-mode.ts); older jobs without it are websites */
+  kind: BuildKind;
 };
 
 /** What is saved with the build (GenerationHistory.verification, JSON): the proof behind "verified", or why it is not. */
@@ -99,7 +102,7 @@ export type RunOutcome = "DONE" | "FAILED" | "LOST";
 export function parsePayload(raw: unknown): JobPayload | null {
   const p = raw as Partial<JobPayload> | null;
   if (!p || typeof p.prompt !== "string" || !p.prompt.trim() || typeof p.tier !== "string") return null;
-  return { prompt: p.prompt, tier: p.tier, cost: Number(p.cost) || 1, tokenBalance: Number(p.tokenBalance) || 0 };
+  return { prompt: p.prompt, tier: p.tier, cost: Number(p.cost) || 1, tokenBalance: Number(p.tokenBalance) || 0, kind: parseBuildKind(p.kind) };
 }
 
 export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome> {
@@ -141,7 +144,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
     const { callAI, providersUsed } = makeCallAI({ generate: deps.generate, deadline, userId: job.userId, purpose: "build", shouldAbort: () => lost });
 
     try {
-      let result = await deps.pipeline({ buildId: job.historyId, prompt: payload.prompt, tier: payload.tier, deadline }, { callAI, emit, log });
+      let result = await deps.pipeline({ buildId: job.historyId, prompt: payload.prompt, tier: payload.tier, kind: payload.kind, deadline }, { callAI, emit, log });
       if (lost) return "LOST"; // somebody else runs this job now: do not save or refund anything
 
       // ---- prove it: compile it, run it, repair it. A paid build is only DONE when the LAST check passed. ----

@@ -1,6 +1,8 @@
 // The plan cards shown in the editor popup AND on /pricing. Every number comes from
 // lib/plans.ts, so changing a price or allowance there updates every screen.
 import {
+  APP_BUILD_COST,
+  BUILD_COST,
   PLAN_PRICE_CENTS,
   TIER_TOKENS,
   TOKEN_PRICE_LABEL,
@@ -31,8 +33,9 @@ export const PLAN_DETAILS: PlanDetail[] = [
     desc: "Build and run your app in Live Preview. Code is locked.",
     features: [
       `${TIER_TOKENS.FREE} Free Tokens (one-time, one trial build)`,
-      "Live Preview of your app",
+      "Live Preview of your website",
       "Locked: code view, copy, edit & export",
+      "Mobile app builds: paid plans",
     ],
   },
   {
@@ -47,6 +50,7 @@ export const PLAN_DETAILS: PlanDetail[] = [
     features: [
       `${TIER_TOKENS.STANDARD} Monthly Generation Tokens`,
       "All 5 Full-Stack Agents Unlocked",
+      `Websites (${BUILD_COST} tokens) and mobile apps (${APP_BUILD_COST} tokens)`,
       "Pseudocode & Flowchart for every build",
       "Full code access & ZIP Export",
       `${TOKEN_PRICE_LABEL} Extra Token Top-Ups Anytime`,
@@ -64,6 +68,7 @@ export const PLAN_DETAILS: PlanDetail[] = [
     features: [
       `${TIER_TOKENS.PRO} Monthly Generation Tokens`,
       "All 5 Full-Stack Agents Unlocked",
+      `Websites (${BUILD_COST} tokens) and mobile apps (${APP_BUILD_COST} tokens)`,
       "Pseudocode & Flowchart for every build",
       "Build history saved (latest 50 builds)",
       `${TOKEN_PRICE_LABEL} Extra Token Top-Ups Anytime`,

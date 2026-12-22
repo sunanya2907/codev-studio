@@ -11,6 +11,7 @@ import { seoFiles, siteDescription } from "@/lib/seo";
 import { blockProtectedPaths } from "@/lib/blocks/catalog";
 import { designProtectedPaths, THEME_PATH } from "@/lib/design/catalog";
 import { appShellFiles, isReservedAppPath } from "@/lib/app-shell";
+import { APP_TABBAR_PATH, isAppProject, withTabBar } from "@/lib/app-mode";
 
 export type ProjectParts = {
   spec: string;
@@ -72,7 +73,7 @@ export function indiaPackPaths(files: readonly GenFile[]): string[] {
 export function fixerProtectedPaths(appName = "My App", files: readonly GenFile[] = []): Set<string> {
   // ... and the integration blocks' files (lib/blocks: payments, webhooks, Google sign-in, uploads ...): a "fix" there could
   // mark unpaid orders as paid or open private files, so they are never handed to the Fixer. The same for the India pack's files.
-  return new Set([...scaffoldOwnedPaths(appName), ...INJECTED_PROTECTED_PATHS, ...blockProtectedPaths(), ...designProtectedPaths(), ...indiaPackPaths(files)]);
+  return new Set([...scaffoldOwnedPaths(appName), ...INJECTED_PROTECTED_PATHS, ...blockProtectedPaths(), ...designProtectedPaths(), ...indiaPackPaths(files), APP_TABBAR_PATH]);
 }
 
 /** Safe project path for a file the AI wrote, or null when it must never be part of the project (see projectPath). */
@@ -130,6 +131,9 @@ export function assembleProject(parts: ProjectParts, opts: { appName?: string } 
   // The app files that depend on this build (lib/app-shell.ts): name and colours for the manifest and icons, the offline page, and the
   // install prompt in a layout the AI wrote without it.
   for (const f of appShellFiles([...byPath.values()], appName, description)) byPath.set(f.path, f);
+  // an App build (lib/app-mode.ts): its bottom tab bar on every screen, also when the AI wrote its own layout
+  const layout = byPath.get("app/layout.tsx");
+  if (layout && isAppProject([...byPath.values()])) byPath.set(layout.path, { path: layout.path, content: withTabBar(layout.content).content });
 
   return { appName, files: [...byPath.values()], rejected: [...new Set(rejected)] };
 }

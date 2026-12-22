@@ -218,7 +218,10 @@ describe("abandoned jobs (worker died twice)", () => {
 
 describe("payload parsing", () => {
   it("accepts a good payload and rejects junk", () => {
-    expect(parsePayload(PAYLOAD)).toEqual(PAYLOAD);
+    // jobs queued before Website / App existed have no kind: they are websites (lib/app-mode.ts)
+    expect(parsePayload(PAYLOAD)).toEqual({ ...PAYLOAD, kind: "website" });
+    expect(parsePayload({ ...PAYLOAD, kind: "app" })).toEqual({ ...PAYLOAD, kind: "app" });
+    expect(parsePayload({ ...PAYLOAD, kind: "game" })?.kind).toBe("website");
     expect(parsePayload({ prompt: "  ", tier: "FREE" })).toBeNull();
     expect(parsePayload(null)).toBeNull();
     expect(parsePayload({ prompt: "x" })).toBeNull();

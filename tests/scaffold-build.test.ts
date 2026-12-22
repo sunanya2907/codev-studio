@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { assembleProject } from "@/lib/project";
 import { applyQualityBackend, applyQualityFrontend } from "@/lib/quality";
+import { appTabBarSource, applyAppMode, TAB_ICONS } from "@/lib/app-mode";
 
 const enabled = process.env.SMOKE_BUILD === "1";
 const dir = path.join(os.tmpdir(), `buildcore-smoke-${process.pid}`);
@@ -22,9 +23,13 @@ const tryBuild = () => {
 
 describe.skipIf(!enabled)("a generated project really builds", () => {
   beforeAll(() => {
-    const frontend = applyQualityFrontend(
-      `=== FILE: app/page.tsx ===\nexport default function Home() { return <main className="p-6"><h1>Smoke Shop</h1></main>; }\n\n=== FILE: app/login/page.tsx ===\n"use client";\nimport AuthShell from "@/components/AuthShell";\nexport default function Login() { return <AuthShell><p>hi</p></AuthShell>; }`,
-      true
+    // an App build (lib/app-mode.ts): the tab bar must compile too, and every icon it may use must exist in lucide-react
+    const allIcons = appTabBarSource(TAB_ICONS.map((icon, i) => ({ href: `/x${i}`, label: "x", icon }))).replace("export default function AppTabBar", "export default function AllTabIcons");
+    const frontend = applyAppMode(
+      applyQualityFrontend(
+        `=== FILE: app/page.tsx ===\nexport default function Home() { return <main className="p-6"><h1>Smoke Shop</h1></main>; }\n\n=== FILE: app/login/page.tsx ===\n"use client";\nimport AuthShell from "@/components/AuthShell";\nexport default function Login() { return <AuthShell><p>hi</p></AuthShell>; }\n\n=== FILE: app/orders/page.tsx ===\nexport default function Orders() { return <main>Orders</main>; }\n\n=== FILE: app/profile/page.tsx ===\nexport default function Profile() { return <main>Profile</main>; }\n\n=== FILE: components/AllTabIcons.tsx ===\n${allIcons}`,
+        true
+      )
     );
     const backend = applyQualityBackend(
       `=== FILE: app/api/hello/route.ts ===\nimport { NextResponse } from "next/server";\nimport { db } from "@/lib/db";\nexport async function GET() { const n = await db.user.count(); return NextResponse.json({ n }); }`
@@ -79,6 +84,9 @@ describe.skipIf(!enabled)("a generated project really builds", () => {
       const html = await (await fetch(base + "/")).text();
       expect(html).toContain('rel="manifest"');
       expect(html).toContain('rel="apple-touch-icon"');
+      // App build: the bottom tab bar is on the page (Home, Orders, Profile)
+      expect(html).toContain('aria-label="Main"');
+      expect(html).toContain('href="/orders"');
     } finally {
       server.kill();
     }

@@ -211,7 +211,8 @@ export default function PwaRegister() {
         position: "fixed",
         left: 12,
         right: 12,
-        bottom: "calc(12px + env(safe-area-inset-bottom))",
+        // above the bottom tab bar of an App build (components/AppTabBar.tsx sets --app-bottom)
+        bottom: "calc(12px + var(--app-bottom, 0px) + env(safe-area-inset-bottom))",
         zIndex: 60,
         maxWidth: 440,
         margin: "0 auto",

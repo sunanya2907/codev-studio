@@ -23,6 +23,12 @@ export const BUILD_COST: number = 5;
 
 /** Advanced build: open website questions (pages, admin/user roles, ...) and a fuller app. */
 export const ADVANCED_BUILD_COST: number = 7;
+/** An App build (lib/app-mode.ts): the same work shaped as a mobile app. Paid plans only. */
+export const APP_BUILD_COST: number = 6;
+export const ADVANCED_APP_BUILD_COST: number = 8;
+/** Tokens for a build of this kind. */
+export const buildCostFor = (kind: "website" | "app", advanced: boolean): number =>
+  kind === "app" ? (advanced ? ADVANCED_APP_BUILD_COST : APP_BUILD_COST) : advanced ? ADVANCED_BUILD_COST : BUILD_COST;
 
 /** Re-running a single agent with a custom instruction (one AI call). */
 export const CUSTOMIZE_COST: number = 1;

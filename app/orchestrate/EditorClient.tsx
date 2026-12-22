@@ -26,8 +26,7 @@ const nowMs = () => Date.now();
 import {
   TIER_TOKENS,
   CUSTOMIZE_COST,
-  ADVANCED_BUILD_COST,
-  BUILD_COST,
+  buildCostFor,
   STANDARD_PRICE_LABEL,
   PRO_PRICE_LABEL,
   FREE_TRIAL_BUILDS,
@@ -43,6 +42,7 @@ import GithubPush from "@/components/GithubPush";
 import DeployDialog from "@/components/DeployDialog";
 import { toPayload, type Attached } from "@/lib/attachments-client";
 import BuildQuestions, { type BuildQuestion } from "@/components/BuildQuestions";
+import type { BuildKind } from "@/lib/app-mode";
 import {
   FileText,
   Menu,
@@ -63,6 +63,7 @@ import {
   Globe,
   Wand2,
   MessageSquarePlus,
+  Smartphone,
   ChevronDown,
 } from "lucide-react";
 
@@ -73,11 +74,14 @@ export default function EditorClient({
   userEmail = "",
   userImage = null,
   isAdmin = false,
+  initialKind = "website",
 }: {
   userName?: string;
   userEmail?: string;
   userImage?: string | null;
   isAdmin?: boolean;
+  /** Website or App to start with (?kind=app from the home page) */
+  initialKind?: BuildKind;
 }) {
   // Navigation & View States
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -232,7 +236,7 @@ export default function EditorClient({
     qa: string;
     flow: string;
   }>({
-    spec: `# Software Requirements Specification\n## Project: Ready to Orchestrate\n\n### Tech Stack\n- Frontend: Next.js 15 + Tailwind CSS\n- Backend: Next.js App Router API\n- Database: PostgreSQL + Prisma ORM\n- Auth: NextAuth.js\n\nDescribe your website idea on the left and click "Build App (${BUILD_COST} Tokens)" to orchestrate your project.`,
+    spec: `# Software Requirements Specification\n## Project: Ready to Orchestrate\n\n### Tech Stack\n- Frontend: Next.js 15 + Tailwind CSS\n- Backend: Next.js App Router API\n- Database: PostgreSQL + Prisma ORM\n- Auth: NextAuth.js\n\nChoose Website or App on the left, describe your idea and click Build to orchestrate your project.`,
     frontend: `export default function GeneratedApp() {\n  return (\n    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-8">\n      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl text-center">\n        <span className="px-3 py-1 text-xs font-semibold bg-emerald-500/20 text-emerald-300 rounded-full">Live Preview Ready</span>\n        <h1 className="text-2xl font-bold mt-4">Build_Core Dynamic App</h1>\n        <p className="text-slate-400 text-sm mt-2">Enter an app idea on the left and click Build to render your live interactive UI here.</p>\n      </div>\n    </div>\n  );\n}`,
     backend: `import { NextResponse } from "next/server";\n\nexport async function GET() {\n  return NextResponse.json({ status: "ok", message: "Agent 3 Backend API Ready" });\n}`,
     database: `model Item {\n  id        String   @id @default(cuid())\n  title     String\n  completed Boolean  @default(false)\n  createdAt DateTime @default(now())\n}`,
@@ -481,13 +485,22 @@ export default function EditorClient({
   const [buildQuestions, setBuildQuestions] = useState<BuildQuestion[] | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   const [advancedMode, setAdvancedMode] = useState(false); // advanced build: open website questions, ADVANCED_BUILD_COST tokens
+  // Website or App (lib/app-mode.ts). The home page's "Build an app" opens the builder with ?kind=app.
+  const [buildKind, setBuildKind] = useState<BuildKind>(initialKind);
+  const buildCost = buildCostFor(buildKind, false);
+  const advancedCost = buildCostFor(buildKind, true);
+  const appNeedsPlan = buildKind === "app" && tier === "FREE";
 
   const handleBuildApp = async (advanced = false) => {
     if (!prompt.trim() || isAsking || !billingReady) return;
 
-    if (tokenBalance < (advanced ? ADVANCED_BUILD_COST : BUILD_COST)) {
+    if (appNeedsPlan) {
+      setShowPricingModal(true); // apps are part of the paid plans
+      return;
+    }
+    if (tokenBalance < (advanced ? advancedCost : buildCost)) {
       if (advanced && tokenBalance > 0) {
-        alert(`An advanced build needs ${ADVANCED_BUILD_COST} tokens and you have ${tokenBalance}. Buy more tokens, or use the normal build (${BUILD_COST} tokens).`);
+        alert(`An advanced build needs ${advancedCost} tokens and you have ${tokenBalance}. Buy more tokens, or use the normal build (${buildCost} tokens).`);
       }
       setShowPricingModal(true);
       return;
@@ -498,7 +511,7 @@ export default function EditorClient({
       const res = await fetch("/api/clarify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, mode: advanced ? "advanced" : "quick" }),
+        body: JSON.stringify({ prompt, mode: advanced ? "advanced" : "quick", kind: buildKind }),
       });
       const data = await res.json().catch(() => null);
       if (res.ok && Array.isArray(data?.questions) && data.questions.length > 0) {
@@ -549,7 +562,7 @@ export default function EditorClient({
       const res = await fetch("/api/orchestrate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: finalPrompt, advanced }),
+        body: JSON.stringify({ prompt: finalPrompt, advanced, kind: buildKind }),
       });
 
       let data: any;
@@ -607,7 +620,7 @@ export default function EditorClient({
       if (typeof data.tokenBalance === "number") {
         setTokenBalance(data.tokenBalance);
       } else {
-        setTokenBalance((prev) => Math.max(0, prev - (advanced ? ADVANCED_BUILD_COST : BUILD_COST)));
+        setTokenBalance((prev) => Math.max(0, prev - (advanced ? advancedCost : buildCost)));
       }
 
       if (data.tier) {
@@ -1045,22 +1058,55 @@ export default function EditorClient({
           </div>
 
           <div className="bg-[#12201B] border border-slate-800 rounded-2xl p-3.5 shadow-inner">
+            {/* What to build: a website or a mobile app (lib/app-mode.ts) */}
+            <div role="radiogroup" aria-label="What to build" className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-[#0A120F] p-1">
+              {(
+                [
+                  ["website", "Website", Globe],
+                  ["app", "App", Smartphone],
+                ] as const
+              ).map(([kind, label, Icon]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={buildKind === kind}
+                  disabled={isGenerating || isAsking}
+                  onClick={() => setBuildKind(kind)}
+                  className={`h-9 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-50 ${
+                    buildKind === kind ? "bg-emerald-500 text-emerald-950 shadow" : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" aria-hidden="true" /> {label}
+                </button>
+              ))}
+            </div>
+            {appNeedsPlan && (
+              <p className="mb-2 text-[11px] leading-snug text-slate-400">
+                Apps are part of the paid plans (from {STANDARD_PRICE_LABEL}). Your free tokens can build a website.
+              </p>
+            )}
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> Describe the Website Idea
+              <label htmlFor="idea-input" className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> {buildKind === "app" ? "Describe the App Idea" : "Describe the Website Idea"}
               </label>
               <span className="text-[10px] text-slate-500">
                 {prompt.length}/1000
               </span>
             </div>
             <textarea
+              id="idea-input"
               ref={promptRef}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               onFocus={() => setWriting(true)}
               rows={panelMode === "preview" ? 2 : 4}
               maxLength={1000}
-              placeholder="e.g. A task manager with PostgreSQL database, user auth, and analytics..."
+              placeholder={
+                buildKind === "app"
+                  ? "e.g. A food ordering app for my café: menu, cart, my orders and a profile..."
+                  : "e.g. A task manager with PostgreSQL database, user auth, and analytics..."
+              }
               className={`select-text w-full bg-[#0A120F] border border-slate-800/90 rounded-xl p-3 text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 resize-none overflow-y-auto ${
                 panelMode === "preview" ? "lg:max-h-24" : "max-h-[60vh]"
               } ${panelMode === "write" ? "lg:min-h-[12rem]" : ""}`}
@@ -1079,8 +1125,10 @@ export default function EditorClient({
                   ? "Preparing questions..."
                   : isGenerating
                   ? "Orchestrating Agents..."
-                  : tokenBalance >= BUILD_COST
-                  ? `Build App (${BUILD_COST} Tokens)`
+                  : appNeedsPlan
+                  ? "Upgrade to Build Apps"
+                  : tokenBalance >= buildCost
+                  ? `Build ${buildKind === "app" ? "App" : "Website"} (${buildCost} Tokens)`
                   : `Top Up Tokens (${TOKEN_PRICE_LABEL})`}
               </button>
 
@@ -1115,12 +1163,12 @@ export default function EditorClient({
             <button
               onClick={() => handleBuildApp(true)}
               disabled={isGenerating || isAsking || !billingReady || !prompt.trim()}
-              title={`Answer 7 detailed questions about pages, admin and user roles, data and rules · ${ADVANCED_BUILD_COST} tokens`}
+              title={`Answer 7 detailed questions about pages, admin and user roles, data and rules · ${advancedCost} tokens`}
               className="mt-2 w-full h-9 rounded-lg text-[11px] font-bold uppercase tracking-wide text-emerald-200 bg-gradient-to-r from-emerald-500/15 to-lime-400/15 border border-emerald-500/40 hover:border-emerald-400 hover:from-emerald-500/25 hover:to-lime-400/25 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-300" />
               <span className="truncate">Advanced Build</span>
-              <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-emerald-500/25 text-[10px] text-emerald-100">{ADVANCED_BUILD_COST} Tokens</span>
+              <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-emerald-500/25 text-[10px] text-emerald-100">{advancedCost} Tokens</span>
             </button>
           </div>
         </div>

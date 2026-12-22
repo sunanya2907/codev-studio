@@ -25,6 +25,7 @@ import { applyIndiaFiles, applyIndiaSchema, isIndiaIdea } from "@/lib/india-pack
 import { AiNotConfiguredError, AiUnavailableError } from "@/lib/ai/types";
 import type { CallAI } from "@/lib/build/ai-call";
 import { contractPrompt, srsPrompt, frontendPrompt, FRONTEND_PARTS, backendPrompt, databasePrompt } from "@/lib/agents";
+import { applyAppMode, type BuildKind } from "@/lib/app-mode";
 
 // Managed thinking: how many "thinking" tokens each agent may use (Gemini). GEMINI_THINKING_BUDGET overrides all of them.
 export const THINK: Record<string, number> = { spec: 2048, frontend: 4096, backend: 4096, database: 1024 };
@@ -41,6 +42,8 @@ export type PipelineInput = {
   prompt: string;
   /** "FREE" builds are a compact live preview; everything else is a full build. */
   tier: string;
+  /** "app": an App build (lib/app-mode.ts): app screens and a bottom tab bar. Default: a website. */
+  kind?: BuildKind;
   /** Absolute time (ms) after which no new AI attempt is started. */
   deadline: number;
 };
@@ -73,6 +76,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
   const isFree = input.tier === "FREE";
+  const app = input.kind === "app" && !isFree; // App builds are for paid plans (the API refuses them on Free)
   const healthcare = isHealthcareIdea(prompt); // doctor / patient apps get privacy + role rules
   const tracking = isTrackingIdea(prompt); // GPS / live-tracking apps get extra rules + a ready-made map
   const commerce = isCommerceText(prompt); // shops get the cart rules + the shared cart store
@@ -126,7 +130,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   // Agent 1, step 1: ONLY the contract (SRS sections 5, 6, 7). Agents 2, 3 and 4 start from it immediately, in parallel with
   // the writing of the full SRS (step 2).
   event("spec", "start");
-  const contractBase = contractPrompt(prompt, tracking, healthcare, { blocks, industry, india });
+  const contractBase = contractPrompt(prompt, tracking, healthcare, { blocks, industry, india, app });
   let contract = await callAI(contractBase, { thinkingBudget: THINK.spec, agent: "contract" });
   // the industry's required parts count as problems for the one retry, but only a broken contract fails the build
   // (paid builds only: a free build is a quick preview and does not pay for a second try over a missing admin page)
@@ -147,7 +151,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   log.log("BUILD TIMING", JSON.stringify({ buildId, agent: "contract", seconds: Math.round((now() - buildStartedAt) / 1000) }));
   // a contract that turned out to be a shop also gets online payments
   blocks = withIndustry(blocksFor({ idea: prompt, shop: commerce || isCommerceText(contract) }));
-  const extras = { blocks, theme, industry, india };
+  const extras = { blocks, theme, industry, india, app };
   const pagesOfIndustry = industryPages(industry, contract);
   if (blocks.length) log.log("BUILD BLOCKS", JSON.stringify({ buildId, blocks: blockIds(blocks) }));
 
@@ -327,6 +331,8 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
         }
       });
     await Promise.all(repairs);
+    // App build: the bottom tab bar, from the pages that now exist (written by code, lib/app-mode.ts)
+    if (app) frontend = applyAppMode(frontend);
     frontend = addDemoFile(frontend, await demoPromise);
     // Agent 5 (QA & security review) runs as its own request (/api/orchestrate/qa) right after this build is saved. The
     // placeholder carries the small warnings.
