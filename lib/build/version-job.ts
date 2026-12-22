@@ -3,6 +3,7 @@
 // Passed: the version is SAVED and its (repaired) code replaces the saved build. Not passed: the version is FAILED, the saved
 // build is untouched, and the customization's token is returned.
 import { makeCallAI, type GenerateFn } from "@/lib/build/ai-call";
+import { evidenceOf } from "@/lib/build/evidence";
 import type { BuildQueue, JobRow } from "@/lib/build/queue";
 import type { VerifyOutcome } from "@/lib/build/verify-loop";
 import type { RunnerDeps } from "@/lib/build/job-runner";
@@ -35,6 +36,8 @@ const verificationJson = (o: VerifyOutcome, status: "passed" | "failed") =>
     security: o.security,
     journeys: o.journeys,
     browser: o.browser ?? null,
+    ...(o.audit ? { audit: o.audit } : {}),
+    evidence: evidenceOf(o),
   });
 
 /** One plain sentence for the person, from the check's outcome. */

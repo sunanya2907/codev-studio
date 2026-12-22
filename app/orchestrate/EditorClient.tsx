@@ -18,7 +18,8 @@ import HostingDialog from "./editor/HostingDialog";
 import HistoryList from "./editor/HistoryList";
 import AgentPipeline from "./editor/AgentPipeline";
 import ProfileMenu from "./editor/ProfileMenu";
-import { buildProjectZip } from "./editor/exportZip";
+import { buildProjectZip, fetchDocuments } from "./editor/exportZip";
+import { withDocuments } from "@/lib/docs/merge";
 
 // Current time for EVENT HANDLERS (not for render): a plain function, so it is not mistaken for an impure call during render.
 const nowMs = () => Date.now();
@@ -43,6 +44,7 @@ import DeployDialog from "@/components/DeployDialog";
 import { toPayload, type Attached } from "@/lib/attachments-client";
 import BuildQuestions, { type BuildQuestion } from "@/components/BuildQuestions";
 import {
+  FileText,
   Menu,
   Mic,
   Sparkles,
@@ -1170,6 +1172,17 @@ export default function EditorClient({
                 Versions
               </button>
             )}
+            {currentHistoryId && tier !== "FREE" && (
+              <a
+                href={`/documents/${currentHistoryId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-200 text-xs font-bold transition"
+              >
+                <FileText className="w-3.5 h-3.5" aria-hidden />
+                Documents
+              </a>
+            )}
             <button
               onClick={() => void handleExportZip("postgresql")}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition"
@@ -1476,7 +1489,11 @@ export default function EditorClient({
         const p = collectProjectFiles();
         return (
           <GithubPush
-            getFiles={() => collectProjectFiles().files}
+            getFiles={async () => {
+              // with the build's documents (docs/), the same as the ZIP
+              const docs = currentHistoryId ? await fetchDocuments(currentHistoryId) : [];
+              return withDocuments(collectProjectFiles().files, docs);
+            }}
             defaultName={p.appName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "my-app"}
             onClose={() => {
               setShowGithub(false);

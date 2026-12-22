@@ -19,6 +19,8 @@ export async function buildProjectZip(
   const zip = new JSZip();
   const assembled = assembleProject(buffers).files;
   for (const f of engine === "postgresql" ? assembled : convertProject(assembled, engine).files) zip.file(f.path, f.content);
+  // the build's documents (docs/: SRS, diagrams, test and security reports), made by the server from the saved build
+  if (historyId) for (const d of await fetchDocuments(historyId, fetchImpl)) zip.file(d.path, d.content);
   let trialNote = "";
   if (historyId) {
     try {
@@ -39,4 +41,15 @@ export async function buildProjectZip(
     }
   }
   return { blob: await zip.generateAsync({ type: "blob" }), trialNote };
+}
+
+/** The documents of a saved build (GET /api/history/<id>/documents); none when they cannot be made (the download still works). */
+export async function fetchDocuments(historyId: string, fetchImpl: typeof fetch = fetch): Promise<{ path: string; content: string }[]> {
+  try {
+    const res = await fetchImpl(`/api/history/${encodeURIComponent(historyId)}/documents`);
+    const d = await res.json().catch(() => null);
+    return res.ok && Array.isArray(d?.files) ? d.files.filter((f: { path?: unknown; content?: unknown }) => typeof f?.path === "string" && f.path.startsWith("docs/") && typeof f.content === "string") : [];
+  } catch {
+    return [];
+  }
 }

@@ -320,6 +320,27 @@ goes Building -> Live with three green checks, the site opens and /admin/login w
 a domain you own -> the A or CNAME record is shown, "Check again" turns it to Working after the DNS change. Pick "Any VPS" ->
 the kit shows the .env block and the docker compose steps.
 
+## Project documents (Phase 4b)
+
+Every finished paid build gets five documents, **made by code from its files and from the results of its build check**, not
+written by the AI (`lib/docs/`):
+
+| File | What is in it |
+|---|---|
+| `docs/SRS.md` | Requirements in the ISO/IEC/IEEE 29148 structure: users and roles, every page (FR-P), endpoint (FR-A) and table (DR) read from the code, quality requirements (NFR) with their measured results, and a traceability table (requirement → file → check → result). The AI's description is kept as an appendix. |
+| `docs/DIAGRAMS.md` | Site map, data model (ER), API map and the tested user journeys, as Mermaid (GitHub draws them). |
+| `docs/TEST_REPORT.md` | Each sandbox step with its time, every page and endpoint that was opened, every user journey and browser check with its evidence, accessibility / SEO / page weight, repair rounds, and what was **not** tested. |
+| `docs/SECURITY_REPORT.md` | The security gate's decision and reasons, anonymous attack probes and logged-in attacks with their evidence, the dependency audit, the secrets scan, the protections found in the code (middleware, session, headers, rate limits) and who may call each endpoint. |
+| `docs/README.md` | An overview. |
+
+They are part of the ZIP, the GitHub push and every deploy. They are also shown on **`/documents/<build>`** (the "Documents"
+button in the editor), with "Download .md" and "Print / save as PDF". Only the owner on a paid plan can open them, and only
+for a finished build. `GET /api/history/<id>/documents` returns them as JSON.
+
+Each build now also keeps the details behind its verdict (`evidence` in its verification record: steps, probes with their
+evidence, dependency findings, repair rounds; about 20 KB). Builds made before this change have no details, so their reports
+show the summary only.
+
 ## Studio security (Phase 5)
 
 - **Rate limits shared by every server** (table `RateLimit`, `lib/rate-limit.ts`). Password sign-in: 10 tries per email and

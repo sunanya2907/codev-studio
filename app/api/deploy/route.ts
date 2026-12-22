@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { documentsOfBuild, withDocuments } from "@/lib/docs";
 import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { logActivity } from "@/lib/activity";
 import { assembleProject } from "@/lib/project";
@@ -60,7 +61,8 @@ export async function POST(req: Request) {
     const adminEmail = typeof body.adminEmail === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.adminEmail.trim()) ? body.adminEmail.trim().toLowerCase() : who.email;
 
     const project = assembleProject({ spec: row.spec, qa: row.qa, flow: row.flow ?? "", frontend: row.frontend, backend: row.backend, database: row.database });
-    const forDb = filesFor(project.files, existing ? engineOf(existing) : dbPick.engine);
+    // with its documents (docs/: SRS, diagrams, test and security reports), like the ZIP and the GitHub push
+    const forDb = filesFor(withDocuments(project.files, documentsOfBuild(row)), existing ? engineOf(existing) : dbPick.engine);
     if ("error" in forDb) return json({ error: forDb.error }, 400);
     const origin = publicOrigin(req);
     const result = await startDeploy(
@@ -105,7 +107,7 @@ async function deployToHost(req: Request, who: Who, row: Row, body: Record<strin
   if (own.error) return json({ error: own.error }, 400);
   const adminEmail = typeof body.adminEmail === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.adminEmail.trim()) ? body.adminEmail.trim().toLowerCase() : who.email;
   const project = assembleProject({ spec: row.spec, qa: row.qa, flow: row.flow ?? "", frontend: row.frontend, backend: row.backend, database: row.database });
-  const forDb = filesFor(project.files, existing ? engineOf(existing) : dbPick.engine);
+  const forDb = filesFor(withDocuments(project.files, documentsOfBuild(row)), existing ? engineOf(existing) : dbPick.engine);
   if ("error" in forDb) return json({ error: forDb.error }, 400);
   const origin = publicOrigin(req);
   const r = await startHostDeploy(

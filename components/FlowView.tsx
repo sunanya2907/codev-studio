@@ -35,7 +35,7 @@ function loadMermaid() {
 
 let counter = 0;
 
-function Diagram({ code }: { code: string }) {
+export function Diagram({ code }: { code: string }) {
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string>("");
   const idRef = useRef(`flow-${++counter}`);

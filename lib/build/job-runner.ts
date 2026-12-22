@@ -2,6 +2,7 @@
 // and lets go when another worker has taken the job over. Storage, billing and the pipeline are injected (tests use fakes;
 // lib/build/worker-deps.ts wires the real ones).
 import { JobAbortedError, makeCallAI, type CallAI, type GenerateFn } from "@/lib/build/ai-call";
+import { evidenceOf, type VerifyEvidence } from "@/lib/build/evidence";
 import type { Parts } from "@/lib/build/fixes";
 import type { runBuildPipeline, PipelineResult } from "@/lib/build/pipeline";
 import type { BuildQueue, JobRow } from "@/lib/build/queue";
@@ -59,6 +60,8 @@ export type VerificationRecord = {
   browserShots?: BrowserShot[];
   /** Accessibility (WCAG basics), SEO and JavaScript-per-page findings of the delivered code. */
   audit?: SiteAudit | null;
+  /** The details behind the verdict (steps, probes with evidence, dependency findings, repair rounds): the documents' proof. */
+  evidence?: VerifyEvidence;
 };
 
 export type RunnerDeps = {
@@ -151,7 +154,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
             const message = verifyFailureMessage(outcome);
             log.error("BUILD NOT VERIFIED:", job.id, outcome.status, outcome.message);
             try {
-              await deps.saveDraft?.(job.historyId, job.userId, { spec: result.spec, ...outcome.parts, qa: failureReport(outcome), verification: { status: "failed", outcome: outcome.status, message: outcome.message, repairs: Math.max(0, outcome.rounds.length - 1), checkedAt: checkedAt(), security: outcome.security, journeys: outcome.journeys, browser: outcome.browser, ...(outcome.audit ? { audit: outcome.audit } : {}), ...(outcome.browserShots?.length ? { browserShots: outcome.browserShots } : {}) } });
+              await deps.saveDraft?.(job.historyId, job.userId, { spec: result.spec, ...outcome.parts, qa: failureReport(outcome), verification: { status: "failed", outcome: outcome.status, message: outcome.message, repairs: Math.max(0, outcome.rounds.length - 1), checkedAt: checkedAt(), security: outcome.security, journeys: outcome.journeys, browser: outcome.browser, ...(outcome.audit ? { audit: outcome.audit } : {}), evidence: evidenceOf(outcome), ...(outcome.browserShots?.length ? { browserShots: outcome.browserShots } : {}) } });
             } catch (e) {
               log.error("SAVING THE DRAFT FAILED:", job.id, e instanceof Error ? e.message : e); // the refund must still happen
             }
@@ -166,7 +169,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
           security = outcome.security;
           journeys = outcome.journeys;
           browser = outcome.browser ?? null;
-          verification = { status: "passed", outcome: outcome.status, repairs: verified.repairs, degraded: outcome.degraded, message: outcome.message, checkedAt: checkedAt(), security, journeys, browser, ...(outcome.audit ? { audit: outcome.audit } : {}) };
+          verification = { status: "passed", outcome: outcome.status, repairs: verified.repairs, degraded: outcome.degraded, message: outcome.message, checkedAt: checkedAt(), security, journeys, browser, ...(outcome.audit ? { audit: outcome.audit } : {}), evidence: evidenceOf(outcome) };
           audit = outcome.audit ?? null;
           if (security?.blocked) log.log("BUILD SECURITY GATE: not publishable", job.id, JSON.stringify(security.reasons));
         } else {

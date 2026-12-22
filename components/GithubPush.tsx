@@ -12,7 +12,8 @@ export default function GithubPush({
   onClose,
   onLocked,
 }: {
-  getFiles: () => F[];
+  /** the files to push (may wait for the build's documents) */
+  getFiles: () => F[] | Promise<F[]>;
   defaultName: string;
   onClose: () => void;
   onLocked: () => void; // free plan: open the pricing window
@@ -31,7 +32,7 @@ export default function GithubPush({
       const res = await fetch("/api/github/push", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, repoName: name, isPrivate, files: getFiles() }),
+        body: JSON.stringify({ token, repoName: name, isPrivate, files: await getFiles() }),
       });
       const raw = await res.text();
       let data: any = {};
