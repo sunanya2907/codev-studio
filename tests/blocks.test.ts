@@ -69,8 +69,9 @@ describe("blocks: which blocks a build gets", () => {
     expect(ids("A portfolio website for a photographer")).toEqual([]);
   });
   it("every shop gets payments, even when the idea never says 'pay'", () => {
-    expect(ids("A website for my bakery", false)).toEqual([]);
-    expect(ids("A website for my bakery", true)).toEqual(["payments"]);
+    expect(ids("A website for my bakery", false)).toEqual(["business-info"]); // a local business: WhatsApp, call, hours (Phase 4c)
+    expect(ids("A website for my bakery", true)).toEqual(["payments", "business-info"]);
+    expect(ids("A website for my yoga blog", true)).toEqual(["payments"]);
   });
   it("a block the code already uses stays selected (a later customization never drops it)", () => {
     const backend = applyBlockFiles("=== FILE: app/api/ping/route.ts ===\nexport {}\n", "backend", all("google-login"));
@@ -99,7 +100,23 @@ describe("blocks: files written into the project", () => {
   it("frontend: components and browser helpers only; no blocks means no change at all", () => {
     const fe = "=== FILE: app/page.tsx ===\nexport default function P() { return null; }\n";
     const paths = parseFiles(applyBlockFiles(fe, "frontend", BLOCKS), "app/page.tsx").map((f) => f.path).sort();
-    expect(paths).toEqual(["app/page.tsx", "components/FileUpload.tsx", "components/GoogleButton.tsx", "components/NotificationBell.tsx", "components/PayButton.tsx", "components/PlaceMap.tsx", "lib/maps.ts", "lib/pay-client.ts", "lib/payment-types.ts"]);
+    expect(paths).toEqual([
+      "app/page.tsx",
+      "components/BusinessJsonLd.tsx",
+      "components/ContactBar.tsx",
+      "components/FileUpload.tsx",
+      "components/GoogleButton.tsx",
+      "components/HoursTable.tsx",
+      "components/NotificationBell.tsx",
+      "components/OpenNow.tsx",
+      "components/PayButton.tsx",
+      "components/PlaceMap.tsx",
+      "components/admin/HoursEditor.tsx",
+      "lib/local-business.ts",
+      "lib/maps.ts",
+      "lib/pay-client.ts",
+      "lib/payment-types.ts",
+    ]);
     expect(applyBlockFiles(fe, "frontend", [])).toBe(fe);
   });
   it("the assembled project contains the blocks, and the Fixer may change none of them except the payment hook", () => {

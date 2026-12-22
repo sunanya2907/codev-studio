@@ -3,11 +3,15 @@
 // of that industry, the integration blocks it needs are switched on, and code checks the contract (SRS sections 5, 6 and 7) for the
 // required parts: the contract agent gets one more try with what is missing, and the page-completion pass writes missing pages.
 //
+// Phase 4c added the delivery / fleet tracking pack (on top of lib/tracking.ts), the local business pack (restaurants, bakeries,
+// repair shops ...: WhatsApp, call, hours and Google business data from the business-info block), children's data rules for schools
+// and the telemedicine rules for clinics. lib/docs/compliance.ts checks the generated code against each pack's checklist.
+//
 // Shops and clinics build on the rules that already existed (COMMERCE_CONTRACT / SHOP_RULES in lib/quality.ts, lib/healthcare.ts):
 // this adds what those do not cover (home sections, categories, reviews, the clinic's public pages ...). Pure module.
 import { BLOCKS, type Block, type BlockId } from "@/lib/blocks/catalog";
 
-export type IndustryId = "clinic" | "school" | "booking" | "shop" | "portfolio" | "saas";
+export type IndustryId = "clinic" | "school" | "booking" | "shop" | "tracking" | "portfolio" | "saas" | "local";
 export type IndustryAgent = "contract" | "frontend" | "backend" | "database";
 
 export type Industry = {
@@ -28,7 +32,7 @@ export const INDUSTRIES: readonly Industry[] = [
     id: "clinic",
     title: "Clinic / doctors",
     detect: /\b(clinic|clinics|hospital|doctors?|dental|dentist|physician|physio\w*|diagnostic|pathology|lab tests?|opd|telemedicine|telehealth|patients?)\b/i,
-    blocks: ["notifications", "maps"],
+    blocks: ["notifications", "maps", "business-info"],
     required: {
       entities: [["DoctorProfile", "Doctor"], ["AvailabilitySlot", "Availability", "Schedule"], ["Appointment"]],
       endpoints: [["/api/doctors"], ["/api/appointments"]],
@@ -36,9 +40,10 @@ export const INDUSTRIES: readonly Industry[] = [
     },
     rules: {
       contract: `
-INDUSTRY TEMPLATE: CLINIC. Besides the healthcare rules, the site has: a public list of doctors with specialty filter (/doctors) and a doctor page with the next free slots and a "Book" button (/doctors/[id]); a Service or Specialty list on the home page; the clinic's timings (SiteSetting keys clinic.hours, clinic.emergencyPhone); /admin/doctors (add, edit, deactivate doctors and their weekly availability) and /admin/appointments (filter by date, doctor and status; confirm, cancel, mark completed).`,
+INDUSTRY TEMPLATE: CLINIC. Besides the healthcare rules, the site has: a public list of doctors with specialty filter (/doctors) and a doctor page with the next free slots and a "Book" button (/doctors/[id]); a Service or Specialty list on the home page; the clinic's timings (SiteSetting keys clinic.hours, clinic.emergencyPhone); /admin/doctors (add, edit, deactivate doctors and their weekly availability) and /admin/appointments (filter by date, doctor and status; confirm, cancel, mark completed).
+India's Telemedicine Practice Guidelines (2020): every doctor has a qualification and a registration number (State Medical Council / NMC) that the doctor page, every prescription and every consultation email show; a prescription has the doctor's name, qualification and registration number, the patient's name and age, the date, each medicine with strength, dose, frequency and duration, and the advice, and the patient can print it; a VIDEO appointment records the patient's consent to a teleconsultation (consentAt) when it is booked; a prescription goes to a pharmacy only after the patient explicitly agrees.`,
       frontend: `
-INDUSTRY TEMPLATE: CLINIC. Home page sections, in order: hero with the clinic name, a one-line promise and a "Book an appointment" button (to /doctors); specialties grid; featured doctors (photo, name, specialty, experience, fee, "Book"); how it works in 3 steps (choose a doctor, pick a time, visit); timings and the map (contact.address); an emergency notice ("In an emergency call 112 or go to the nearest hospital"). Booking: choose a date, see free slots as buttons (taken slots disabled), confirm in a Modal, then go to /appointments/[id].`,
+INDUSTRY TEMPLATE: CLINIC. Home page sections, in order: hero with the clinic name, a one-line promise and a "Book an appointment" button (to /doctors); specialties grid; featured doctors (photo, name, specialty, experience, fee, "Book"); how it works in 3 steps (choose a doctor, pick a time, visit); timings and the map (contact.address); an emergency notice ("In an emergency call 112 or go to the nearest hospital"). Booking: choose a date, see free slots as buttons (taken slots disabled), confirm in a Modal, then go to /appointments/[id]. The doctor card and page show "Reg. No." with the registration number and the qualification; a prescription page is printable (a "Print / save as PDF" button calling window.print()).`,
       backend: `
 INDUSTRY TEMPLATE: CLINIC. Free slots for a doctor and date are the doctor's AvailabilitySlot rows minus appointments that are not CANCELLED; booking re-checks the slot inside the transaction and returns 409 when it was just taken. A patient can cancel their own appointment until 2 hours before it starts. Confirming, cancelling and completing notify the patient (notify(), email: true).`,
       database: `
@@ -57,13 +62,14 @@ INDUSTRY TEMPLATE: CLINIC. Appointment has a unique constraint on [doctorId, sch
     },
     rules: {
       contract: `
-INDUSTRY TEMPLATE: SCHOOL / COACHING. Entities (use these names unless the idea clearly needs others): Course (title, slug, description, durationWeeks, fee in paise, seats Int, startDate, active, imageUrl), Enrollment (userId, courseId, status PENDING|APPROVED|REJECTED|CANCELLED, createdAt; one per student per course), Notice (title, body, audience ALL|STUDENTS, publishedAt, pinned), Teacher (name, subject, bio, imageUrl) and Admission inquiries (name, phone, email, course, message, status NEW|CONTACTED|CLOSED). Pages: /courses, /courses/[id] (apply / enroll), /notices, /admissions (inquiry form), the student's /dashboard (my courses and notices), and admin pages for courses, enrollments, notices and admissions.`,
+INDUSTRY TEMPLATE: SCHOOL / COACHING. Entities (use these names unless the idea clearly needs others): Course (title, slug, description, durationWeeks, fee in paise, seats Int, startDate, active, imageUrl), Enrollment (userId, courseId, status PENDING|APPROVED|REJECTED|CANCELLED, createdAt; one per student per course), Notice (title, body, audience ALL|STUDENTS, publishedAt, pinned), Teacher (name, subject, bio, imageUrl) and Admission inquiries (name, phone, email, course, message, status NEW|CONTACTED|CLOSED). Pages: /courses, /courses/[id] (apply / enroll), /notices, /admissions (inquiry form), the student's /dashboard (my courses and notices), and admin pages for courses, enrollments, notices and admissions.
+CHILDREN'S DATA (India DPDP Act 2023 section 9, DPDP Rules 2025 rule 10): students may be under 18. The student's record (profile, enrollment or admission) has dateOfBirth and, for anyone under 18, guardianName, guardianRelation, guardianPhone, guardianEmail and guardianConsentAt: the parent or guardian ticks "I am the parent or legal guardian of this student and I agree to this data being used for admission and teaching". Section 8 says: no advertising, no third-party analytics or tracking scripts and no profiling of students.`,
       frontend: `
-INDUSTRY TEMPLATE: SCHOOL / COACHING. Home page sections, in order: hero with the institute name, results or a promise and two buttons ("Explore courses", "Admission inquiry"); highlights (years, students, results) from settings; featured courses (image, title, duration, fee, seats left); teachers; latest notices (pinned first); testimonials; the map. A course page shows seats left and an "Enroll" button that is disabled when full or already enrolled.`,
+INDUSTRY TEMPLATE: SCHOOL / COACHING. Home page sections, in order: hero with the institute name, results or a promise and two buttons ("Explore courses", "Admission inquiry"); highlights (years, students, results) from settings; featured courses (image, title, duration, fee, seats left); teachers; latest notices (pinned first); testimonials; the map. A course page shows seats left and an "Enroll" button that is disabled when full or already enrolled. Enrollment and admission forms ask for the date of birth first; for a student under 18 the guardian's name, relation, phone and email and the guardian's consent checkbox appear and are required. Never add analytics, advertising or tracking scripts.`,
       backend: `
-INDUSTRY TEMPLATE: SCHOOL / COACHING. Enrolling checks, inside a transaction, that the course is active, that seats are left (APPROVED + PENDING < seats) and that the student is not enrolled yet (409 otherwise). Admission inquiries are public (POST, rateLimit 5 per hour per ip, zod with phone and email validation) and notifyAdmins(). Approving or rejecting an enrollment notifies the student. Notices for STUDENTS are only returned to signed-in users.`,
+INDUSTRY TEMPLATE: SCHOOL / COACHING. Enrolling checks, inside a transaction, that the course is active, that seats are left (APPROVED + PENDING < seats) and that the student is not enrolled yet (409 otherwise). Admission inquiries are public (POST, rateLimit 5 per hour per ip, zod with phone and email validation) and notifyAdmins(). Approving or rejecting an enrollment notifies the student. Notices for STUDENTS are only returned to signed-in users. The server works out the age from dateOfBirth itself (never trust a flag from the browser) and answers 400 to an under-18 enrollment or admission without the guardian's details and consent, storing guardianConsentAt = now(). A student's enrollments, results and fees are returned only to that student and to admins.`,
       database: `
-INDUSTRY TEMPLATE: SCHOOL / COACHING. Enrollment has @@unique([userId, courseId]) and indexes on [courseId, status]; Notice has an index on [pinned, publishedAt].`,
+INDUSTRY TEMPLATE: SCHOOL / COACHING. Enrollment has @@unique([userId, courseId]) and indexes on [courseId, status]; Notice has an index on [pinned, publishedAt]. The student's record has dateOfBirth DateTime? and the optional guardianName, guardianRelation, guardianPhone, guardianEmail (String?) and guardianConsentAt (DateTime?).`,
     },
   },
   {
@@ -90,7 +96,7 @@ INDUSTRY TEMPLATE: BOOKINGS. Booking has indexes on [startAt], [serviceId, start
   {
     id: "shop",
     title: "Online shop",
-    detect: /\b(shop|store|e-?commerce|cart|checkout|products?|catalog(?:ue)?|boutique|grocery|kirana|marketplace|sell|selling|order online|food delivery|restaurant menu)\b/i,
+    detect: /\b(shop|store|e-?commerce|cart|checkout|products?|catalog(?:ue)?|boutique|grocery|kirana|marketplace|sell|selling|order online|food delivery)\b/i,
     blocks: ["payments", "notifications"],
     required: {
       entities: [["Product"], ["Category"], ["Order"], ["OrderItem"]],
@@ -99,13 +105,35 @@ INDUSTRY TEMPLATE: BOOKINGS. Booking has indexes on [startAt], [serviceId, start
     },
     rules: {
       contract: `
-INDUSTRY TEMPLATE: SHOP. Besides the commerce rules: Category (name, slug, imageUrl, sortOrder) with GET /api/categories and /admin/categories; product list filters (category, price range, in stock) and sort (newest, price) with search; Review (productId, userId, rating 1-5, text; one per user per product, only for a product the user received in a DELIVERED order) shown on the product page with the average rating.`,
+INDUSTRY TEMPLATE: SHOP. Besides the commerce rules: Category (name, slug, imageUrl, sortOrder) with GET /api/categories and /admin/categories; product list filters (category, price range, in stock) and sort (newest, price) with search; Review (productId, userId, rating 1-5, text; one per user per product, only for a product the user received in a DELIVERED order) shown on the product page with the average rating. India's Consumer Protection (E-Commerce) Rules 2020: section 7 also has /refund-policy (returns, refunds, exchanges, cancellations) and /shipping (areas, charges, delivery times), and the site settings include grievance.name, grievance.designation, grievance.phone and grievance.email.`,
       frontend: `
-INDUSTRY TEMPLATE: SHOP. Home page sections, in order: hero with an offer and a "Shop now" button; categories grid; featured / new products (with Add to cart); a trust strip (secure payments, delivery, easy returns, support); reviews; a footer with policies (shipping, returns, privacy, terms). Product pages show the images, price, stock, rating and reviews, and related products.`,
+INDUSTRY TEMPLATE: SHOP. Home page sections, in order: hero with an offer and a "Shop now" button; categories grid; featured / new products (with Add to cart); a trust strip (secure payments, delivery, easy returns, support); reviews; a footer with policies (shipping, returns, privacy, terms). The footer also shows the business's name, address and customer-care phone and e-mail (contact.* settings) and a "Grievance officer" block (name, designation, phone, e-mail from the grievance.* settings, edited on /admin/content). /checkout shows the subtotal, the delivery charge and the taxes before the Pay button, and links /refund-policy. Product pages show the images, price, stock, rating and reviews, and related products.`,
       backend: `
 INDUSTRY TEMPLATE: SHOP. Product lists support ?category=&q=&min=&max=&sort= with take <= 50 and a cursor or page; only active products are public. A review is accepted only from a user with a DELIVERED order containing that product (403 otherwise) and once per product (409). Status changes of an order by the admin (SHIPPED, DELIVERED, CANCELLED) notify the customer with email: true.`,
       database: `
 INDUSTRY TEMPLATE: SHOP. Category slug @unique; Product has indexes on [categoryId, active] and [active, createdAt]; Review has @@unique([productId, userId]).`,
+    },
+  },
+  {
+    id: "tracking",
+    title: "Delivery / fleet tracking",
+    // narrower than lib/tracking.ts (whose rules any idea with "tracker" gets): a "fitness tracker" is not a fleet
+    detect: /\b(fleet|vehicles?|trucks?|gps|geofenc\w*|live location|real[- ]time location|telematics|asset tracking|delivery (?:tracking|drivers?|boys?|partners?|executives?)|track (?:my |our |the )?(?:drivers?|vehicles?|trucks?|buses|deliveries|riders?|staff)|courier|dispatch\w*|ride[- ]?(?:hailing|sharing|share)|taxi|child tracker|pet tracker|live map)\b/i,
+    blocks: ["notifications"],
+    required: {
+      entities: [["Device", "Vehicle", "Tracker"], ["LocationPoint", "Location", "Position"], ["Geofence", "Zone"], ["Alert"], ["ShareLink", "TrackingLink"]],
+      endpoints: [["/api/ingest"], ["/api/live"], ["/api/devices", "/api/vehicles"], ["/api/geofences", "/api/zones"], ["/api/alerts"], ["/api/share", "/api/share-links"]],
+      pages: [["/devices", "/vehicles"], ["/devices/[id]", "/vehicles/[id]"], ["/geofences", "/zones"], ["/alerts"], ["/track"], ["/share/[token]"]],
+    },
+    rules: {
+      contract: `
+INDUSTRY TEMPLATE: DELIVERY / FLEET TRACKING. Besides the tracking rules: ShareLink (deviceId, tokenHash @unique, label, expiresAt, revokedAt, createdById, createdAt) lets the owner send a customer a link that shows ONE device live until it expires (at most 24 hours) or is revoked: POST /api/share (owner of the device; returns the plain link once), GET /api/share/[token] (public: only that device's name, last position, speed and lastSeenAt while the link is valid), DELETE /api/share/[id] (revoke), and the public page /share/[token]. Field staff have the role DRIVER and see only their own device and /track. Section 8 states the location retention (points older than 90 days are deleted) and that location is collected only while sharing is switched on.`,
+      frontend: `
+INDUSTRY TEMPLATE: DELIVERY / FLEET TRACKING. "/" is a full-height LiveMap with a side list of devices (status chip MOVING / IDLE / OFFLINE, speed, battery, "last seen 3 min ago") and the number of open alerts; choosing a device centres the map on it. /devices/[id] has "Share live location" (1, 4 or 24 hours; copy the link or send it on WhatsApp with https://wa.me/?text=<encoded link>) and the list of active links with Revoke. /share/[token] is public and minimal: the map of that one device, its name, "Updated 12 s ago", polling every 5 seconds, and a clear "This link has expired" page. /track (the phone as the tracker) has one big Start / Stop sharing button, says that the location is sent only while sharing is on, and shows a visible "Sharing your location" bar while it is.`,
+      backend: `
+INDUSTRY TEMPLATE: DELIVERY / FLEET TRACKING. Share links: newToken(), store only hashToken(token), look links up by the hash, expiresAt at most 24 hours ahead, never show a token again after it was created. GET /api/share/[token] has rateLimit 60 per minute per ip, answers 404 for unknown, expired or revoked links, and returns no owner data and no history. Every device, history, geofence and alert route checks that the device belongs to the signed-in user (404 otherwise); a DRIVER sees only the device assigned to them. POST /api/admin/cleanup (ADMIN) deletes LocationPoint rows older than 90 days and returns how many.`,
+      database: `
+INDUSTRY TEMPLATE: DELIVERY / FLEET TRACKING. ShareLink has tokenHash @unique and an index on [deviceId, expiresAt]; LocationPoint keeps its index on [deviceId, recordedAt] and gets one on [recordedAt] for the cleanup.`,
     },
   },
   {
@@ -150,6 +178,27 @@ INDUSTRY TEMPLATE: SAAS DASHBOARD. EVERY query of a workspace resource checks me
 INDUSTRY TEMPLATE: SAAS DASHBOARD. Membership @@unique([userId, workspaceId]); Workspace slug @unique; Invitation tokenHash @unique; every resource table has workspaceId with an index; ActivityLog has an index on [workspaceId, createdAt].`,
     },
   },
+  {
+    id: "local",
+    title: "Local business (restaurant, café, bakery, repair, tailor, home services)",
+    detect: /\b(local business|small business|restaurants?|caf[eé]s?|coffee shop|bakery|bakeries|cake shop|sweet shop|mithai|dhaba|tiffin|caterers?|catering|cloud kitchen|food stall|tea stall|juice (?:bar|shop|centre|center)|tailor\w*|laundry|dry clean\w*|plumb(?:er|ers|ing)|electricians?|carpenters?|repair\w*|mechanic|garage|car wash|pest control|florist|optician|printing shop|xerox|travel agency|tour operator|packers and movers|ac service)\b/i,
+    blocks: ["notifications", "maps", "business-info"],
+    required: {
+      entities: [["MenuItem", "Service", "Item", "PriceItem"], ["Enquiry", "Inquiry", "ContactMessage", "Lead"]],
+      endpoints: [["/api/menu", "/api/services", "/api/items"], ["/api/enquiries", "/api/inquiries", "/api/contact"]],
+      pages: [["/menu", "/services", "/price-list"], ["/gallery", "/photos"], ["/contact"], ["/admin/menu", "/admin/services", "/admin/items"], ["/admin/enquiries", "/admin/inquiries", "/admin/messages"], ["/admin/content"]],
+    },
+    rules: {
+      contract: `
+INDUSTRY TEMPLATE: LOCAL BUSINESS. Visitors come to call, message on WhatsApp, visit or send an enquiry, so visitors need no account and there is no cart unless the idea asks for online orders. Entities (use these names unless the idea clearly needs others): MenuItem for food businesses or Service for the others (name, description, price in paise Int? where null means "price on request", categoryId, isVeg Boolean? and allergens String? for food, imageUrl, available, sortOrder), Category (name, sortOrder), Enquiry (name, phone, message, preferredContact WHATSAPP|CALL|EMAIL, status NEW|CONTACTED|CLOSED, createdAt), GalleryImage (imageUrl, caption, sortOrder) and Testimonial (name, quote, rating 1-5, published). Pages: "/", /menu (or /services), /gallery, /contact (hours, map, enquiry form), /privacy, /admin/menu (or /admin/services), /admin/enquiries, /admin/content (business details and weekly hours), /admin/gallery.`,
+      frontend: `
+INDUSTRY TEMPLATE: LOCAL BUSINESS. Home page sections, in order: hero with the business name, "Open now", a one-line promise and the WhatsApp and Call buttons; three short reasons to choose them; the menu or services by category with prices (food: a green veg or red non-veg mark on each item); the gallery; testimonials with a "Review us on Google" link; the opening hours next to the map and "Get directions"; the enquiry form. /menu (or /services) groups items by category with a jump bar of categories, shows "Price on request" when there is no price and marks unavailable items; food menus say "Ask us about allergens" and show an item's allergens when set. Prices use Intl.NumberFormat with the site's currency (₹ by default, no decimals). The enquiry form links to /privacy and says the business will reply by WhatsApp, call or email.`,
+      backend: `
+INDUSTRY TEMPLATE: LOCAL BUSINESS. GET /api/menu (or /api/services) is public and returns only available items grouped by category, in sortOrder. POST /api/enquiries is public: zod (name 2 to 80 characters, phone 10 to 15 digits, message up to 1000, preferredContact), rateLimit 5 per hour per ip, a hidden honeypot field that must stay empty, store it as NEW, then notifyAdmins(). Admin routes manage categories, items, gallery images, testimonials and enquiries (status changes); only published testimonials are public.`,
+      database: `
+INDUSTRY TEMPLATE: LOCAL BUSINESS. MenuItem / Service has an index on [categoryId, available, sortOrder]; Enquiry has an index on [status, createdAt].`,
+    },
+  },
 ];
 
 const byId = new Map(INDUSTRIES.map((i) => [i.id, i]));
@@ -157,8 +206,12 @@ export const industryById = (id: IndustryId): Industry => byId.get(id)!;
 
 /** The industry of an idea: the first that matches, in the order above (a clinic that books appointments is a clinic). */
 export function pickIndustry(idea: string): Industry | null {
-  return INDUSTRIES.find((i) => i.detect.test(idea)) ?? null;
+  const first = INDUSTRIES.find((i) => i.detect.test(idea)) ?? null;
+  // "a tailoring shop", "a sweet shop": the word shop alone is a local business; selling online is a shop
+  if (first?.id === "shop" && byId.get("local")!.detect.test(idea) && !SELLS_ONLINE.test(idea)) return byId.get("local")!;
+  return first;
 }
+const SELLS_ONLINE = /\b(cart|checkout|e-?commerce|order(?:s|ing)? online|online (?:store|shop|orders?)|sell\w*|products?|catalog(?:ue)?|delivery|marketplace|buy)\b/i;
 
 /** The blocks a build gets: those selected for it plus those its industry always needs (same order as BLOCKS). */
 export function withIndustryBlocks(blocks: readonly Block[], industry: Industry | null): Block[] {

@@ -1,15 +1,16 @@
 import "server-only";
 // Doctor / clinic / patient apps: extra rules for the agents (see lib/agents.ts).
 // Combined with lib/tracking.ts when the idea also needs GPS (home visits, ambulance, nearby doctors).
+// "appointment" alone is no medical word: a salon or a consultant books appointments too (they get the bookings template).
 
 const HEALTH_RE =
-  /\b(doctor|doctors|clinic|hospital|patient|patients|appointment|appointments|telemedicine|telehealth|medical|healthcare|health care|pharmacy|ambulance|nurse|physician|dentist|diagnostic|opd|ehr|prescription)\b/i;
+  /\b(doctor|doctors|clinic|hospital|patient|patients|telemedicine|telehealth|medical|healthcare|health care|pharmacy|ambulance|nurse|physician|dentist|diagnostic|opd|ehr|prescription)\b/i;
 
 export const isHealthcareIdea = (idea: string) => HEALTH_RE.test(idea);
 
 const CORE = `
 HEALTHCARE RULES (this is a doctor / patient app; it handles sensitive personal data):
-Entities: User with role PATIENT | DOCTOR | ADMIN; DoctorProfile (userId, specialty, licenseNumber, bio, clinicName, clinicAddress, consultationFee, languages, verified, acceptsHomeVisits); AvailabilitySlot (doctorId, weekday, startMinute, endMinute); Appointment (patientId, doctorId, type CLINIC | HOME_VISIT | VIDEO, status REQUESTED | CONFIRMED | IN_PROGRESS | COMPLETED | CANCELLED | NO_SHOW, scheduledAt, reason, patientAddress for home visits, meetingUrl for video, notes visible to the doctor only); Prescription (appointmentId, medicines JSON, advice, issuedAt); Review (appointmentId, rating 1-5, comment); AuditLog (actorId, action, entity, entityId, createdAt).
+Entities: User with role PATIENT | DOCTOR | ADMIN; DoctorProfile (userId, specialty, qualification, licenseNumber = the State Medical Council / NMC registration number shown on the doctor's page and every prescription, bio, clinicName, clinicAddress, consultationFee, languages, verified, acceptsHomeVisits); AvailabilitySlot (doctorId, weekday, startMinute, endMinute); Appointment (patientId, doctorId, type CLINIC | HOME_VISIT | VIDEO, status REQUESTED | CONFIRMED | IN_PROGRESS | COMPLETED | CANCELLED | NO_SHOW, scheduledAt, reason, patientAddress for home visits, meetingUrl for video, notes visible to the doctor only); Prescription (appointmentId, medicines JSON with name, strength, dose, frequency and duration, advice, issuedAt; printed with the doctor's name, qualification and registration number and the patient's name and age, as India's Telemedicine Practice Guidelines ask); Review (appointmentId, rating 1-5, comment); AuditLog (actorId, action, entity, entityId, createdAt).
 Flows and pages: patient registers, searches doctors by specialty / location / availability, books a slot (no double booking: check in a transaction), sees upcoming and past appointments, cancels, reads prescriptions, leaves a review. Doctor sets availability, accepts / declines requests, starts and completes a visit, writes a prescription. Admin verifies doctors. Video visits only store a meeting link (no video engine). Payments are out of scope (show the fee only).
 Safety and privacy (must appear in the SRS and the code): patients can read only their own records and doctors only their own patients' records for appointments they hold; every read or write of prescriptions or notes writes an AuditLog row; show a clear notice "This app does not give medical advice. In an emergency call your local emergency number."; a consent checkbox at registration; no diagnosis or AI medical advice features; never put medical details in URLs, logs or error messages; a way to export and delete my data; mention the applicable laws (e.g. India DPDP Act, HIPAA, GDPR) as a compliance checklist item rather than claiming compliance.`;
 

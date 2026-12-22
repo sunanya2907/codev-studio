@@ -11,7 +11,7 @@
 // in the browser without shipping every block to the editor.
 import { parseFiles } from "@/lib/files";
 
-export type BlockId = "payments" | "notifications" | "uploads" | "maps" | "google-login";
+export type BlockId = "payments" | "notifications" | "uploads" | "maps" | "business-info" | "google-login";
 export type BlockAgent = "contract" | "frontend" | "backend" | "database";
 export type BlockEnv = { name: string; about: string; required?: boolean };
 
@@ -226,6 +226,40 @@ MAP (provided by code, do NOT write components/PlaceMap.tsx or lib/maps.ts, neve
 
 The contact page shows a map and a "Get directions" button (\`components/PlaceMap.tsx\`). Enter the address on /admin/content; add the
 latitude and longitude for an exact pin (right-click the place in Google Maps to copy them). No API key is needed.`,
+  },
+  {
+    id: "business-info",
+    title: "WhatsApp, call, opening hours and Google business data",
+    detect: /\b(whats ?app|opening hours|business hours|open now|timings|google (?:business|my business|listing)|local business|small business|restaurants?|caf[eé]s?|coffee shop|bakery|bakeries|cake shop|sweet shop|mithai|dhaba|tiffin|caterers?|catering|cloud kitchen|tailor\w*|laundry|dry clean\w*|plumb(?:er|ers|ing)|electricians?|carpenters?|repair (?:shop|services?)|mechanic|garage|car wash|pest control|florist|optician)\b/i,
+    frontend: ["lib/local-business.ts", "components/OpenNow.tsx", "components/HoursTable.tsx", "components/ContactBar.tsx", "components/BusinessJsonLd.tsx", "components/admin/HoursEditor.tsx"],
+    backend: [],
+    replaceable: [],
+    models: "",
+    userFields: [],
+    rules: {
+      contract: `
+WHATSAPP, CALL, OPENING HOURS AND GOOGLE BUSINESS DATA ARE PROVIDED BY CODE, from site settings (no endpoints of their own, do not put them in section 6): contact.phone, contact.whatsapp (if it differs from the phone), contact.address, contact.lat, contact.lng, business.hours (the weekly opening hours), business.type (the kind of business for Google, e.g. Restaurant, Bakery, BeautySalon, Plumber), business.priceRange (e.g. ₹₹), business.reviewUrl (the business's "Write a review" link on Google) and, for food businesses, business.fssai (the FSSAI licence or registration number). All of them are edited on /admin/content.`,
+      frontend: `
+WHATSAPP, CALL, OPENING HOURS AND GOOGLE BUSINESS DATA (provided by code, do NOT write lib/local-business.ts, components/OpenNow.tsx, components/HoursTable.tsx, components/ContactBar.tsx, components/BusinessJsonLd.tsx or components/admin/HoursEditor.tsx). With s = the settings of GET /api/settings:
+- every public page (not the admin pages) renders once, at the end: import ContactBar from "@/components/ContactBar"; <ContactBar phone={s["contact.phone"]} whatsapp={s["contact.whatsapp"]} address={s["contact.address"]} lat={s["contact.lat"]} lng={s["contact.lng"]} /> (Call, WhatsApp and Directions at the bottom of the phone screen; it hides what is not set). Put it in the shared public layout or footer component when the site has one.
+- the home hero shows import OpenNow from "@/components/OpenNow"; <OpenNow hours={s["business.hours"]} /> next to the name, and buttons built with import { whatsappUrl, telUrl, directionsLink } from "@/lib/local-business": "Chat on WhatsApp" (href={whatsappUrl(s["contact.whatsapp"] || s["contact.phone"], "Hi, I found you on your website.")}, target="_blank" rel="noopener noreferrer") and "Call now" (href={telUrl(s["contact.phone"])}); leave out a button whose link is "".
+- the home page and the contact page show import HoursTable from "@/components/HoursTable"; <HoursTable hours={s["business.hours"]} />.
+- the home page renders import BusinessJsonLd from "@/components/BusinessJsonLd"; <BusinessJsonLd name={s["site.name"]} type={s["business.type"]} phone={s["contact.phone"]} address={s["contact.address"]} lat={s["contact.lat"]} lng={s["contact.lng"]} hours={s["business.hours"]} priceRange={s["business.priceRange"]} image={s["hero.image"]} url={process.env.NEXT_PUBLIC_APP_URL} />.
+- a "Review us on Google" link (target="_blank" rel="noopener noreferrer") when s["business.reviewUrl"] starts with "https://"; for food businesses the footer shows "FSSAI Lic. No. " + s["business.fssai"] when it is set.
+- /admin/content edits contact.whatsapp, business.type (a labelled select of BUSINESS_TYPES from "@/lib/local-business", label "Kind of business"), business.priceRange, business.reviewUrl, business.fssai and the weekly hours with import HoursEditor from "@/components/admin/HoursEditor"; <HoursEditor value={form["business.hours"] ?? ""} onChange={(v) => setForm({ ...form, "business.hours": v })} />.`,
+      backend: `
+WHATSAPP, CALL, OPENING HOURS (provided by code in the browser): PUT /api/admin/settings must accept the keys contact.whatsapp, business.hours (JSON text), business.type, business.priceRange, business.reviewUrl and business.fssai like every other key, and GET /api/settings returns them.`,
+      database: "",
+    },
+    env: [],
+    setup: `## WhatsApp, call and opening hours
+
+The site shows Call, WhatsApp and Directions buttons (a bar at the bottom of the screen on phones), "Open now" and the weekly
+opening hours, and tells Google your name, address, phone and hours (schema.org data on the home page). Fill them in on
+/admin/content: phone, WhatsApp number (if different), address, opening hours, the kind of business and your Google review link.
+Hours are in India time. Set NEXT_PUBLIC_APP_URL to the site's address so Google gets the right link.
+
+Food businesses: enter your FSSAI licence or registration number so it is shown in the footer.`,
   },
   {
     id: "google-login",

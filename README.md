@@ -237,22 +237,41 @@ credit; customize "use the forest theme" -> the whole site turns green.
 
 ## Industry templates (Phase 3)
 
-For six kinds of website, every build follows a template of what a complete site of that kind has (`lib/industries.ts`):
+For eight kinds of website, every build follows a template of what a complete site of that kind has (`lib/industries.ts`):
 
 | Template | Picked for | Always gets |
 | --- | --- | --- |
 | Clinic | clinic, hospital, doctor, dentist, diagnostics ... | doctors with specialties, availability, appointment booking without double booking, the clinic's map and timings |
 | School / coaching | school, college, coaching, courses, admissions ... | courses with seats, enrolment with a capacity check, notices, admission inquiries, teachers |
 | Bookings | salon, spa, yoga or gym classes, turf, consultations, rentals ... | services with duration and price, business hours, free-time search, bookings without overlaps, optional advance payment |
-| Shop | shop, store, products, cart, grocery ... | categories, filters and search, reviews from real buyers, order status updates |
+| Shop | shop, store, products, cart, grocery ... | categories, filters and search, reviews from real buyers, order status updates, refund and shipping pages, a grievance officer block, the price break-up at checkout |
+| Delivery / fleet tracking (4c) | fleet, vehicles, trucks, GPS, courier, delivery drivers, geofences ... | live map, devices with hashed keys, route history, geofence and speed alerts, a phone tracker page, time-limited share links for customers, location retention |
 | Portfolio | portfolio, photographer, designer, agency ... | projects with galleries, testimonials, services, a protected contact form |
 | SaaS dashboard | SaaS, CRM, project or task management, inventory management ... | workspaces, team roles and invitations, strict per-team data separation, activity log, dashboard charts |
+| Local business (4c) | restaurant, café, bakery, sweet shop, tiffin, tailor, repair, plumber, electrician, laundry ... | menu or price list by category (veg / non-veg marks for food), gallery, testimonials, a protected enquiry form, WhatsApp / call / directions, "Open now", weekly hours, Google business data |
 
 Each template gives every agent the standard data model, API, pages, home-page sections and business rules, switches on the
 integration blocks it needs (for example maps and notifications for a clinic), and is checked by code: when the contract misses a
 required entity, endpoint or page, the contract agent gets one more try naming exactly what is missing (paid builds), and missing
 pages are written by the page-completion pass. Customizations keep the template's rules. Shops and clinics build on the existing
-commerce and healthcare rules. An idea that fits none of the six is built as before.
+commerce and healthcare rules. An idea that fits none of them is built as before.
+
+### Industry packs (Phase 4c)
+
+- **Local business pack** and the **business-info block** (`blocks/business-info/`, written by code, never by the AI): a Call /
+  WhatsApp / Directions bar at the bottom of the phone screen, "Open now · closes 9:00 pm" in India time (late nights past midnight
+  work), the weekly hours with an admin editor, and schema.org business data (escaped so no setting can break the page) so Google
+  search and Maps show the name, address, phone and hours. Clinics get the block too. "A tailoring shop" is a local business; a shop
+  that sells online (cart, checkout, products, delivery) stays a shop.
+- **Delivery / fleet tracking pack** on top of the GPS rules: required devices, live map, history, geofences, alerts, the phone
+  tracker and share links (hashed, at most 24 hours, one device, revocable). A "fitness tracker" is not a fleet.
+- **Schools:** children's data under India's DPDP Act (section 9) and DPDP Rules 2025 (rule 10): date of birth, the guardian's
+  details and consent for students under 18, checked by the server, and no analytics or advertising scripts.
+- **Clinics:** India's Telemedicine Practice Guidelines 2020: the doctor's qualification and registration number on the doctor's
+  page and every prescription, consent for video consultations, prescriptions to a pharmacy only with the patient's consent.
+- "Appointment" alone no longer makes an idea medical: salons and consultants get the bookings template without doctor / patient
+  rules.
+- **`docs/COMPLIANCE.md`**: the legal checklist of the site's kind of business (see Project documents).
 
 ## Accessibility, SEO and page speed (Phase 3)
 
@@ -331,6 +350,7 @@ written by the AI (`lib/docs/`):
 | `docs/DIAGRAMS.md` | Site map, data model (ER), API map and the tested user journeys, as Mermaid (GitHub draws them). |
 | `docs/TEST_REPORT.md` | Each sandbox step with its time, every page and endpoint that was opened, every user journey and browser check with its evidence, accessibility / SEO / page weight, repair rounds, and what was **not** tested. |
 | `docs/SECURITY_REPORT.md` | The security gate's decision and reasons, anonymous attack probes and logged-in attacks with their evidence, the dependency audit, the secrets scan, the protections found in the code (middleware, session, headers, rate limits) and who may call each endpoint. |
+| `docs/COMPLIANCE.md` | The legal checklist of the site's kind of business, each item checked by code against the files: personal data (DPDP Act 2023 / Rules 2025) for every site, and when they apply children's data, healthcare (Telemedicine Practice Guidelines), selling online (Consumer Protection (E-Commerce) Rules 2020), food (FSSAI) and location tracking. Each item is ✅ Done (the file is named), ❌ Missing (with what to add) or 👀 Check yourself. It says plainly that it is a checklist, not legal advice or a certificate. |
 | `docs/README.md` | An overview. |
 
 They are part of the ZIP, the GitHub push and every deploy. They are also shown on **`/documents/<build>`** (the "Documents"

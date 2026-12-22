@@ -35,6 +35,7 @@ const TITLES: Record<string, string> = {
   "docs/DIAGRAMS.md": "Diagrams",
   "docs/TEST_REPORT.md": "Test report",
   "docs/SECURITY_REPORT.md": "Security report",
+  "docs/COMPLIANCE.md": "Compliance checklist",
 };
 
 /** **bold**, `code`, [text](link). Links to another document switch the tab; outside links open in a new tab. */

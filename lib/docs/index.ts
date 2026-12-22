@@ -1,5 +1,5 @@
 // The project's documents (Phase 4b), built by code from its files and its build check: docs/SRS.md, docs/DIAGRAMS.md,
-// docs/TEST_REPORT.md, docs/SECURITY_REPORT.md and docs/README.md. They go into the ZIP, the GitHub push and every deploy, and the
+// docs/TEST_REPORT.md, docs/SECURITY_REPORT.md, docs/COMPLIANCE.md (Phase 4c) and docs/README.md. They go into the ZIP, the GitHub push and every deploy, and the
 // studio shows them on /documents/<build>. Pure (no database, no network).
 import type { VerificationRecord } from "@/lib/build/job-runner";
 import type { GenFile } from "@/lib/files";
@@ -9,8 +9,9 @@ import { inventory } from "@/lib/docs/inventory";
 import { table } from "@/lib/docs/md";
 import { securityReportMarkdown, testReportMarkdown } from "@/lib/docs/reports";
 import { srsMarkdown, verdictLine } from "@/lib/docs/srs";
+import { complianceMarkdown } from "@/lib/docs/compliance";
 
-export const DOC_FILES = ["docs/README.md", "docs/SRS.md", "docs/DIAGRAMS.md", "docs/TEST_REPORT.md", "docs/SECURITY_REPORT.md"] as const;
+export const DOC_FILES = ["docs/README.md", "docs/SRS.md", "docs/DIAGRAMS.md", "docs/TEST_REPORT.md", "docs/SECURITY_REPORT.md", "docs/COMPLIANCE.md"] as const;
 
 /** The saved verification text (JSON), without screenshots; null when missing or broken. */
 export function parseVerification(raw: string | null | undefined): VerificationRecord | null {
@@ -40,6 +41,7 @@ export function projectDocs(o: { buildId: string; appName: string; idea: string;
       ["[DIAGRAMS.md](DIAGRAMS.md)", "Site map, data model, API map, tested user journeys"],
       ["[TEST_REPORT.md](TEST_REPORT.md)", "Every build step, journey and browser check with its result, repair rounds, what was not tested"],
       ["[SECURITY_REPORT.md](SECURITY_REPORT.md)", "Attack probes with evidence, dependency audit, secrets scan, protections in the code"],
+      ["[COMPLIANCE.md](COMPLIANCE.md)", "The legal checklist of this kind of business (privacy, children, health, selling online, food, location), checked against the code"],
     ]),
     "",
     "These documents describe the build as it was checked. If you change the code yourself, they no longer prove it: run the checks again (`npm run test:journeys`, `npm audit`).",
@@ -51,6 +53,7 @@ export function projectDocs(o: { buildId: string; appName: string; idea: string;
     { path: "docs/DIAGRAMS.md", content: diagramsMarkdown(o.appName, inv, v?.journeys) },
     { path: "docs/TEST_REPORT.md", content: testReportMarkdown({ appName: o.appName, buildId: o.buildId, verification: v, files: o.files }) },
     { path: "docs/SECURITY_REPORT.md", content: securityReportMarkdown({ appName: o.appName, buildId: o.buildId, verification: v, files: o.files, inv }) },
+    { path: "docs/COMPLIANCE.md", content: complianceMarkdown({ appName: o.appName, buildId: o.buildId, idea: o.idea, files: o.files, inv, verification: v }) },
   ];
 }
 

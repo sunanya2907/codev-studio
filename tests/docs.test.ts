@@ -109,7 +109,7 @@ async function verifiedShop(reportName = "journeys-shop") {
 }
 
 describe("the documents of a verified build", () => {
-  it("five documents: an overview, the SRS, diagrams, test and security reports", async () => {
+  it("six documents: an overview, the SRS, diagrams, test and security reports, the compliance checklist", async () => {
     const { row } = await verifiedShop();
     const docs = documentsOfBuild(row);
     expect(docs.map((d) => d.path)).toEqual([...DOC_FILES]);
@@ -132,6 +132,7 @@ describe("the documents of a verified build", () => {
     expect(sec).toContain("✅ passed: nothing blocks publishing");
     expect(sec).toMatch(/Requests from other sites that change data are refused \(middleware\) \| yes/);
     expect(get("docs/DIAGRAMS.md").match(/```mermaid/g)).toHaveLength(4);
+    if (process.env.SHOW_COMPLIANCE) (await import("node:fs")).writeFileSync(process.env.SHOW_COMPLIANCE, get("docs/COMPLIANCE.md"));
   }, 60_000);
 
   it("a page the sandbox opened counts as proof for that page", async () => {

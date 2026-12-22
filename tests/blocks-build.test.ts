@@ -79,6 +79,34 @@ export default function Contact() {
   return <main><PlaceMap address={s["contact.address"]} lat={s["contact.lat"]} lng={s["contact.lng"]} label={s["site.name"]} /></main>;
 }
 
+=== FILE: app/visit/page.tsx ===
+"use client";
+import { useEffect, useState } from "react";
+import OpenNow from "@/components/OpenNow";
+import HoursTable from "@/components/HoursTable";
+import ContactBar from "@/components/ContactBar";
+import BusinessJsonLd from "@/components/BusinessJsonLd";
+import HoursEditor from "@/components/admin/HoursEditor";
+import { BUSINESS_TYPES, telUrl, whatsappUrl } from "@/lib/local-business";
+export default function Visit() {
+  const [s, setS] = useState<Record<string, string>>({});
+  const [form, setForm] = useState<Record<string, string>>({});
+  useEffect(() => { fetch("/api/settings").then((r) => r.json()).then((d) => setS(d.settings ?? {})).catch(() => {}); }, []);
+  const chat = whatsappUrl(s["contact.whatsapp"] || s["contact.phone"], "Hi, I found you on your website.");
+  return (
+    <main>
+      <OpenNow hours={s["business.hours"]} />
+      {chat && <a href={chat} target="_blank" rel="noopener noreferrer">Chat on WhatsApp</a>}
+      {telUrl(s["contact.phone"]) && <a href={telUrl(s["contact.phone"])}>Call now</a>}
+      <HoursTable hours={s["business.hours"]} />
+      <BusinessJsonLd name={s["site.name"]} type={s["business.type"]} phone={s["contact.phone"]} address={s["contact.address"]} lat={s["contact.lat"]} lng={s["contact.lng"]} hours={s["business.hours"]} priceRange={s["business.priceRange"]} image={s["hero.image"]} url={process.env.NEXT_PUBLIC_APP_URL} />
+      <label htmlFor="btype">Kind of business</label><select id="btype" value={form["business.type"] ?? "LocalBusiness"} onChange={(e) => setForm({ ...form, "business.type": e.target.value })}>{BUSINESS_TYPES.map((t) => <option key={t}>{t}</option>)}</select>
+      <HoursEditor value={form["business.hours"] ?? ""} onChange={(v) => setForm({ ...form, "business.hours": v })} />
+      <ContactBar phone={s["contact.phone"]} whatsapp={s["contact.whatsapp"]} address={s["contact.address"]} lat={s["contact.lat"]} lng={s["contact.lng"]} />
+    </main>
+  );
+}
+
 === FILE: app/orders/[id]/page.tsx ===
 "use client";
 import { useCallback, useEffect, useState } from "react";

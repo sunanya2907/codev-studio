@@ -57,7 +57,7 @@ describe("which template an idea gets", () => {
     expect(industryRules("backend", null)).toBe("");
   });
   it("templates switch on the integration blocks they need, without duplicates and in the catalogue's order", () => {
-    expect(blockIds(withIndustryBlocks([], industryById("clinic")))).toEqual(["notifications", "maps"]);
+    expect(blockIds(withIndustryBlocks([], industryById("clinic")))).toEqual(["notifications", "maps", "business-info"]);
     expect(blockIds(withIndustryBlocks([blockById("google-login"), blockById("notifications")], industryById("booking")))).toEqual(["payments", "notifications", "maps", "google-login"]);
     expect(withIndustryBlocks(BLOCKS, null)).toEqual([...BLOCKS]);
   });
