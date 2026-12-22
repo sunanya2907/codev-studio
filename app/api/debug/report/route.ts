@@ -2,31 +2,20 @@ import { NextResponse } from "next/server";
 import { readTextBody } from "@/lib/body-limit";
 import { auth } from "@/auth";
 import { reportError } from "@/lib/debug-agent";
+import { clientIpOf, rateLimitAll } from "@/lib/rate-limit";
 
 // Receives browser errors from lib/debug-client.ts. Open to anonymous visitors (errors can
 // happen before login) so it is size-limited and rate-limited.
 export const maxDuration = 10;
 
-const hits = new Map<string, { n: number; reset: number }>();
-let globalHits = { n: 0, reset: 0 };
-
-function limited(ip: string): boolean {
-  const now = Date.now();
-  if (now > globalHits.reset) globalHits = { n: 0, reset: now + 60_000 };
-  if (++globalHits.n > 200) return true;
-  const h = hits.get(ip);
-  if (!h || now > h.reset) {
-    if (hits.size > 2000) hits.clear();
-    hits.set(ip, { n: 1, reset: now + 60_000 });
-    return false;
-  }
-  return ++h.n > 20;
-}
-
 export async function POST(req: Request) {
   try {
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-    if (limited(ip)) return NextResponse.json({ ok: false }, { status: 429 });
+    // shared by every server copy (lib/rate-limit.ts): 20 reports a minute per address, 200 from everyone
+    const lim = await rateLimitAll([
+      [`debugreport:ip:${clientIpOf(req.headers)}`, { max: 20, windowMs: 60_000 }],
+      ["debugreport:all", { max: 200, windowMs: 60_000 }],
+    ]);
+    if (!lim.ok) return NextResponse.json({ ok: false }, { status: 429, headers: { "Retry-After": String(lim.retryAfterSec) } });
 
     const raw = await readTextBody(req);
     if (raw.length > 20_000) return NextResponse.json({ ok: false }, { status: 413 });

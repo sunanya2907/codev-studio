@@ -335,6 +335,13 @@ the kit shows the .env block and the docker compose steps.
   same moment is never undone.
 - **Admins**: with `ADMIN_EMAILS` empty, only a local `npm run dev` treats signed-in people as admins. Every deployment
   (production, preview, test) needs `ADMIN_EMAILS`.
+- **Payments**: the studio's own Stripe and Razorpay webhooks accept only correctly signed events (Stripe: not older than
+  5 minutes). The Razorpay return check grants only what Razorpay's own copy of the order says, and only to its owner. All of
+  this is tested in `tests/security-5d.test.ts`.
+- **Logs without secrets** (`lib/redact.ts`): before an error or a provider message is stored, keys and tokens are replaced and
+  e-mail addresses are hidden. This covers payment, AI, GitHub, Neon, Render, Heroku, DigitalOcean, AWS and e-mail provider keys,
+  JWTs, database URLs with passwords, private keys, and Build_Core trial tokens.
+- **Browser error reports** (`/api/debug/report`): 20 a minute per address and 200 a minute in total, across all servers.
 - **GitHub tokens**: the studio suggests a fine-grained token (All repositories; Administration and Contents: Read and write;
   7-day expiry). A classic `repo` token still works.
 

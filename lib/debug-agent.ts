@@ -13,6 +13,7 @@ import path from "node:path";
 import { db } from "@/lib/db";
 import { aiConfigured, generateText } from "@/lib/ai";
 import { sendErrorAlert } from "@/lib/error-alerts";
+import { redact } from "@/lib/redact";
 
 export type ErrorSource = "server" | "client";
 export type ErrorContext = { source: ErrorSource; route?: string; method?: string; userId?: string };
@@ -34,18 +35,8 @@ const state: AgentState = (g.__debugAgent ??= { running: false, loopStarted: fal
 // ---- helpers ------------------------------------------------------------------------------
 
 /** Removes secrets and personal data before anything is stored or sent to an AI provider. */
-export function redact(text: string): string {
-  return text
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:[^\s@/]+@[^\s'"]+/gi, "[redacted-url]")
-    .replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, "[redacted-jwt]")
-    .replace(/\b(sk|rk|pk)_(live|test)_[A-Za-z0-9]{8,}/g, "[redacted-key]")
-    .replace(/\b(whsec|rzp_live|rzp_test)_[A-Za-z0-9]{6,}/g, "[redacted-key]")
-    .replace(/\bsk-[A-Za-z0-9_-]{16,}/g, "[redacted-key]")
-    .replace(/\bAIza[0-9A-Za-z_-]{20,}/g, "[redacted-key]")
-    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]{12,}/gi, "Bearer [redacted]")
-    .replace(/((?:pass(?:word)?|secret|token|api[_-]?key|authorization|cookie)["']?\s*[:=]\s*["']?)[^\s"',;}]{4,}/gi, "$1[redacted]")
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]");
-}
+// Secrets and e-mail addresses are taken out before anything is stored (lib/redact.ts).
+export { redact };
 
 function describe(err: unknown): { message: string; stack: string } {
   if (err instanceof Error) return { message: err.message || err.name, stack: err.stack || "" };

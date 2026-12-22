@@ -1,4 +1,5 @@
 import "server-only";
+import { redact } from "@/lib/redact";
 // Activity tracking for the admin dashboard (/admin).
 //
 //   clientInfo()      who is calling: IP, country / region / city (from the hosting provider's headers), device
@@ -184,7 +185,7 @@ export async function logAiCall(d: {
         model: clip(d.model, 80) || "unknown",
         ok: d.ok,
         ms: Math.max(0, Math.round(d.ms)),
-        error: clip(d.error, 600),
+        error: clip(d.error ? redact(d.error) : d.error, 600), // a provider error can quote what it was sent
         tokensIn: Math.max(0, Math.round(d.tokensIn || 0)),
         tokensOut: Math.max(0, Math.round(d.tokensOut || 0)),
         historyId: clip(d.historyId, 40),
