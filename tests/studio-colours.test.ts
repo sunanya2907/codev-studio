@@ -74,6 +74,17 @@ describe("studio colours", () => {
     expect(glows).toEqual([]);
   });
 
+  it("has a full-width header on the home page, while the sections below keep their width", () => {
+    const landing = fs.readFileSync(path.join(root, "components/Landing.tsx"), "utf8");
+    const inner = /<header\b[^>]*>\s*<div className="([^"]*)"/.exec(landing)?.[1];
+    expect(inner, "the header's inner div").toBeDefined();
+    const classes = (inner ?? "").split(/\s+/);
+    expect(classes).toContain("w-full");
+    expect(classes).toContain("lg:px-16");
+    expect(inner).not.toContain("max-w-6xl");
+    expect(landing).toMatch(/<section className="[^"]*\bmx-auto\b[^"]*\bmax-w-6xl\b/); // the hero keeps its width
+  });
+
   it("uses one grey scale (no neutral, gray or zinc next to slate)", () => {
     const hits = uiFiles.filter((f) => /\b(bg|text|border|from|to|via|ring|divide)-(neutral|gray|zinc)-\d{2,3}\b/.test(fs.readFileSync(f, "utf8"))).map(rel);
     expect(hits).toEqual([]);

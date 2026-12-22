@@ -211,18 +211,18 @@ export default function Landing({ builds }: { builds: number | null }) {
 
       {/* nav */}
       <header className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-canvas/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-        <Link href="/" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-brand-400 text-brand-950">
-            <Zap className="h-4 w-4" />
+        <div className="flex w-full items-center justify-between px-6 py-5 sm:px-10 lg:px-16">
+        <Link href="/" className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+          <span className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-brand-400 text-brand-950">
+            <Zap className="h-5 w-5" />
           </span>
           Build_Core
         </Link>
-        <nav className="hidden items-center gap-7 text-sm text-slate-300 md:flex">
+        <nav className="hidden items-center gap-8 text-[15px] text-slate-300 md:flex">
           <a href="#agents" className="hover:text-white transition">Agents</a>
           <a href="#how" className="hover:text-white transition">How it works</a>
           <a href="#pricing" className="hover:text-white transition">Pricing</a>
-          <a href="#start" className="rounded-full border border-slate-700 px-4 py-1.5 hover:border-brand-400 hover:text-white transition">Sign in</a>
+          <a href="#start" className="rounded-full border border-slate-700 px-5 py-2 hover:border-brand-400 hover:text-white transition">Sign in</a>
         </nav>
         </div>
       </header>
