@@ -54,7 +54,7 @@ describe.skipIf(!enabled)("a generated project really builds", () => {
 
   it("is an installable app: manifest, PNG icons, service worker, offline page, Google Play link", async () => {
     const port = 3900 + (process.pid % 90);
-    const server = spawn("npx", ["next", "start", "-p", String(port)], { cwd: dir, env: { ...env, ANDROID_PACKAGE_NAME: "", ANDROID_SHA256_FINGERPRINTS: "" }, stdio: "ignore" });
+    const server = spawn(process.execPath, [path.join(dir, "node_modules", "next", "dist", "bin", "next"), "start", "-p", String(port)], { cwd: dir, env: { ...env, ANDROID_PACKAGE_NAME: "", ANDROID_SHA256_FINGERPRINTS: "" }, stdio: "ignore" });
     try {
       const base = `http://127.0.0.1:${port}`;
       for (let i = 0; i < 60; i++) {
