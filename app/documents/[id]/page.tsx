@@ -11,10 +11,10 @@ export const metadata = { title: "Documents | Build_Core", robots: { index: fals
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#0A120F] p-6 text-slate-200">
+    <main className="flex min-h-screen items-center justify-center bg-[#1C1016] p-6 text-slate-200">
       <div className="max-w-md rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-sm">
         {children}
-        <Link href="/orchestrate" className="mt-4 inline-block text-emerald-300 underline">Back to the editor</Link>
+        <Link href="/orchestrate" className="mt-4 inline-block text-brand-300 underline">Back to the editor</Link>
       </div>
     </main>
   );

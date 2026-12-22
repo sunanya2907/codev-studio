@@ -22,11 +22,11 @@ export default function AdminNav({ email }: { email: string }) {
   const active = (href: string) => (href === "/admin" ? path === "/admin" : path === href || path.startsWith(href + "/"));
 
   return (
-    <aside className="border-b border-slate-800 bg-[#0A120F] lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:border-b-0 lg:border-r">
+    <aside className="border-b border-slate-800 bg-[#1C1016] lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:border-b-0 lg:border-r">
       <div className="flex items-center justify-between gap-3 px-4 py-3 lg:block lg:py-5">
         <div>
           <div className="text-lg font-extrabold tracking-tight">
-            Build<span className="text-emerald-400">_</span><span className="text-emerald-400">Core</span>
+            Build<span className="text-brand-400">_</span><span className="text-brand-400">Core</span>
           </div>
           <div className="text-[11px] uppercase tracking-widest text-slate-500">Admin</div>
         </div>
@@ -41,7 +41,7 @@ export default function AdminNav({ email }: { email: string }) {
             href={l.href}
             aria-current={active(l.href) ? "page" : undefined}
             className={`flex items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition ${
-              active(l.href) ? "bg-emerald-500/20 text-emerald-200" : "text-slate-400 hover:bg-slate-800/70 hover:text-white"
+              active(l.href) ? "bg-brand-500/20 text-brand-200" : "text-slate-400 hover:bg-slate-800/70 hover:text-white"
             }`}
           >
             {l.label}

@@ -95,10 +95,10 @@ export default function BuildProgress({
   const working = steps.filter((s) => ["working", "retry"].includes(stateOf(s)));
 
   return (
-    <div role="status" aria-live="polite" className="absolute inset-0 z-20 bg-[#0A120F]/95 backdrop-blur-sm flex items-center justify-center p-6 overflow-y-auto">
+    <div role="status" aria-live="polite" className="absolute inset-0 z-20 bg-[#1C1016]/95 backdrop-blur-sm flex items-center justify-center p-6 overflow-y-auto">
       <div className="w-full max-w-lg">
         <div className="flex items-center gap-3 mb-1">
-          <Loader2 className="w-5 h-5 text-emerald-300 animate-spin" />
+          <Loader2 className="w-5 h-5 text-brand-300 animate-spin" />
           <h3 className="text-lg font-extrabold text-white">Your agents are building your app</h3>
         </div>
         <p className="text-xs text-slate-400 mb-5">
@@ -113,7 +113,7 @@ export default function BuildProgress({
 
         <div className="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden mb-2">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-lime-300 transition-[width] duration-500 ease-out relative overflow-hidden text-emerald-950"
+            className="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-300 transition-[width] duration-500 ease-out relative overflow-hidden text-brand-950"
             style={{ width: `${Math.max(4, shown)}%` }}
           >
             <span className="absolute inset-0 bc-shimmer" />
@@ -140,13 +140,13 @@ export default function BuildProgress({
                   isDone
                     ? "border-emerald-500/30 bg-emerald-500/10"
                     : isWorking
-                    ? "border-emerald-500/60 bg-emerald-500/10 shadow-[0_0_24px_-6px_rgba(16,185,129,0.6)]"
+                    ? "border-brand-500/60 bg-brand-500/10 shadow-[0_0_24px_-6px_rgba(212,163,138,0.6)]"
                     : "border-slate-800 bg-slate-900/50 opacity-60"
                 }`}
               >
                 <span
                   className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    isDone ? "bg-emerald-500/20 text-emerald-300" : isWorking ? "bg-emerald-500/20 text-emerald-200" : "bg-slate-800 text-slate-500"
+                    isDone ? "bg-emerald-500/20 text-emerald-300" : isWorking ? "bg-brand-500/20 text-brand-200" : "bg-slate-800 text-slate-500"
                   }`}
                 >
                   {isDone ? <Check className="w-4 h-4" /> : st === "retry" ? <AlertTriangle className="w-4 h-4 text-amber-300" /> : <Icon className={`w-4 h-4 ${isWorking ? "animate-pulse" : ""}`} />}

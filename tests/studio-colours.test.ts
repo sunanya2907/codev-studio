@@ -1,5 +1,5 @@
-// The studio's own look (app/ and components/): one brand colour (emerald, with lime for gradient ends), one grey scale, amber only
-// for warnings, and readable text on every solid brand fill. Generated websites have their own themes (lib/design) and are not checked here.
+// The studio's own look (app/ and components/): wine and rose gold. One brand colour ("brand", rose gold, tailwind.config.ts), one
+// grey scale, green (emerald) only for success states, amber only for warnings, and readable text on every solid brand fill. Generated websites have their own themes (lib/design) and are not checked here.
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -41,12 +41,12 @@ const contrast = (a: string, b: string) => {
 };
 
 describe("studio colours", () => {
-  it("uses no second brand colour (violet, cyan, indigo, blue, sky, teal, fuchsia, pink, purple)", () => {
+  it("uses no second brand colour (violet, cyan, indigo, blue, sky, teal, fuchsia, pink, purple, lime)", () => {
     const hits = uiFiles.flatMap((f) =>
       fs
         .readFileSync(f, "utf8")
         .split("\n")
-        .flatMap((l, i) => (/\b[a-z:-]*-(violet|purple|indigo|blue|sky|cyan|teal|fuchsia|pink)-\d{2,3}\b/.test(l) ? [`${rel(f)}:${i + 1}`] : [])),
+        .flatMap((l, i) => (/\b[a-z:-]*-(violet|purple|indigo|blue|sky|cyan|teal|fuchsia|pink|lime)-\d{2,3}\b/.test(l) ? [`${rel(f)}:${i + 1}`] : [])),
     );
     expect(hits).toEqual([]);
   });
@@ -56,18 +56,34 @@ describe("studio colours", () => {
     expect(files.filter((f) => !WARNING_FILES.has(f))).toEqual([]);
   });
 
+  it("has an even background: no glowing orbs or dark corners on the home page, no coloured glow shadows", () => {
+    const landing = fs.readFileSync(path.join(root, "components/Landing.tsx"), "utf8");
+    expect(landing).not.toMatch(/bc-orb-|blur-\[1\d\dpx\]|className="bc-grid/);
+    // no dark halos around the big cards of the home page and the pricing page
+    for (const f of ["components/Landing.tsx", "app/pricing/page.tsx", "app/orchestrate/editor/PricingModal.tsx"]) {
+      expect(fs.readFileSync(path.join(root, f), "utf8"), f).not.toMatch(/\bshadow-(xl|2xl)\b/);
+    }
+    // the hero as in the chosen sample: Georgia headline (normal weight), italic rose-gold word without a gradient, even background
+    expect(landing).toMatch(/<h1 className="[^"]*\bfont-serif\b[^"]*\bfont-normal\b/);
+    expect(landing).toContain('className="bc-word italic text-brand-400"');
+    expect(landing).toContain("bg-[#120a0e]");
+    expect((config.theme?.extend as { fontFamily?: { serif?: string[] } }).fontFamily?.serif?.[0]).toBe("Georgia");
+    const glows = uiFiles.filter((f) => /\bshadow-(brand|emerald|lime)-\d+/.test(fs.readFileSync(f, "utf8"))).map(rel);
+    expect(glows).toEqual([]);
+  });
+
   it("uses one grey scale (no neutral, gray or zinc next to slate)", () => {
     const hits = uiFiles.filter((f) => /\b(bg|text|border|from|to|via|ring|divide)-(neutral|gray|zinc)-\d{2,3}\b/.test(fs.readFileSync(f, "utf8"))).map(rel);
     expect(hits).toEqual([]);
   });
 
-  it("never puts white text on a solid emerald fill (it would fall below 4.5:1)", () => {
+  it("never puts white text on a solid rose-gold fill, and always says the text colour there", () => {
     const hits: string[] = [];
     for (const f of uiFiles) {
       const src = fs.readFileSync(f, "utf8");
       for (const m of src.matchAll(/(["'`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
         const body = m[2];
-        if (!/(^|\s)(bg|from)-emerald-(400|500)(?![/\d])/.test(body)) continue;
+        if (!/(^|\s)(bg|from)-brand-(300|400|500)(?![/\d])/.test(body)) continue;
         const white = /(^|\s)text-white(?![/\w-])/.test(body);
         // a button or badge on the fill must say its text colour (it would otherwise inherit the page's white)
         const unset = /\b(px-|py-|flex|inline)/.test(body) && !/(^|\s)text-(black|transparent|[a-z]+-\d{2,3})(?![\w-])/.test(body);
@@ -75,13 +91,16 @@ describe("studio colours", () => {
       }
     }
     expect(hits).toEqual([]);
-    expect(contrast("#022c22", "#10b981")).toBeGreaterThanOrEqual(4.5); // text-emerald-950 on bg-emerald-500
-    expect(contrast("#ffffff", "#047857")).toBeGreaterThanOrEqual(4.5); // white on the agent badges (emerald-700)
+    const brand = (config.theme?.extend?.colors as Record<string, Record<string, string>>).brand;
+    expect(contrast(brand["950"], brand["500"])).toBeGreaterThanOrEqual(4.5); // text-brand-950 on bg-brand-500
+    expect(contrast(brand["950"], brand["400"])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("#ffffff", brand["700"])).toBeGreaterThanOrEqual(4.5); // white on the agent badges (brand-700)
+    expect(contrast("#ffffff", brand["600"])).toBeGreaterThanOrEqual(3); // white agent icons (graphics: 3:1)
   });
 
-  it("keeps secondary text at least as readable as before (green-tinted slate)", () => {
+  it("keeps secondary text at least as readable as before (wine-tinted slate)", () => {
     const slate = (config.theme?.extend?.colors as Record<string, Record<string, string>>).slate;
-    for (const bg of [slate["950"], slate["900"], "#07110e"]) {
+    for (const bg of [slate["950"], slate["900"], "#1a0e14"]) {
       expect(contrast(slate["400"], bg)).toBeGreaterThanOrEqual(7);
       expect(contrast(slate["500"], bg)).toBeGreaterThanOrEqual(4);
     }

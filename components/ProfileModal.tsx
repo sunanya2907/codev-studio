@@ -27,7 +27,7 @@ export function Avatar({ name, image, size = 28 }: { name: string; image?: strin
   return (
     <div
       style={box}
-      className="rounded-full bg-gradient-to-tr from-emerald-500 to-lime-400 flex items-center justify-center font-bold text-emerald-950 shrink-0"
+      className="rounded-full bg-gradient-to-tr from-brand-500 to-brand-400 flex items-center justify-center font-bold text-brand-950 shrink-0"
     >
       {letter}
     </div>
@@ -74,7 +74,7 @@ export default function ProfileModal({ open, profile, onClose, onSaved }: Props)
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-sm rounded-2xl bg-[#0A120F] border border-slate-800 shadow-2xl p-5">
+      <div className="w-full max-w-sm rounded-2xl bg-[#1C1016] border border-slate-800 shadow-2xl p-5">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-extrabold text-white">Your profile</h2>
           <button onClick={onClose} aria-label="Close" className="p-1 text-slate-400 hover:text-white">
@@ -94,7 +94,7 @@ export default function ProfileModal({ open, profile, onClose, onSaved }: Props)
         <input
           value={name}
           onChange={(e) => setName(e.target.value.slice(0, 60))}
-          className="w-full mb-3 bg-[#08100D] border border-slate-800 rounded-lg px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-emerald-500"
+          className="w-full mb-3 bg-[#1F1218] border border-slate-800 rounded-lg px-3 py-2 text-base sm:text-xs text-white focus:outline-none focus:border-brand-500"
         />
 
         <label className="block text-[11px] font-semibold text-slate-400 mb-1">Photo link (optional, https://...)</label>
@@ -102,14 +102,14 @@ export default function ProfileModal({ open, profile, onClose, onSaved }: Props)
           value={image}
           onChange={(e) => setImage(e.target.value.slice(0, 500))}
           placeholder="https://..."
-          className="w-full mb-3 bg-[#08100D] border border-slate-800 rounded-lg px-3 py-2 text-base sm:text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+          className="w-full mb-3 bg-[#1F1218] border border-slate-800 rounded-lg px-3 py-2 text-base sm:text-xs text-white placeholder-slate-600 focus:outline-none focus:border-brand-500"
         />
 
         <label className="block text-[11px] font-semibold text-slate-400 mb-1">Email (cannot be changed)</label>
         <input
           value={profile.email}
           readOnly
-          className="w-full mb-4 bg-[#08100D]/60 border border-slate-800 rounded-lg px-3 py-2 text-base sm:text-xs text-slate-500"
+          className="w-full mb-4 bg-[#1F1218]/60 border border-slate-800 rounded-lg px-3 py-2 text-base sm:text-xs text-slate-500"
         />
 
         {error && <p className="mb-3 text-xs text-rose-300">{error}</p>}
@@ -117,7 +117,7 @@ export default function ProfileModal({ open, profile, onClose, onSaved }: Props)
         <button
           onClick={save}
           disabled={saving || name.trim().length < 2}
-          className="w-full h-10 rounded-lg font-bold text-xs uppercase tracking-wide text-emerald-950 bg-gradient-to-r from-emerald-500 to-lime-400 hover:brightness-110 disabled:opacity-50 transition flex items-center justify-center gap-2"
+          className="w-full h-10 rounded-lg font-bold text-xs uppercase tracking-wide text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110 disabled:opacity-50 transition flex items-center justify-center gap-2"
         >
           {done ? (
             <>

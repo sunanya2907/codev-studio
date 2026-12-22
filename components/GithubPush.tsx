@@ -60,7 +60,7 @@ export default function GithubPush({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 select-text" onClick={onClose}>
-      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#0C1612] border border-slate-700 shadow-2xl p-5 sm:p-6" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#22151B] border border-slate-700 shadow-2xl p-5 sm:p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center">
@@ -110,11 +110,11 @@ export default function GithubPush({
               )}
               <ul className="list-disc pl-5 space-y-1 text-slate-400">
                 <li><b className="text-slate-200">Railway, Netlify, Cloudflare</b>: import the repository.</li>
-                <li><b className="text-slate-200">Hostinger, GoDaddy, DigitalOcean, AWS (VPS)</b>: <code className="text-emerald-300">docker compose up -d --build</code> runs the website and its database.</li>
-                <li><b className="text-slate-200">Hostinger / GoDaddy Node.js plans</b>: connect the repository, build <code className="text-emerald-300">npm run build</code>, start <code className="text-emerald-300">npm run start</code>. Ordinary shared hosting cannot run this site.</li>
+                <li><b className="text-slate-200">Hostinger, GoDaddy, DigitalOcean, AWS (VPS)</b>: <code className="text-brand-300">docker compose up -d --build</code> runs the website and its database.</li>
+                <li><b className="text-slate-200">Hostinger / GoDaddy Node.js plans</b>: connect the repository, build <code className="text-brand-300">npm run build</code>, start <code className="text-brand-300">npm run start</code>. Ordinary shared hosting cannot run this site.</li>
               </ul>
               <p className="text-slate-400">
-                Every host needs 3 settings: <code className="text-emerald-300">DATABASE_URL</code> (a free PostgreSQL such as Neon), <code className="text-emerald-300">SESSION_SECRET</code> (long random text) and <code className="text-emerald-300">ADMIN_EMAIL</code> (your email). The tables and the admin account are created automatically. Open <code className="text-emerald-300">/admin/login</code> to sign in. The file <b>DEPLOY.md</b> in the repository has the steps for each host.
+                Every host needs 3 settings: <code className="text-brand-300">DATABASE_URL</code> (a free PostgreSQL such as Neon), <code className="text-brand-300">SESSION_SECRET</code> (long random text) and <code className="text-brand-300">ADMIN_EMAIL</code> (your email). The tables and the admin account are created automatically. Open <code className="text-brand-300">/admin/login</code> to sign in. The file <b>DEPLOY.md</b> in the repository has the steps for each host.
               </p>
             </div>
             <button onClick={onClose} className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold text-white transition">
@@ -132,14 +132,14 @@ export default function GithubPush({
                 placeholder="github_pat_... or ghp_..."
                 autoComplete="off"
                 spellCheck={false}
-                className="mt-1 w-full rounded-lg bg-[#0A120F] border border-slate-700 focus:border-emerald-500 outline-none px-3 py-2 text-base sm:text-sm text-white placeholder-slate-600"
+                className="mt-1 w-full rounded-lg bg-[#1C1016] border border-slate-700 focus:border-brand-500 outline-none px-3 py-2 text-base sm:text-sm text-white placeholder-slate-600"
               />
               <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
                 <a
                   href="https://github.com/settings/personal-access-tokens/new?name=Build_Core&expires_in=7"
                   target="_blank"
                   rel="noreferrer"
-                  className="text-emerald-300 underline"
+                  className="text-brand-300 underline"
                 >
                   Create a fine-grained token
                 </a>{" "}
@@ -148,7 +148,7 @@ export default function GithubPush({
                   href="https://github.com/settings/tokens/new?scopes=repo&description=Build_Core"
                   target="_blank"
                   rel="noreferrer"
-                  className="text-emerald-300 underline"
+                  className="text-brand-300 underline"
                 >
                   a classic token with &quot;repo&quot;
                 </a>{" "}
@@ -161,18 +161,18 @@ export default function GithubPush({
                 value={name}
                 onChange={(e) => setName(e.target.value.replace(/\s+/g, "-"))}
                 maxLength={100}
-                className="mt-1 w-full rounded-lg bg-[#0A120F] border border-slate-700 focus:border-emerald-500 outline-none px-3 py-2 text-base sm:text-sm text-white"
+                className="mt-1 w-full rounded-lg bg-[#1C1016] border border-slate-700 focus:border-brand-500 outline-none px-3 py-2 text-base sm:text-sm text-white"
               />
             </div>
             <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} className="accent-emerald-500" />
+              <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} className="accent-brand-500" />
               Keep the repository private
             </label>
             {error && <p className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">{error}</p>}
             <button
               onClick={push}
               disabled={busy || !token.trim() || !name.trim()}
-              className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-sm font-bold text-emerald-950 transition flex items-center justify-center gap-2"
+              className="w-full py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 disabled:opacity-50 text-sm font-bold text-brand-950 transition flex items-center justify-center gap-2"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Github className="w-4 h-4" />}
               {busy ? "Pushing..." : "Push to GitHub"}

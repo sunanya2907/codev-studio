@@ -72,8 +72,8 @@ const TONES: Record<string, string> = {
   good: "border-emerald-700/60 bg-emerald-950/50 text-emerald-300",
   bad: "border-red-800/70 bg-red-950/50 text-red-300",
   warn: "border-amber-700/60 bg-amber-950/40 text-amber-300",
-  info: "border-emerald-600/60 bg-emerald-950/40 text-emerald-300",
-  cyan: "border-emerald-700/60 bg-emerald-950/40 text-emerald-300",
+  info: "border-brand-600/60 bg-brand-950/40 text-brand-300",
+  cyan: "border-brand-700/60 bg-brand-950/40 text-brand-300",
 };
 
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: keyof typeof TONES }) {
@@ -107,7 +107,7 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
   );
 }
 
-export function Bars({ data, color = "#10B981", label }: { data: { day: string; n: number }[]; color?: string; label: string }) {
+export function Bars({ data, color = "#D4A38A", label }: { data: { day: string; n: number }[]; color?: string; label: string }) {
   const max = Math.max(1, ...data.map((d) => d.n));
   return (
     <div role="img" aria-label={`${label}: ${data.map((d) => `${d.day} ${d.n}`).join(", ")}`}>
@@ -169,11 +169,11 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
 }
 
 export const inputCls =
-  "w-full rounded-lg border border-slate-700 bg-[#08100D] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none";
+  "w-full rounded-lg border border-slate-700 bg-[#1F1218] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-brand-500 focus:outline-none";
 export const btnCls =
   "rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50";
 export const btnPrimary =
-  "rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950 hover:bg-emerald-400 disabled:opacity-50";
+  "rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-brand-950 hover:bg-brand-400 disabled:opacity-50";
 
 export function Skeleton() {
   return <div className="animate-pulse text-sm text-slate-500">Loading...</div>;

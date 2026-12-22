@@ -50,9 +50,9 @@ function Inline({ text, onDoc }: { text: string; onDoc: (path: string) => void }
         if (link) {
           const target = link[2];
           if (/^[A-Z_]+\.md$/.test(target)) {
-            return <button key={i} type="button" onClick={() => onDoc("docs/" + target)} className="text-emerald-300 underline">{link[1]}</button>;
+            return <button key={i} type="button" onClick={() => onDoc("docs/" + target)} className="text-brand-300 underline">{link[1]}</button>;
           }
-          return /^https:\/\//.test(target) ? <a key={i} href={target} target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">{link[1]}</a> : <span key={i}>{link[1]}</span>;
+          return /^https:\/\//.test(target) ? <a key={i} href={target} target="_blank" rel="noopener noreferrer" className="text-brand-300 underline">{link[1]}</a> : <span key={i}>{link[1]}</span>;
         }
         return <React.Fragment key={i}>{p.replace(/&lt;/g, "<")}</React.Fragment>;
       })}
@@ -112,7 +112,7 @@ export function MarkdownDoc({ text, onDoc }: { text: string; onDoc: (path: strin
     const h = /^(#{1,4})\s+(.*)$/.exec(line);
     if (h) {
       const level = h[1].length;
-      const cls = ["", "mt-2 text-2xl font-extrabold text-white", "mt-6 text-lg font-bold text-emerald-200", "mt-4 text-base font-semibold text-emerald-200", "mt-3 text-sm font-semibold text-slate-200"][level];
+      const cls = ["", "mt-2 text-2xl font-extrabold text-white", "mt-6 text-lg font-bold text-brand-200", "mt-4 text-base font-semibold text-brand-200", "mt-3 text-sm font-semibold text-slate-200"][level];
       const Tag = (["h1", "h2", "h3", "h4"] as const)[level - 1];
       out.push(<Tag key={k++} className={cls}><Inline text={h[2]} onDoc={onDoc} /></Tag>);
       i++;
@@ -127,7 +127,7 @@ export function MarkdownDoc({ text, onDoc }: { text: string; onDoc: (path: strin
     if (/^>\s?/.test(line)) {
       const buf: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ""));
-      out.push(<blockquote key={k++} className="my-3 border-l-2 border-emerald-500/60 pl-3 text-sm italic text-slate-300"><Inline text={buf.join(" ")} onDoc={onDoc} /></blockquote>);
+      out.push(<blockquote key={k++} className="my-3 border-l-2 border-brand-500/60 pl-3 text-sm italic text-slate-300"><Inline text={buf.join(" ")} onDoc={onDoc} /></blockquote>);
       continue;
     }
     if (!line.trim()) {
@@ -169,15 +169,15 @@ export default function DocumentsView({ appName, docs, buildId = "", shots = [] 
   };
 
   return (
-    <main className="min-h-screen bg-[#0A120F] px-4 py-6 text-slate-100 [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+    <main className="min-h-screen bg-[#1C1016] px-4 py-6 text-slate-100 [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
       <div className="mx-auto w-full max-w-5xl">
         <header className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-          <h1 className="flex items-center gap-2 text-lg font-bold"><FileText className="h-5 w-5 text-emerald-300" aria-hidden /> Documents: {appName}</h1>
+          <h1 className="flex items-center gap-2 text-lg font-bold"><FileText className="h-5 w-5 text-brand-300" aria-hidden /> Documents: {appName}</h1>
           <div className="flex gap-2">
             <button type="button" onClick={download} className="flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold hover:bg-slate-800">
               <Download className="h-3.5 w-3.5" aria-hidden /> Download .md
             </button>
-            <button type="button" onClick={() => setPrinting(true)} className="flex items-center gap-1.5 rounded-lg border border-emerald-600/60 bg-emerald-600/20 px-3 py-1.5 text-xs font-semibold text-emerald-100 hover:bg-emerald-600/30">
+            <button type="button" onClick={() => setPrinting(true)} className="flex items-center gap-1.5 rounded-lg border border-brand-600/60 bg-brand-600/20 px-3 py-1.5 text-xs font-semibold text-brand-100 hover:bg-brand-600/30">
               <Printer className="h-3.5 w-3.5" aria-hidden /> Print / save as PDF
             </button>
           </div>

@@ -28,9 +28,9 @@ export default function AdminActivity() {
     <main className="mx-auto w-full max-w-6xl">
       <PageHeader title="Activity and searches" sub="What every person typed, searched and used: build ideas, domain searches, voice sessions, edits." />
       <div className="mb-4 flex flex-wrap gap-2">
-        <button onClick={() => { setKind(""); setPage(1); }} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${kind === "" ? "border-emerald-500 bg-emerald-500/20 text-emerald-200" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>All</button>
+        <button onClick={() => { setKind(""); setPage(1); }} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${kind === "" ? "border-brand-500 bg-brand-500/20 text-brand-200" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>All</button>
         {data?.kinds.map((k) => (
-          <button key={k.kind} onClick={() => { setKind(k.kind); setPage(1); }} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${kind === k.kind ? "border-emerald-500 bg-emerald-500/20 text-emerald-200" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>
+          <button key={k.kind} onClick={() => { setKind(k.kind); setPage(1); }} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${kind === k.kind ? "border-brand-500 bg-brand-500/20 text-brand-200" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>
             {KIND_LABEL[k.kind] ?? k.kind} <span className="text-slate-500">{fmt(k.n)}</span>
           </button>
         ))}

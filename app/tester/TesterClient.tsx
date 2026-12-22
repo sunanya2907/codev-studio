@@ -40,8 +40,8 @@ export default function TesterClient() {
   }, [code]);
 
   return (
-    <main className="min-h-screen bg-[#060D0A] text-white flex items-center justify-center p-4">
-      <div className="bg-[#0D1714] border border-slate-800 rounded-3xl max-w-md w-full p-8 shadow-2xl text-center">
+    <main className="min-h-screen bg-[#1A0E14] text-white flex items-center justify-center p-4">
+      <div className="bg-[#24161D] border border-slate-800 rounded-3xl max-w-md w-full p-8 shadow-2xl text-center">
         <h1 className="text-2xl font-extrabold mb-3">Tester access</h1>
 
         {state.s === "working" && <p className="text-sm text-slate-300">Activating your access…</p>}
@@ -51,7 +51,7 @@ export default function TesterClient() {
             <p className="text-sm text-slate-300 mb-5">
               Sign in (or create an account) first, then open this same link again to activate your free access.
             </p>
-            <Link href="/" className="inline-block w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-lime-400 text-xs font-bold uppercase tracking-wider text-emerald-950">
+            <Link href="/" className="inline-block w-full py-3 rounded-xl bg-gradient-to-r from-brand-500 to-brand-400 text-xs font-bold uppercase tracking-wider text-brand-950">
               Go to sign in
             </Link>
           </>
@@ -72,7 +72,7 @@ export default function TesterClient() {
             {state.note && <p className="text-xs text-amber-400 mb-1">{state.note}</p>}
             <button
               onClick={() => router.push("/orchestrate")}
-              className="mt-5 w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-lime-400 text-xs font-bold uppercase tracking-wider text-emerald-950"
+              className="mt-5 w-full py-3 rounded-xl bg-gradient-to-r from-brand-500 to-brand-400 text-xs font-bold uppercase tracking-wider text-brand-950"
             >
               Open the studio
             </button>

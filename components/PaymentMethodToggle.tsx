@@ -40,7 +40,7 @@ export default function PaymentMethodToggle({
           onClick={() => onChange(o.id)}
           className={`text-left rounded-xl border p-3 transition ${
             value === o.id
-              ? "border-emerald-400 bg-emerald-500/10"
+              ? "border-brand-400 bg-brand-500/10"
               : "border-slate-800 bg-slate-900/60 hover:border-slate-600"
           }`}
         >

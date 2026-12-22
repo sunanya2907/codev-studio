@@ -434,11 +434,11 @@ export default function VoiceBuilder({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-[#0D1714] border border-slate-800 rounded-3xl p-6 shadow-2xl select-text">
+      <div className="w-full max-w-lg bg-[#24161D] border border-slate-800 rounded-3xl p-6 shadow-2xl select-text">
         <div className="flex items-start justify-between mb-4">
           <div>
             <h3 className="text-lg font-extrabold text-white flex items-center gap-2">
-              <Mic className="w-5 h-5 text-emerald-400" /> {edit ? "Talk to edit" : "Talk to build"}
+              <Mic className="w-5 h-5 text-brand-400" /> {edit ? "Talk to edit" : "Talk to build"}
             </h3>
             <p className="text-[11px] text-slate-400 mt-1">
               {VOICE_PRICE_LABEL} · 1 token = {VOICE_SECONDS_PER_TOKEN / 60} minutes · unused time is kept
@@ -456,7 +456,7 @@ export default function VoiceBuilder({
           </p>
         ) : (
           <>
-            <div className="h-56 overflow-y-auto rounded-2xl bg-[#08100D] border border-slate-800 p-3 space-y-2 mb-3">
+            <div className="h-56 overflow-y-auto rounded-2xl bg-[#1F1218] border border-slate-800 p-3 space-y-2 mb-3">
               {messages.length === 0 && (
                 <p className="text-xs text-slate-500 text-center mt-16">
                   {edit
@@ -466,14 +466,14 @@ export default function VoiceBuilder({
               )}
               {messages.map((m, i) => (
                 <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[85%] px-3 py-2 rounded-2xl text-xs leading-relaxed ${m.role === "user" ? "bg-emerald-500/30 text-emerald-100" : "bg-slate-800 text-slate-200"}`}>
+                  <div className={`max-w-[85%] px-3 py-2 rounded-2xl text-xs leading-relaxed ${m.role === "user" ? "bg-brand-500/30 text-brand-100" : "bg-slate-800 text-slate-200"}`}>
                     {m.text}
                   </div>
                 </div>
               ))}
               {interim && (
                 <div className="flex justify-end">
-                  <div className="max-w-[85%] px-3 py-2 rounded-2xl text-xs bg-emerald-500/10 text-emerald-300 italic">{interim}</div>
+                  <div className="max-w-[85%] px-3 py-2 rounded-2xl text-xs bg-brand-500/10 text-brand-300 italic">{interim}</div>
                 </div>
               )}
             </div>
@@ -481,8 +481,8 @@ export default function VoiceBuilder({
             <div className="flex items-center justify-between text-xs mb-3">
               <span className="flex items-center gap-2 text-slate-300">
                 {phase === "listening" && <><Mic className="w-4 h-4 text-emerald-400 animate-pulse" /> Listening...</>}
-                {phase === "thinking" && <><Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Thinking...</>}
-                {phase === "speaking" && <><Volume2 className="w-4 h-4 text-emerald-400" /> Speaking...</>}
+                {phase === "thinking" && <><Loader2 className="w-4 h-4 animate-spin text-brand-400" /> Thinking...</>}
+                {phase === "speaking" && <><Volume2 className="w-4 h-4 text-brand-400" /> Speaking...</>}
                 {phase === "starting" && <><Loader2 className="w-4 h-4 animate-spin" /> Starting...</>}
                 {(phase === "idle" || phase === "ended") && <><MicOff className="w-4 h-4 text-slate-500" /> Not listening</>}
               </span>
@@ -509,7 +509,7 @@ export default function VoiceBuilder({
                   </select>
                   <button
                     onClick={start}
-                    className="flex-1 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-emerald-950 bg-gradient-to-r from-emerald-500 to-lime-400 hover:brightness-110"
+                    className="flex-1 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110"
                   >
                     {phase === "ended" ? "Continue (uses 1 token if needed)" : messages.length ? "Resume" : "Start talking"}
                   </button>
@@ -521,7 +521,7 @@ export default function VoiceBuilder({
                 </button>
               )}
               {canUse && phase !== "starting" && phase !== "thinking" && (!edit || active) && (
-                <button onClick={edit ? applyEdit : useForApp} className="flex-1 py-2.5 rounded-xl font-bold text-xs text-slate-950 bg-gradient-to-r from-emerald-400 to-lime-300 hover:brightness-110 flex items-center justify-center gap-1.5">
+                <button onClick={edit ? applyEdit : useForApp} className="flex-1 py-2.5 rounded-xl font-bold text-xs text-slate-950 bg-gradient-to-r from-brand-400 to-brand-300 hover:brightness-110 flex items-center justify-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5" /> {edit ? "Apply changes" : "Use this for my app"}
                 </button>
               )}

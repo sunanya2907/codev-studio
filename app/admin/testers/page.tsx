@@ -87,7 +87,7 @@ export default function TesterAdmin() {
              </div>
              {/* Tracking: who used this link, when, from where, and whether they are still active */}
              <details className="mt-3">
-               <summary className="cursor-pointer text-xs text-emerald-300">
+               <summary className="cursor-pointer text-xs text-brand-300">
                  {i.redemptions?.length ?? 0} {(i.redemptions?.length ?? 0) === 1 ? "person" : "people"} used this link
                </summary>
                {(i.redemptions?.length ?? 0) === 0 ? (

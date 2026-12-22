@@ -42,11 +42,11 @@ export default function TermsConsentPage() {
     }
   };
 
-  const box = "mt-0.5 h-4 w-4 shrink-0 rounded border-slate-700 bg-slate-900 cursor-pointer accent-emerald-400";
+  const box = "mt-0.5 h-4 w-4 shrink-0 rounded border-slate-700 bg-slate-900 cursor-pointer accent-brand-400";
   return (
-    <main className="min-h-screen bg-[#060D0A] text-white flex items-center justify-center p-4">
-      <div className="bg-[#0D1714] border border-slate-800 rounded-3xl max-w-lg w-full p-8 shadow-2xl">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5 mb-2">
+    <main className="min-h-screen bg-[#1A0E14] text-white flex items-center justify-center p-4">
+      <div className="bg-[#24161D] border border-slate-800 rounded-3xl max-w-lg w-full p-8 shadow-2xl">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-brand-400 flex items-center gap-1.5 mb-2">
           <ShieldCheck className="w-4 h-4" /> Terms and privacy
         </span>
         <h1 className="text-2xl font-extrabold mb-3">Before you start</h1>
@@ -54,7 +54,7 @@ export default function TermsConsentPage() {
           Please read how Build_Core works and how we handle your data. The short version:
         </p>
 
-        <ul className="bg-[#08100D] border border-slate-800 rounded-xl p-4 text-sm text-slate-300 space-y-2 mb-6 list-disc pl-8">
+        <ul className="bg-[#1F1218] border border-slate-800 rounded-xl p-4 text-sm text-slate-300 space-y-2 mb-6 list-disc pl-8">
           <li>You own the code generated from your prompts.</li>
           <li>
             We use your prompts and projects to build, check and store your websites. To do that, your prompts are sent to our AI providers
@@ -70,11 +70,11 @@ export default function TermsConsentPage() {
             <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className={box} required />
             <span>
               I have read and agree to the{" "}
-              <Link href="/terms" target="_blank" className="text-emerald-400 underline font-semibold">
+              <Link href="/terms" target="_blank" className="text-brand-400 underline font-semibold">
                 Terms
               </Link>{" "}
               and the{" "}
-              <Link href="/privacy" target="_blank" className="text-emerald-400 underline font-semibold">
+              <Link href="/privacy" target="_blank" className="text-brand-400 underline font-semibold">
                 Privacy Notice
               </Link>
               . <span className="text-slate-400">(required)</span>
@@ -110,7 +110,7 @@ export default function TermsConsentPage() {
           disabled={!ready}
           className={`w-full py-3.5 rounded-xl font-bold text-sm uppercase tracking-wider transition ${
             ready
-              ? "bg-gradient-to-r from-emerald-500 to-lime-400 text-emerald-950 hover:brightness-110 shadow-lg shadow-emerald-500/25 cursor-pointer"
+              ? "bg-gradient-to-r from-brand-500 to-brand-400 text-brand-950 hover:brightness-110 shadow-lg cursor-pointer"
               : "bg-slate-800 text-slate-500 cursor-not-allowed"
           }`}
         >

@@ -19,7 +19,7 @@ function Row({ r, onSelect, selected }: { r: Result; onSelect: (d: string) => vo
   return (
     <li
       className={`flex items-center gap-3 rounded-xl border px-4 py-3 ${
-        selected ? "border-emerald-400 bg-emerald-500/10" : "border-slate-800 bg-slate-900/60"
+        selected ? "border-brand-400 bg-brand-500/10" : "border-slate-800 bg-slate-900/60"
       }`}
     >
       <div className="min-w-0 flex-1">
@@ -48,7 +48,7 @@ function Row({ r, onSelect, selected }: { r: Result; onSelect: (d: string) => vo
       {r.purchasable && (
         <button
           onClick={() => onSelect(r.domain)}
-          className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-950 bg-gradient-to-r from-emerald-400 to-lime-300 hover:brightness-110"
+          className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-950 bg-gradient-to-r from-brand-400 to-brand-300 hover:brightness-110"
         >
           {selected ? (
             <span className="flex items-center gap-1">
@@ -118,10 +118,10 @@ export default function DomainSearch({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#0D1714] border border-slate-800 shadow-2xl p-6">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#24161D] border border-slate-800 shadow-2xl p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-extrabold text-white flex items-center gap-2">
-            <Globe className="w-5 h-5 text-emerald-300" /> Find a domain
+            <Globe className="w-5 h-5 text-brand-300" /> Find a domain
           </h3>
           <button onClick={onClose} className="text-slate-400 hover:text-white" aria-label="Close">
             <X className="w-5 h-5" />
@@ -134,12 +134,12 @@ export default function DomainSearch({ onClose }: { onClose: () => void }) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && search()}
             placeholder="mybrand or mybrand.com"
-            className="select-text flex-1 bg-[#0A120F] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            className="select-text flex-1 bg-[#1C1016] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-brand-500"
           />
           <button
             onClick={search}
             disabled={loading || !query.trim()}
-            className="px-5 py-2.5 rounded-xl text-sm font-bold text-emerald-950 bg-gradient-to-r from-emerald-500 to-lime-400 hover:brightness-110 disabled:opacity-50 flex items-center gap-2"
+            className="px-5 py-2.5 rounded-xl text-sm font-bold text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110 disabled:opacity-50 flex items-center gap-2"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
             Search
@@ -168,7 +168,7 @@ export default function DomainSearch({ onClose }: { onClose: () => void }) {
           <button
             onClick={loadIdeas}
             disabled={ideasLoading}
-            className="mt-4 text-xs font-bold text-emerald-300 hover:text-white disabled:opacity-50"
+            className="mt-4 text-xs font-bold text-brand-300 hover:text-white disabled:opacity-50"
           >
             {ideasLoading ? "Finding ideas…" : `Need ideas? Show available variations of “${searched}”`}
           </button>

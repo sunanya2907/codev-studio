@@ -36,12 +36,12 @@ export default function ProfileMenu({
         <div
           role="menu"
           style={{ left: pos.left, bottom: pos.bottom }}
-          className="fixed z-50 w-64 rounded-2xl bg-[#0C1612] border border-slate-800 p-2 shadow-2xl"
+          className="fixed z-50 w-64 rounded-2xl bg-[#22151B] border border-slate-800 p-2 shadow-2xl"
         >
           <div className="px-3 pt-2 pb-2.5">
             <p className="text-xs text-slate-400 truncate">{label}</p>
             <p className="mt-1 text-[11px] text-slate-500 flex items-center gap-1.5">
-              <Sparkles className="w-3 h-3 text-emerald-400" />
+              <Sparkles className="w-3 h-3 text-brand-400" />
               {tier === "FREE" ? "Free Plan" : `${tier} Plan`} · {tokenBalance} / {maxTokens} tokens left
             </p>
           </div>
@@ -83,9 +83,9 @@ export default function ProfileMenu({
               role="menuitem"
               href="/admin"
               onClick={onClose}
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-emerald-200 hover:bg-slate-800/70 transition"
+              className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-brand-200 hover:bg-slate-800/70 transition"
             >
-              <ShieldCheck className="w-4 h-4 text-emerald-400" /> Admin dashboard
+              <ShieldCheck className="w-4 h-4 text-brand-400" /> Admin dashboard
             </Link>
           )}
 
@@ -96,7 +96,7 @@ export default function ProfileMenu({
             onClick={onPricing}
             className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-slate-800/70 transition"
           >
-            <Crown className="w-4 h-4 text-emerald-400" />
+            <Crown className="w-4 h-4 text-brand-400" />
             {tier === "FREE" ? "Upgrade plan" : "Buy extra tokens"}
           </button>
 

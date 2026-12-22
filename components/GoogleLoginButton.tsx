@@ -17,19 +17,19 @@ export default function GoogleLoginButton({
           type="checkbox"
           checked={accepted}
           onChange={(e) => setAccepted(e.target.checked)}
-          className="mt-0.5 h-4 w-4 rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 cursor-pointer accent-emerald-400"
+          className="mt-0.5 h-4 w-4 rounded border-slate-700 bg-slate-900 text-brand-500 focus:ring-brand-500 cursor-pointer accent-brand-400"
         />
         <span className="leading-relaxed">
           I agree to the{" "}
           <Link
             href="/terms"
             target="_blank"
-            className="text-emerald-400 underline hover:text-emerald-300 font-medium"
+            className="text-brand-400 underline hover:text-brand-300 font-medium"
           >
             Terms & Conditions
           </Link>{" "}
           and the{" "}
-          <Link href="/privacy" target="_blank" className="text-emerald-400 underline hover:text-emerald-300 font-medium">
+          <Link href="/privacy" target="_blank" className="text-brand-400 underline hover:text-brand-300 font-medium">
             Privacy Notice
           </Link>
           .

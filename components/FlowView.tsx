@@ -81,7 +81,7 @@ export function Diagram({ code }: { code: string }) {
       </div>
     );
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#0A1310] p-3">
+    <div className="rounded-xl border border-slate-800 bg-[#1D1117] p-3">
       <div className="overflow-x-auto flex justify-center [&_svg]:max-w-full [&_svg]:h-auto" dangerouslySetInnerHTML={{ __html: svg }} />
       <div className="flex justify-end mt-2">
         <button onClick={download} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] transition">
@@ -106,7 +106,7 @@ function TextBlock({ text }: { text: string }) {
       while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
       i++;
       nodes.push(
-        <pre key={key++} className="select-text overflow-x-auto rounded-xl border border-slate-800 bg-[#0A1310] p-3 text-[11px] leading-relaxed text-emerald-200 font-mono">
+        <pre key={key++} className="select-text overflow-x-auto rounded-xl border border-slate-800 bg-[#1D1117] p-3 text-[11px] leading-relaxed text-emerald-200 font-mono">
           {buf.join("\n")}
         </pre>
       );
@@ -114,7 +114,7 @@ function TextBlock({ text }: { text: string }) {
     }
     const h = line.match(/^(#{1,3})\s+(.*)$/);
     if (h) {
-      const cls = h[1].length === 1 ? "text-base font-extrabold text-white mt-1" : h[1].length === 2 ? "text-sm font-bold text-emerald-300 mt-3" : "text-xs font-bold text-emerald-300 mt-2";
+      const cls = h[1].length === 1 ? "text-base font-extrabold text-white mt-1" : h[1].length === 2 ? "text-sm font-bold text-brand-300 mt-3" : "text-xs font-bold text-brand-300 mt-2";
       nodes.push(<div key={key++} className={cls}>{h[2]}</div>);
     } else if (/^\s*[-*]\s+/.test(line)) {
       nodes.push(<div key={key++} className="select-text text-xs text-slate-300 pl-4 -indent-3">• {line.replace(/^\s*[-*]\s+/, "")}</div>);
@@ -130,7 +130,7 @@ function TextBlock({ text }: { text: string }) {
 export default function FlowView({ source }: { source: string }) {
   const segments = useMemo(() => splitSegments(source), [source]);
   return (
-    <div className="flex-1 overflow-y-auto bg-[#08100D] p-4 sm:p-6 space-y-3">
+    <div className="flex-1 overflow-y-auto bg-[#1F1218] p-4 sm:p-6 space-y-3">
       {segments.map((s, idx) =>
         s.kind === "diagram" ? <Diagram key={`d${idx}-${s.code.length}`} code={s.code} /> : <TextBlock key={`t${idx}`} text={s.text} />
       )}

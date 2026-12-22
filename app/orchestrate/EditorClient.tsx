@@ -237,7 +237,7 @@ export default function EditorClient({
     flow: string;
   }>({
     spec: `# Software Requirements Specification\n## Project: Ready to Orchestrate\n\n### Tech Stack\n- Frontend: Next.js 15 + Tailwind CSS\n- Backend: Next.js App Router API\n- Database: PostgreSQL + Prisma ORM\n- Auth: NextAuth.js\n\nChoose Website or App on the left, describe your idea and click Build to orchestrate your project.`,
-    frontend: `export default function GeneratedApp() {\n  return (\n    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-8">\n      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl text-center">\n        <span className="px-3 py-1 text-xs font-semibold bg-emerald-500/20 text-emerald-300 rounded-full">Live Preview Ready</span>\n        <h1 className="text-2xl font-bold mt-4">Build_Core Dynamic App</h1>\n        <p className="text-slate-400 text-sm mt-2">Enter an app idea on the left and click Build to render your live interactive UI here.</p>\n      </div>\n    </div>\n  );\n}`,
+    frontend: `export default function GeneratedApp() {\n  return (\n    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-8">\n      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl text-center">\n        <span className="px-3 py-1 text-xs font-semibold bg-brand-500/20 text-brand-300 rounded-full">Live Preview Ready</span>\n        <h1 className="text-2xl font-bold mt-4">Build_Core Dynamic App</h1>\n        <p className="text-slate-400 text-sm mt-2">Enter an app idea on the left and click Build to render your live interactive UI here.</p>\n      </div>\n    </div>\n  );\n}`,
     backend: `import { NextResponse } from "next/server";\n\nexport async function GET() {\n  return NextResponse.json({ status: "ok", message: "Agent 3 Backend API Ready" });\n}`,
     database: `model Item {\n  id        String   @id @default(cuid())\n  title     String\n  completed Boolean  @default(false)\n  createdAt DateTime @default(now())\n}`,
     qa: `# Security & Deployment Audit (Agent 5)\n- [x] Environment variables isolated\n- [x] Prisma SQL injection protection verified\n- [x] NextAuth session middleware active\n- [x] Ready for zero-config Vercel production build`,
@@ -882,12 +882,12 @@ export default function EditorClient({
   const currentCodeValue = buffers[currentAgent.key as keyof typeof buffers];
 
   return (
-    <div className="h-[100dvh] overflow-y-auto lg:overflow-hidden bg-[#0A120F] text-slate-100 flex flex-col lg:flex-row font-sans select-none relative">
+    <div className="h-[100dvh] overflow-y-auto lg:overflow-hidden bg-[#1C1016] text-slate-100 flex flex-col lg:flex-row font-sans select-none relative">
       {/* 1. LEFTMOST COLLAPSIBLE NAVIGATION & PLAN PROGRESS SIDEBAR */}
       <aside
         className={`${
           sidebarOpen ? "lg:w-64 max-h-[75vh]" : "lg:w-16 max-h-16"
-        } w-full lg:max-h-none overflow-hidden transition-all duration-300 bg-[#060D0A] border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between shrink-0 z-20`}
+        } w-full lg:max-h-none overflow-hidden transition-all duration-300 bg-[#1A0E14] border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between shrink-0 z-20`}
       >
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
           <div className="h-16 px-4 flex items-center justify-between border-b border-slate-800/80">
@@ -901,10 +901,10 @@ export default function EditorClient({
               </button>
               {sidebarOpen && (
                 <div className="flex items-center gap-1.5">
-                  <span className="font-extrabold text-base tracking-tight bg-gradient-to-r from-white via-emerald-200 to-lime-300 bg-clip-text text-transparent">
+                  <span className="font-extrabold text-base tracking-tight bg-gradient-to-r from-white via-brand-200 to-brand-300 bg-clip-text text-transparent">
                     Build_Core
                   </span>
-                  <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">
+                  <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-brand-500/20 text-brand-300 border border-brand-500/30 font-semibold">
                     {tier}
                   </span>
                 </div>
@@ -917,7 +917,7 @@ export default function EditorClient({
               onClick={handleNewChat}
               disabled={isGenerating || isBuilding}
               title="Start a new chat"
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[11px] font-bold text-white bg-gradient-to-r from-emerald-500/80 to-lime-400/80 hover:brightness-110 disabled:opacity-50 transition"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[11px] font-bold text-white bg-gradient-to-r from-brand-500/80 to-brand-400/80 hover:brightness-110 disabled:opacity-50 transition"
             >
               <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
               {sidebarOpen && <span>New Chat</span>}
@@ -931,7 +931,7 @@ export default function EditorClient({
                 className="group w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-900/60 transition"
               >
                 <span className="flex items-center gap-3">
-                  <History className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <History className="w-4 h-4 text-brand-400 shrink-0" />
                   <span className="flex items-center gap-1">
                     History
                     <ChevronDown
@@ -939,7 +939,7 @@ export default function EditorClient({
                     />
                   </span>
                 </span>
-                <span className="px-2 py-0.5 text-[10px] rounded-full bg-slate-800 text-emerald-300">
+                <span className="px-2 py-0.5 text-[10px] rounded-full bg-slate-800 text-brand-300">
                   {historyList.length}
                 </span>
               </button>
@@ -953,7 +953,7 @@ export default function EditorClient({
                 aria-label="Open history"
                 className="w-full flex items-center justify-center px-3 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-900/60 transition"
               >
-                <History className="w-4 h-4 text-emerald-400 shrink-0" />
+                <History className="w-4 h-4 text-brand-400 shrink-0" />
               </button>
             )}
 
@@ -1013,7 +1013,7 @@ export default function EditorClient({
               title="Make your website online"
               aria-label="Make your website online"
               aria-haspopup="dialog"
-              className="relative shrink-0 w-7 h-7 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-300 transition"
+              className="relative shrink-0 w-7 h-7 rounded-lg bg-brand-500/10 hover:bg-brand-500/20 border border-brand-500/30 flex items-center justify-center text-brand-300 transition"
             >
               <Globe className="w-3.5 h-3.5" />
             </button>
@@ -1045,7 +1045,7 @@ export default function EditorClient({
       <section
         className={`w-full ${
           panelMode === "write" ? "lg:w-[30rem]" : panelMode === "preview" ? "lg:w-64" : "lg:w-80"
-        } lg:transition-[width] lg:duration-300 bg-[#0D1714] border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between p-4 shrink-0 lg:overflow-y-auto`}
+        } lg:transition-[width] lg:duration-300 bg-[#24161D] border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between p-4 shrink-0 lg:overflow-y-auto`}
       >
         <div className="space-y-4">
           <div>
@@ -1057,9 +1057,9 @@ export default function EditorClient({
             </p>
           </div>
 
-          <div className="bg-[#12201B] border border-slate-800 rounded-2xl p-3.5 shadow-inner">
+          <div className="bg-[#2A1A21] border border-slate-800 rounded-2xl p-3.5 shadow-inner">
             {/* What to build: a website or a mobile app (lib/app-mode.ts) */}
-            <div role="radiogroup" aria-label="What to build" className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-[#0A120F] p-1">
+            <div role="radiogroup" aria-label="What to build" className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-[#1C1016] p-1">
               {(
                 [
                   ["website", "Website", Globe],
@@ -1074,7 +1074,7 @@ export default function EditorClient({
                   disabled={isGenerating || isAsking}
                   onClick={() => setBuildKind(kind)}
                   className={`h-9 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-50 ${
-                    buildKind === kind ? "bg-emerald-500 text-emerald-950 shadow" : "text-slate-400 hover:text-white"
+                    buildKind === kind ? "bg-brand-500 text-brand-950 shadow" : "text-slate-400 hover:text-white"
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" aria-hidden="true" /> {label}
@@ -1087,7 +1087,7 @@ export default function EditorClient({
               </p>
             )}
             <div className="flex items-center justify-between mb-2">
-              <label htmlFor="idea-input" className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+              <label htmlFor="idea-input" className="text-xs font-bold text-brand-300 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" /> {buildKind === "app" ? "Describe the App Idea" : "Describe the Website Idea"}
               </label>
               <span className="text-[10px] text-slate-500">
@@ -1107,7 +1107,7 @@ export default function EditorClient({
                   ? "e.g. A food ordering app for my café: menu, cart, my orders and a profile..."
                   : "e.g. A task manager with PostgreSQL database, user auth, and analytics..."
               }
-              className={`select-text w-full bg-[#0A120F] border border-slate-800/90 rounded-xl p-3 text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 resize-none overflow-y-auto ${
+              className={`select-text w-full bg-[#1C1016] border border-slate-800/90 rounded-xl p-3 text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-brand-500 resize-none overflow-y-auto ${
                 panelMode === "preview" ? "lg:max-h-24" : "max-h-[60vh]"
               } ${panelMode === "write" ? "lg:min-h-[12rem]" : ""}`}
             />
@@ -1116,7 +1116,7 @@ export default function EditorClient({
               <button
                 onClick={() => handleBuildApp(false)}
                 disabled={isGenerating || isAsking || !billingReady}
-                className={`${panelMode === "preview" ? "lg:basis-full" : ""} flex-1 min-w-0 h-10 whitespace-nowrap rounded-lg font-bold text-[11px] uppercase tracking-wide text-emerald-950 bg-gradient-to-r from-emerald-500 to-lime-400 hover:brightness-110 active:scale-[0.99] transition shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-2 disabled:opacity-50`}
+                className={`${panelMode === "preview" ? "lg:basis-full" : ""} flex-1 min-w-0 h-10 whitespace-nowrap rounded-lg font-bold text-[11px] uppercase tracking-wide text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110 active:scale-[0.99] transition shadow-lg flex items-center justify-center gap-2 disabled:opacity-50`}
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 {!billingReady
@@ -1139,7 +1139,7 @@ export default function EditorClient({
                 disabled={!prompt.trim() || isEnhancing || isGenerating || isAsking}
                 title="Enhance prompt with AI (free)"
                 aria-label="Enhance prompt with AI"
-                className="shrink-0 w-9 h-10 rounded-lg bg-[#1A221F] hover:bg-[#25302B] border border-white/10 text-emerald-300 transition active:scale-95 flex items-center justify-center disabled:opacity-40"
+                className="shrink-0 w-9 h-10 rounded-lg bg-[#2E1F26] hover:bg-[#3A2830] border border-white/10 text-brand-300 transition active:scale-95 flex items-center justify-center disabled:opacity-40"
               >
                 <Wand2 className={`w-4 h-4 ${isEnhancing ? "animate-pulse" : ""}`} strokeWidth={1.75} />
               </button>
@@ -1153,7 +1153,7 @@ export default function EditorClient({
                 }}
                 title={`Talk to build · ${VOICE_PRICE_LABEL} (${VOICE_TOKEN_LABEL})`}
                 aria-label={`Talk to build · ${VOICE_PRICE_LABEL} (${VOICE_TOKEN_LABEL})`}
-                className="shrink-0 w-9 h-10 rounded-lg bg-[#1A221F] hover:bg-[#25302B] border border-white/10 text-white transition active:scale-95 flex items-center justify-center"
+                className="shrink-0 w-9 h-10 rounded-lg bg-[#2E1F26] hover:bg-[#3A2830] border border-white/10 text-white transition active:scale-95 flex items-center justify-center"
               >
                 <Mic className="w-4 h-4" strokeWidth={1.75} />
               </button>
@@ -1164,20 +1164,20 @@ export default function EditorClient({
               onClick={() => handleBuildApp(true)}
               disabled={isGenerating || isAsking || !billingReady || !prompt.trim()}
               title={`Answer 7 detailed questions about pages, admin and user roles, data and rules · ${advancedCost} tokens`}
-              className="mt-2 w-full h-9 rounded-lg text-[11px] font-bold uppercase tracking-wide text-emerald-200 bg-gradient-to-r from-emerald-500/15 to-lime-400/15 border border-emerald-500/40 hover:border-emerald-400 hover:from-emerald-500/25 hover:to-lime-400/25 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="mt-2 w-full h-9 rounded-lg text-[11px] font-bold uppercase tracking-wide text-brand-200 bg-gradient-to-r from-brand-500/15 to-brand-400/15 border border-brand-500/40 hover:border-brand-400 hover:from-brand-500/25 hover:to-brand-400/25 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Sparkles className="w-3.5 h-3.5 shrink-0 text-emerald-300" />
+              <Sparkles className="w-3.5 h-3.5 shrink-0 text-brand-300" />
               <span className="truncate">Advanced Build</span>
-              <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-emerald-500/25 text-[10px] text-emerald-100">{advancedCost} Tokens</span>
+              <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-brand-500/25 text-[10px] text-brand-100">{advancedCost} Tokens</span>
             </button>
           </div>
         </div>
       </section>
 
       {/* 3. RIGHT MAIN WORKSPACE: TOP TABS + SINGLE AGENT STAGE / UNLOCK + BOTTOM BAR */}
-      <main onPointerDown={() => setWriting(false)} className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col justify-between bg-[#0A120F] lg:overflow-hidden">
-        <header className="min-h-16 px-3 sm:px-6 py-2 gap-2 flex-wrap border-b border-slate-800/80 flex items-center justify-between bg-[#0D1714]/60 backdrop-blur">
-          <div className="flex items-center gap-2 bg-[#08100D] p-1 rounded-xl border border-slate-800">
+      <main onPointerDown={() => setWriting(false)} className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col justify-between bg-[#1C1016] lg:overflow-hidden">
+        <header className="min-h-16 px-3 sm:px-6 py-2 gap-2 flex-wrap border-b border-slate-800/80 flex items-center justify-between bg-[#24161D]/60 backdrop-blur">
+          <div className="flex items-center gap-2 bg-[#1F1218] p-1 rounded-xl border border-slate-800">
             <button
               onClick={() => {
                 setWriting(false);
@@ -1185,7 +1185,7 @@ export default function EditorClient({
               }}
               className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition ${
                 activeTab === "editor"
-                  ? "bg-gradient-to-r from-emerald-500 to-emerald-400 text-emerald-950 shadow"
+                  ? "bg-gradient-to-r from-brand-500 to-brand-400 text-brand-950 shadow"
                   : "text-slate-400 hover:text-white"
               }`}
             >
@@ -1200,7 +1200,7 @@ export default function EditorClient({
               }}
               className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition ${
                 activeTab === "preview"
-                  ? "bg-gradient-to-r from-emerald-500 to-lime-400 text-emerald-950 shadow"
+                  ? "bg-gradient-to-r from-brand-500 to-brand-400 text-brand-950 shadow"
                   : "text-slate-400 hover:text-white"
               }`}
             >
@@ -1214,7 +1214,7 @@ export default function EditorClient({
               <button
                 type="button"
                 onClick={() => setShowVersions(true)}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-200 text-xs font-bold transition"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 border border-brand-500/30 text-brand-200 text-xs font-bold transition"
               >
                 <History className="w-3.5 h-3.5" />
                 Versions
@@ -1225,7 +1225,7 @@ export default function EditorClient({
                 href={`/documents/${currentHistoryId}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-200 text-xs font-bold transition"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 border border-brand-500/30 text-brand-200 text-xs font-bold transition"
               >
                 <FileText className="w-3.5 h-3.5" aria-hidden />
                 Documents
@@ -1233,7 +1233,7 @@ export default function EditorClient({
             )}
             <button
               onClick={() => void handleExportZip("postgresql")}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 border border-brand-500/30 text-brand-300 text-xs font-bold transition"
             >
               <Download className="w-3.5 h-3.5" />
               Export ZIP
@@ -1243,8 +1243,8 @@ export default function EditorClient({
 
         {/* CENTER STAGE: Active Agent Header + Code/Preview or UNLOCK FOR (Standard price) Overlay */}
         <div className="flex-1 min-h-[70vh] lg:min-h-0 p-3 sm:p-6 overflow-hidden flex flex-col">
-          <div className="flex-1 rounded-2xl bg-[#111C18] border border-slate-800/90 shadow-2xl flex flex-col overflow-hidden relative">
-            <div className="px-3 sm:px-5 py-3.5 gap-2 flex-wrap bg-[#0C1612] border-b border-slate-800 flex items-center justify-between">
+          <div className="flex-1 rounded-2xl bg-[#281920] border border-slate-800/90 shadow-2xl flex flex-col overflow-hidden relative">
+            <div className="px-3 sm:px-5 py-3.5 gap-2 flex-wrap bg-[#22151B] border-b border-slate-800 flex items-center justify-between">
               {activeTab === "preview" ? (
                 <div />
               ) : (
@@ -1303,12 +1303,12 @@ export default function EditorClient({
             {activeTab === "editor" ? (
               <div className="flex-1 relative flex flex-col min-h-0">
                 {currentAgent.key === "flow" && !isCurrentAgentLocked && (
-                  <div className="flex items-center gap-1 px-4 py-2 bg-[#0C1612] border-b border-slate-800 shrink-0">
+                  <div className="flex items-center gap-1 px-4 py-2 bg-[#22151B] border-b border-slate-800 shrink-0">
                     {([["diagram", "Flowchart view"], ["text", "Edit text"]] as const).map(([mode, label]) => (
                       <button
                         key={mode}
                         onClick={() => setFlowMode(mode)}
-                        className={`px-3 py-1 rounded-lg text-[11px] font-bold transition ${flowMode === mode ? "bg-emerald-500 text-emerald-950" : "text-slate-400 hover:text-white"}`}
+                        className={`px-3 py-1 rounded-lg text-[11px] font-bold transition ${flowMode === mode ? "bg-brand-500 text-brand-950" : "text-slate-400 hover:text-white"}`}
                       >
                         {label}
                       </button>
@@ -1335,7 +1335,7 @@ export default function EditorClient({
                     setBuffers((prev) => ({ ...prev, [key]: e.target.value }));
                   }}
                   readOnly={isCurrentAgentLocked}
-                  className={`select-text w-full flex-1 bg-[#08100D] p-5 font-mono text-xs leading-relaxed text-emerald-100 focus:outline-none resize-none ${
+                  className={`select-text w-full flex-1 bg-[#1F1218] p-5 font-mono text-xs leading-relaxed text-brand-100 focus:outline-none resize-none ${
                     isCurrentAgentLocked ? "blur-md select-none opacity-30" : ""
                   }`}
                 />
@@ -1344,10 +1344,10 @@ export default function EditorClient({
                 {/* UNLOCK FOR (STANDARD PRICE) OVERLAY ON AGENTS 2, 3, 4, 5 FOR FREE PLAN */}
                 {isCurrentAgentLocked && (
                   <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-10">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400 to-lime-400 flex items-center justify-center text-slate-950 shadow-xl shadow-emerald-500/20 mb-4">
+                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-brand-400 to-brand-400 flex items-center justify-center text-slate-950 shadow-xl mb-4">
                       <Lock className="w-7 h-7" />
                     </div>
-                    <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold uppercase tracking-wider mb-2">
+                    <span className="px-3 py-1 rounded-full bg-brand-500/20 border border-brand-500/40 text-brand-300 text-[11px] font-bold uppercase tracking-wider mb-2">
                       Free Plan — Live Preview Only
                     </span>
                     <h4 className="text-xl font-extrabold text-white mb-2">
@@ -1360,7 +1360,7 @@ export default function EditorClient({
                       <button
                         onClick={() => handleSelectPlan("STANDARD")}
                         disabled={billingLoading === "STANDARD"}
-                        className="px-7 py-3.5 rounded-xl font-extrabold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-emerald-400 via-lime-300 to-emerald-500 hover:brightness-110 shadow-xl shadow-emerald-500/30 transition transform hover:-translate-y-0.5"
+                        className="px-7 py-3.5 rounded-xl font-extrabold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-brand-400 via-brand-300 to-brand-500 hover:brightness-110 shadow-xl transition transform hover:-translate-y-0.5"
                       >
                         {billingLoading === "STANDARD"
                           ? "Unlocking..."
@@ -1379,7 +1379,7 @@ export default function EditorClient({
             ) : (
               <div
                 ref={previewRef}
-                className={`bg-[#08100D] relative ${previewFull ? "fixed inset-0 z-[100]" : "flex-1"}`}
+                className={`bg-[#1F1218] relative ${previewFull ? "fixed inset-0 z-[100]" : "flex-1"}`}
               >
                 <iframe
                   title="Live App Preview"
@@ -1403,7 +1403,7 @@ export default function EditorClient({
         </div>
 
         {/* BOTTOM NAVIGATION & CUSTOMIZE BAR: [Back] [Next] [Customize Spec] */}
-        <footer className="min-h-20 px-3 sm:px-6 py-3 flex-wrap border-t border-slate-800/80 bg-[#0D1714] flex items-center justify-between gap-3 sm:gap-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <footer className="min-h-20 px-3 sm:px-6 py-3 flex-wrap border-t border-slate-800/80 bg-[#24161D] flex items-center justify-between gap-3 sm:gap-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() =>
@@ -1449,13 +1449,13 @@ export default function EditorClient({
                   ? `Code is locked on the Free Plan — upgrade for ${STANDARD_PRICE_LABEL} to edit...`
                   : currentAgent.placeholder
               }
-              className="select-text flex-1 min-w-[10rem] bg-[#08100D] border border-slate-800 rounded-xl px-4 py-2.5 text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+              className="select-text flex-1 min-w-[10rem] bg-[#1F1218] border border-slate-800 rounded-xl px-4 py-2.5 text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 disabled:opacity-50"
             />
 
             <button
               onClick={handleCustomizeAgent}
               disabled={isGenerating}
-              className="px-5 py-2.5 rounded-xl font-bold text-xs text-emerald-950 bg-gradient-to-r from-emerald-500 to-lime-400 hover:brightness-110 transition shadow-lg shadow-emerald-500/20 flex items-center gap-2 shrink-0"
+              className="px-5 py-2.5 rounded-xl font-bold text-xs text-brand-950 bg-gradient-to-r from-brand-500 to-brand-400 hover:brightness-110 transition shadow-lg flex items-center gap-2 shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
               {currentAgent.buttonLabel}
@@ -1470,7 +1470,7 @@ export default function EditorClient({
               onClick={openVoiceEdit}
               title={`Talk to edit · ${VOICE_PRICE_LABEL} (${VOICE_TOKEN_LABEL})`}
               aria-label="Talk to edit"
-              className="p-2 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 transition shrink-0"
+              className="p-2 rounded-lg bg-brand-500/10 hover:bg-brand-500/20 border border-brand-500/30 text-brand-300 transition shrink-0"
             >
               <Mic className="w-3.5 h-3.5" />
             </button>

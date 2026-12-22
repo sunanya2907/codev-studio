@@ -24,7 +24,7 @@ type Deployment = {
 
 const BUSY = new Set(["QUEUED", "INITIALIZING", "BUILDING"]);
 const input =
-  "mt-1 w-full rounded-lg bg-[#0A120F] border border-slate-700 focus:border-emerald-500 outline-none px-3 py-2 text-base sm:text-sm text-white placeholder-slate-600";
+  "mt-1 w-full rounded-lg bg-[#1C1016] border border-slate-700 focus:border-brand-500 outline-none px-3 py-2 text-base sm:text-sm text-white placeholder-slate-600";
 
 async function post(url: string, body: unknown): Promise<{ ok: boolean; data: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any -- the routes' JSON is read field by field
   try {
@@ -208,7 +208,7 @@ export default function DeployDialog({
 
   return (
     <div className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 select-text" role="dialog" aria-modal="true" aria-labelledby="deploy-title">
-      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#0C1612] border border-slate-700 shadow-2xl p-5 sm:p-6">
+      <div className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#22151B] border border-slate-700 shadow-2xl p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center">
@@ -307,7 +307,7 @@ export default function DeployDialog({
               <div className="rounded-xl border border-slate-700 bg-slate-800/40 p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-bold text-white">{dep.projectName}</p>
-                  <span className={`text-xs font-bold ${status === "READY" ? "text-emerald-300" : status === "ERROR" || status === "CANCELED" ? "text-red-300" : "text-emerald-300"}`}>
+                  <span className={`text-xs font-bold ${status === "READY" ? "text-emerald-300" : status === "ERROR" || status === "CANCELED" ? "text-red-300" : "text-brand-300"}`}>
                     {building ? "Building…" : status === "READY" ? "Live" : status === "ERROR" ? "Build failed" : status || "Not deployed"}
                   </span>
                 </div>
@@ -332,12 +332,12 @@ export default function DeployDialog({
                   <pre className="max-h-48 overflow-auto rounded bg-black/50 p-2 text-[11px] leading-snug text-slate-300 whitespace-pre-wrap">{buildLog.join("\n")}</pre>
                 )}
                 {inspector && status !== "READY" && (
-                  <a href={inspector} target="_blank" rel="noreferrer" className="text-xs text-emerald-300 underline">
+                  <a href={inspector} target="_blank" rel="noreferrer" className="text-xs text-brand-300 underline">
                     Full build log on Vercel
                   </a>
                 )}
                 {!building && tokenOk && (
-                  <button onClick={() => void poll(dep.id)} className="text-xs text-emerald-300 underline">
+                  <button onClick={() => void poll(dep.id)} className="text-xs text-brand-300 underline">
                     Check status again
                   </button>
                 )}
@@ -354,14 +354,14 @@ export default function DeployDialog({
                   <label htmlFor="deploy-vercel-token" className="text-xs font-semibold text-slate-300">{label}</label>
                   <input id="deploy-vercel-token" type="password" value={vercelToken} onChange={(e) => setVercelToken(e.target.value)} autoComplete="off" spellCheck={false} className={input} />
                   <p className="mt-1 text-[11px] text-slate-500">
-                    <a href={link} target="_blank" rel="noreferrer" className="text-emerald-300 underline">Create it here</a>. Used for this window only, never saved.
+                    <a href={link} target="_blank" rel="noreferrer" className="text-brand-300 underline">Create it here</a>. Used for this window only, never saved.
                   </p>
                   {h?.fromGitHub && (
                     <div className="mt-3 space-y-2">
                       <label htmlFor="deploy-github-token" className="text-xs font-semibold text-slate-300">GitHub token (the code goes to a new repository in your account)</label>
                       <input id="deploy-github-token" type="password" value={githubToken} onChange={(e) => setGithubToken(e.target.value)} autoComplete="off" spellCheck={false} className={input} />
                       <p className="text-[11px] text-slate-500">
-                        <a href="https://github.com/settings/personal-access-tokens/new?name=Build_Core&expires_in=7" target="_blank" rel="noreferrer" className="text-emerald-300 underline">Create a fine-grained token</a> (All repositories; Administration and Contents: Read and write), or a <a href="https://github.com/settings/tokens/new?scopes=repo&description=Build_Core" target="_blank" rel="noreferrer" className="text-emerald-300 underline">classic token with &quot;repo&quot;</a>. {h.name} must be allowed to read your GitHub repositories (connect GitHub in {h.name} once).
+                        <a href="https://github.com/settings/personal-access-tokens/new?name=Build_Core&expires_in=7" target="_blank" rel="noreferrer" className="text-brand-300 underline">Create a fine-grained token</a> (All repositories; Administration and Contents: Read and write), or a <a href="https://github.com/settings/tokens/new?scopes=repo&description=Build_Core" target="_blank" rel="noreferrer" className="text-brand-300 underline">classic token with &quot;repo&quot;</a>. {h.name} must be allowed to read your GitHub repositories (connect GitHub in {h.name} once).
                       </p>
                       {!dep && (
                         <label className="flex items-center gap-2 text-xs text-slate-300">
@@ -371,7 +371,7 @@ export default function DeployDialog({
                     </div>
                   )}
                   {repoUrl && (
-                    <a href={repoUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-emerald-300 underline">Your repository on GitHub</a>
+                    <a href={repoUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-brand-300 underline">Your repository on GitHub</a>
                   )}
                 </div>
               );
@@ -444,7 +444,7 @@ export default function DeployDialog({
             <button
               onClick={() => void deploy()}
               disabled={busy || building || !tokenOk || (HOSTS.find((h) => h.id === hostId)?.fromGitHub === true && githubToken.trim().length < 20) || (!dep && (!name || (dbMode === "neon" ? neonKey.trim().length < 20 : !dbUrl.trim())))}
-              className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-sm font-bold text-emerald-950 transition flex items-center justify-center gap-2"
+              className="w-full py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 disabled:opacity-50 text-sm font-bold text-brand-950 transition flex items-center justify-center gap-2"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Rocket className="w-4 h-4" aria-hidden="true" />}
               {busy ? "Starting…" : dep ? "Deploy the latest version" : "Deploy"}
@@ -452,7 +452,7 @@ export default function DeployDialog({
 
             {dep && status === "READY" && (
               <div className="rounded-xl border border-slate-800 p-4 space-y-3">
-                <p className="font-bold text-white flex items-center gap-2"><Globe className="w-4 h-4 text-emerald-300" aria-hidden="true" /> Your own domain</p>
+                <p className="font-bold text-white flex items-center gap-2"><Globe className="w-4 h-4 text-brand-300" aria-hidden="true" /> Your own domain</p>
                 <p className="text-[11px] text-slate-500">Connect a domain you already own. Nothing is bought here.</p>
                 <div className="flex gap-2">
                   <label htmlFor="deploy-domain" className="sr-only">Domain</label>
@@ -485,7 +485,7 @@ export default function DeployDialog({
                       </table>
                     )}
                     {!(d.verified && d.configured) && (
-                      <button onClick={() => void domainAction("check", d.name)} disabled={domainBusy || !tokenOk} className="text-xs text-emerald-300 underline disabled:opacity-50">
+                      <button onClick={() => void domainAction("check", d.name)} disabled={domainBusy || !tokenOk} className="text-xs text-brand-300 underline disabled:opacity-50">
                         Check again (DNS changes can take up to an hour)
                       </button>
                     )}
@@ -528,16 +528,16 @@ function HostPicker({ onPick }: { onPick: (id: string, guided: boolean) => void 
                   </div>
                 ) : (
                   <div>
-                  <button onClick={() => onPick(h.id, false)} className="w-full text-left rounded-lg border border-slate-700 hover:border-emerald-500 bg-slate-800/40 p-3">
+                  <button onClick={() => onPick(h.id, false)} className="w-full text-left rounded-lg border border-slate-700 hover:border-brand-500 bg-slate-800/40 p-3">
                     <span className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-white">{h.name}</span>
-                      {h.planned && <span className="text-[10px] text-emerald-300">one-click coming</span>}
+                      {h.planned && <span className="text-[10px] text-brand-300">one-click coming</span>}
                     </span>
                     {h.covers && <span className="block text-[11px] text-slate-400">{h.covers}</span>}
                     <span className="block text-[11px] text-slate-500">{h.cost}</span>
                   </button>
                   {h.group === "oneclick" && h.steps.length > 0 && (
-                    <button onClick={() => onPick(h.id, true)} className="mt-1 text-[11px] text-emerald-300 underline">
+                    <button onClick={() => onPick(h.id, true)} className="mt-1 text-[11px] text-brand-300 underline">
                       Guided steps for {h.name} instead (you deploy it yourself, any plan)
                     </button>
                   )}
@@ -588,7 +588,7 @@ function DatabaseChoice(p: {
           <label htmlFor="deploy-neon-key" className="text-xs font-semibold text-slate-300">Neon API key</label>
           <input id="deploy-neon-key" type="password" value={p.neonKey} onChange={(e) => p.setNeonKey(e.target.value)} autoComplete="off" spellCheck={false} className={input} />
           <p className="mt-1 text-[11px] text-slate-500">
-            <a href="https://console.neon.tech/app/settings/api-keys" target="_blank" rel="noreferrer" className="text-emerald-300 underline">Create an API key</a> (free plan). Used once to create the database, never saved.
+            <a href="https://console.neon.tech/app/settings/api-keys" target="_blank" rel="noreferrer" className="text-brand-300 underline">Create an API key</a> (free plan). Used once to create the database, never saved.
           </p>
         </div>
       )}
@@ -658,7 +658,7 @@ function KitPanel(p: {
         <div>
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-slate-300">Settings (environment variables)</h3>
-            <button onClick={p.onCopyEnv} className="inline-flex items-center gap-1 text-xs text-emerald-300">
+            <button onClick={p.onCopyEnv} className="inline-flex items-center gap-1 text-xs text-brand-300">
               <Copy className="w-3.5 h-3.5" aria-hidden="true" /> {p.envCopied ? "Copied" : "Copy all"}
             </button>
           </div>
@@ -682,7 +682,7 @@ function KitPanel(p: {
           ))}
         </ul>
         {p.kit.host.url && (
-          <a href={p.kit.host.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-emerald-300 underline">
+          <a href={p.kit.host.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-brand-300 underline">
             Open {p.kit.host.name} <ExternalLink className="w-3 h-3" aria-hidden="true" />
           </a>
         )}
@@ -728,7 +728,7 @@ function KitPanel(p: {
         </div>
       </details>
       {p.error && <p className="text-xs text-red-300" role="alert">{p.error}</p>}
-      <button onClick={p.onMake} disabled={p.busy || !ready} className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-sm font-bold text-emerald-950 flex items-center justify-center gap-2">
+      <button onClick={p.onMake} disabled={p.busy || !ready} className="w-full py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 disabled:opacity-50 text-sm font-bold text-brand-950 flex items-center justify-center gap-2">
         {p.busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Rocket className="w-4 h-4" aria-hidden="true" />}
         {p.busy ? "Making your kit…" : "Make my deploy kit"}
       </button>

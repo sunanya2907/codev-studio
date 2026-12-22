@@ -23,11 +23,11 @@ export default function HostingDialog({
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Host your website">
       <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/70 backdrop-blur-sm cursor-default" />
-      <div className="relative w-full max-w-md flex flex-col rounded-2xl bg-[#0C1612] border border-slate-800 shadow-2xl">
+      <div className="relative w-full max-w-md flex flex-col rounded-2xl bg-[#22151B] border border-slate-800 shadow-2xl">
         <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-slate-800">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Globe className="w-4 h-4 text-emerald-300 shrink-0" />
+              <Globe className="w-4 h-4 text-brand-300 shrink-0" />
               <h2 className="text-sm font-bold text-white">Host your website</h2>
             </div>
             <p className="mt-1 text-[11px] text-slate-400">Put your code on GitHub, then deploy it on any host.</p>
@@ -44,7 +44,7 @@ export default function HostingDialog({
           {canDeploy && (
             <button
               onClick={onDeploy}
-              className="mb-3 w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-sm font-bold text-emerald-950 transition flex items-center justify-center gap-2"
+              className="mb-3 w-full py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-sm font-bold text-brand-950 transition flex items-center justify-center gap-2"
             >
               <Rocket className="w-4 h-4" />
               Deploy live (any host, any database)
@@ -61,7 +61,7 @@ export default function HostingDialog({
           </div>
           <button
             onClick={onGithub}
-            className="mt-3 w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-sm font-bold text-emerald-950 transition flex items-center justify-center gap-2"
+            className="mt-3 w-full py-2.5 rounded-xl bg-brand-500 hover:bg-brand-400 text-sm font-bold text-brand-950 transition flex items-center justify-center gap-2"
           >
             <Github className="w-4 h-4" />
             Push to GitHub

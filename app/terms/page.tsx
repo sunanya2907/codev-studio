@@ -8,11 +8,11 @@ export const dynamic = "force-dynamic"; // the business details come from settin
 export default function TermsPage() {
   const legal = legalDetails();
   return (
-    <main className="min-h-screen bg-[#060908] text-slate-300 py-16 px-6">
-      <div className="max-w-3xl mx-auto bg-[#0C110F] border border-white/10 rounded-2xl p-8 md:p-12 shadow-2xl">
+    <main className="min-h-screen bg-[#1A0E14] text-slate-300 py-16 px-6">
+      <div className="max-w-3xl mx-auto bg-[#1E1218] border border-white/10 rounded-2xl p-8 md:p-12 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 pb-6 mb-8">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-widest text-emerald-400">BUILD_CORE LEGAL</span>
+            <span className="text-xs font-semibold uppercase tracking-widest text-brand-400">BUILD_CORE LEGAL</span>
             <h1 className="text-3xl font-bold text-white mt-1">Terms and Conditions</h1>
             <p className="text-xs text-slate-400 mt-1">Version {TERMS_VERSION}</p>
           </div>
@@ -26,7 +26,7 @@ export default function TermsPage() {
             <h2 className="text-lg font-semibold text-white mb-2">1. Acceptance of Terms</h2>
             <p>
               These Terms are an agreement between you and {legal.name}. You accept them, together with our{" "}
-              <Link href="/privacy" className="text-emerald-400 underline">Privacy Notice</Link>, when you tick the boxes on the page shown before the
+              <Link href="/privacy" className="text-brand-400 underline">Privacy Notice</Link>, when you tick the boxes on the page shown before the
               studio. If you do not agree, please do not use Build_Core. When these Terms change in a way that matters, we show them to you again
               before you continue.
             </p>
@@ -82,8 +82,8 @@ export default function TermsPage() {
             </p>
           </section>
 
-          <section className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-            <h2 className="text-lg font-semibold text-emerald-300 mb-2">6. Your Content and How We Use It</h2>
+          <section className="p-4 rounded-xl bg-brand-500/10 border border-brand-500/30">
+            <h2 className="text-lg font-semibold text-brand-300 mb-2">6. Your Content and How We Use It</h2>
             <ul className="list-disc pl-5 space-y-1.5 text-slate-200">
               <li>
                 <strong>To provide the service:</strong> we use your prompts, attachments and projects to generate, check, store and deliver your
@@ -105,7 +105,7 @@ export default function TermsPage() {
                 attachments.
               </li>
               <li>
-                The <Link href="/privacy" className="text-emerald-300 underline">Privacy Notice</Link> explains what we collect, why, how long we keep
+                The <Link href="/privacy" className="text-brand-300 underline">Privacy Notice</Link> explains what we collect, why, how long we keep
                 it, and your rights.
               </li>
             </ul>
@@ -147,14 +147,14 @@ export default function TermsPage() {
               </li>
               {legal.email && (
                 <li>
-                  <strong>Customer care:</strong> <a href={`mailto:${legal.email}`} className="text-emerald-400 underline">{legal.email}</a>
+                  <strong>Customer care:</strong> <a href={`mailto:${legal.email}`} className="text-brand-400 underline">{legal.email}</a>
                 </li>
               )}
               <li>
                 <strong>Grievance Officer:</strong> {legal.grievanceOfficer ?? "Grievance Officer"}
                 {legal.grievanceEmail ? (
                   <>
-                    , <a href={`mailto:${legal.grievanceEmail}`} className="text-emerald-400 underline">{legal.grievanceEmail}</a>
+                    , <a href={`mailto:${legal.grievanceEmail}`} className="text-brand-400 underline">{legal.grievanceEmail}</a>
                   </>
                 ) : null}
                 . We acknowledge complaints within 48 hours and resolve them within one month.

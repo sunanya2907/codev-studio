@@ -12,13 +12,13 @@ export default function PrivacyPage() {
   const days = activityRetentionDays();
   const contact = legal.grievanceEmail ?? legal.email;
   const h2 = "text-lg font-semibold text-white mb-2";
-  const mail = (e: string | null) => (e ? <a href={`mailto:${e}`} className="text-emerald-400 underline">{e}</a> : <span>our contact address</span>);
+  const mail = (e: string | null) => (e ? <a href={`mailto:${e}`} className="text-brand-400 underline">{e}</a> : <span>our contact address</span>);
   return (
-    <main className="min-h-screen bg-[#060908] text-slate-300 py-16 px-6">
-      <div className="max-w-3xl mx-auto bg-[#0C110F] border border-white/10 rounded-2xl p-8 md:p-12 shadow-2xl">
+    <main className="min-h-screen bg-[#1A0E14] text-slate-300 py-16 px-6">
+      <div className="max-w-3xl mx-auto bg-[#1E1218] border border-white/10 rounded-2xl p-8 md:p-12 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 pb-6 mb-8">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-widest text-emerald-400">BUILD_CORE LEGAL</span>
+            <span className="text-xs font-semibold uppercase tracking-widest text-brand-400">BUILD_CORE LEGAL</span>
             <h1 className="text-3xl font-bold text-white mt-1">Privacy Notice</h1>
             <p className="text-xs text-slate-400 mt-1">Version {TERMS_VERSION}</p>
           </div>
@@ -91,13 +91,13 @@ export default function PrivacyPage() {
             </ul>
           </section>
 
-          <section className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-            <h2 className="text-lg font-semibold text-emerald-300 mb-2">7. Your rights</h2>
+          <section className="p-4 rounded-xl bg-brand-500/10 border border-brand-500/30">
+            <h2 className="text-lg font-semibold text-brand-300 mb-2">7. Your rights</h2>
             <ul className="list-disc pl-5 space-y-1.5 text-slate-200">
               <li><strong>See</strong> a summary of the personal data we hold about you and who we shared it with.</li>
               <li><strong>Correct, complete or update</strong> your data.</li>
               <li><strong>Erase</strong> your data and close your account.</li>
-              <li><strong>Withdraw consent</strong> as easily as you gave it. Switch &quot;improve Build_Core&quot; off in <Link href="/account/privacy" className="text-emerald-300 underline">Privacy &amp; data</Link>. To withdraw consent to the service itself, ask us to close your account.</li>
+              <li><strong>Withdraw consent</strong> as easily as you gave it. Switch &quot;improve Build_Core&quot; off in <Link href="/account/privacy" className="text-brand-300 underline">Privacy &amp; data</Link>. To withdraw consent to the service itself, ask us to close your account.</li>
               <li><strong>Nominate</strong> someone to use these rights for you if you die or cannot act.</li>
               <li><strong>Complain</strong> to our Grievance Officer, and if you are not satisfied, to the Data Protection Board of India.</li>
             </ul>

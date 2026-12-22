@@ -19,7 +19,7 @@ export default function SplineBackground() {
       <div className="absolute inset-0 bg-black/25" />
 
       {/* Subtle blue and violet ambient lighting */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(16,185,129,0.12),transparent_55%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(212,163,138,0.12),transparent_55%)]" />
 
       <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.1),transparent_45%,rgba(0,0,0,0.5))]" />
     </div>
