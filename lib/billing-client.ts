@@ -70,7 +70,7 @@ async function startRazorpay(req: CheckoutRequest): Promise<CheckoutResult> {
         name: order.name,
         description: order.description,
         prefill: order.prefill,
-        theme: { color: "#d4a38a" },
+        theme: { color: "#7a1f3d" }, // the main wine of the studio (lib/studio-themes.ts); tests/razorpay-colour.test.ts keeps the two the same
         handler: async (response: any) => {
           const v = await fetch("/api/razorpay/verify", {
             method: "POST",
