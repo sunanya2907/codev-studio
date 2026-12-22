@@ -31,15 +31,15 @@ export default function HistoryList({
             }}
             className={`p-2.5 rounded-lg border cursor-pointer transition ${
               currentId === item.id
-                ? "bg-violet-600/20 border-violet-500/50"
-                : "bg-slate-900/80 hover:bg-slate-800 border-slate-800 hover:border-violet-500/50"
+                ? "bg-emerald-500/20 border-emerald-500/50"
+                : "bg-slate-900/80 hover:bg-slate-800 border-slate-800 hover:border-emerald-500/50"
             }`}
           >
             <p className="text-[11px] font-semibold text-slate-200 line-clamp-2">{item.prompt}</p>
             <span className="text-[10px] text-slate-500 mt-1 flex items-center gap-2">
               {new Date(item.createdAt).toLocaleDateString()}
               {item.status === "BUILDING" && (
-                <span className="px-1.5 py-0.5 rounded-full bg-violet-500/20 text-violet-300 font-bold animate-pulse">Building…</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold animate-pulse">Building…</span>
               )}
               {item.status === "FAILED" && (
                 <span className="px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold">Failed · token returned</span>

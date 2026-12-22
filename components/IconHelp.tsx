@@ -166,11 +166,11 @@ export default function IconHelp() {
       role="status"
       aria-live="polite"
       style={{ left: card.left, top: card.top, width: Math.min(272, (typeof window !== "undefined" ? window.innerWidth : 320) - 16) }}
-      className="pointer-events-none fixed z-[100] rounded-xl border border-neutral-700 bg-neutral-900/95 p-3 text-left shadow-xl backdrop-blur"
+      className="pointer-events-none fixed z-[100] rounded-xl border border-slate-700 bg-slate-900/95 p-3 text-left shadow-xl backdrop-blur"
     >
       <p className="text-sm font-semibold text-white">{card.help.title}</p>
-      <p className="mt-1 text-xs leading-relaxed text-neutral-300">{card.help.text}</p>
-      {card.hint && <p className="mt-2 border-t border-neutral-800 pt-2 text-[11px] text-neutral-500">{card.hint}</p>}
+      <p className="mt-1 text-xs leading-relaxed text-slate-300">{card.help.text}</p>
+      {card.hint && <p className="mt-2 border-t border-slate-800 pt-2 text-[11px] text-slate-500">{card.hint}</p>}
     </div>
   );
 }

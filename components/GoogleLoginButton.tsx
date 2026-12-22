@@ -12,24 +12,24 @@ export default function GoogleLoginButton({
 
   return (
     <form action={signInAction} className="w-full space-y-4 text-left">
-      <label className="flex items-start gap-2.5 text-xs text-neutral-400 cursor-pointer select-none bg-neutral-950/60 border border-neutral-800 p-3 rounded-xl hover:border-neutral-700 transition">
+      <label className="flex items-start gap-2.5 text-xs text-slate-400 cursor-pointer select-none bg-slate-950/60 border border-slate-800 p-3 rounded-xl hover:border-slate-700 transition">
         <input
           type="checkbox"
           checked={accepted}
           onChange={(e) => setAccepted(e.target.checked)}
-          className="mt-0.5 h-4 w-4 rounded border-neutral-700 bg-neutral-900 text-cyan-500 focus:ring-cyan-500 cursor-pointer accent-cyan-400"
+          className="mt-0.5 h-4 w-4 rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 cursor-pointer accent-emerald-400"
         />
         <span className="leading-relaxed">
           I agree to the{" "}
           <Link
             href="/terms"
             target="_blank"
-            className="text-cyan-400 underline hover:text-cyan-300 font-medium"
+            className="text-emerald-400 underline hover:text-emerald-300 font-medium"
           >
             Terms & Conditions
           </Link>{" "}
           and the{" "}
-          <Link href="/privacy" target="_blank" className="text-cyan-400 underline hover:text-cyan-300 font-medium">
+          <Link href="/privacy" target="_blank" className="text-emerald-400 underline hover:text-emerald-300 font-medium">
             Privacy Notice
           </Link>
           .
@@ -41,8 +41,8 @@ export default function GoogleLoginButton({
         disabled={!accepted}
         className={`w-full flex items-center justify-center gap-3 font-semibold py-3 px-4 rounded-xl text-sm transition-all shadow ${
           accepted
-            ? "bg-white hover:bg-neutral-100 text-neutral-900 cursor-pointer"
-            : "bg-neutral-800 text-neutral-500 cursor-not-allowed opacity-60"
+            ? "bg-white hover:bg-slate-100 text-slate-900 cursor-pointer"
+            : "bg-slate-800 text-slate-500 cursor-not-allowed opacity-60"
         }`}
       >
         <svg className="w-4 h-4" viewBox="0 0 24 24" data-help="Google|Sign in with your Google account. No new password needed.">

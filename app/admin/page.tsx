@@ -64,7 +64,7 @@ export default function AdminOverview() {
 
           <div className="mt-6 grid gap-4 lg:grid-cols-3">
             <Panel title="New users (14 days)"><Bars data={d.series.signups} label="New users per day" /></Panel>
-            <Panel title="Builds (14 days)"><Bars data={d.series.builds} color="#22D3EE" label="Builds per day" /></Panel>
+            <Panel title="Builds (14 days)"><Bars data={d.series.builds} color="#34D399" label="Builds per day" /></Panel>
             <Panel title="Logins (14 days)"><Bars data={d.series.logins} color="#818CF8" label="Logins per day" /></Panel>
           </div>
 
@@ -80,7 +80,7 @@ export default function AdminOverview() {
               </ul>
               <p className="mt-3 text-xs text-slate-500">
                 {fmt(d.testers.activeLinks)} tester links active, {fmt(d.testers.redemptions)} redeemed.{" "}
-                <Link href="/admin/testers" className="text-violet-300 hover:underline">Manage</Link>
+                <Link href="/admin/testers" className="text-emerald-300 hover:underline">Manage</Link>
               </p>
             </Panel>
             <Panel title="Where logins come from (30 days)">
@@ -91,13 +91,13 @@ export default function AdminOverview() {
                   {d.countries.map((c) => (
                     <li key={c.country}>
                       <div className="flex justify-between"><span>{c.country}</span><span className="tabular-nums text-slate-300">{fmt(c.n)}</span></div>
-                      <div className="mt-1 h-1.5 rounded bg-slate-800"><div className="h-1.5 rounded bg-violet-500" style={{ width: `${(c.n / maxCountry) * 100}%` }} /></div>
+                      <div className="mt-1 h-1.5 rounded bg-slate-800"><div className="h-1.5 rounded bg-emerald-500 text-emerald-950" style={{ width: `${(c.n / maxCountry) * 100}%` }} /></div>
                     </li>
                   ))}
                 </ul>
               )}
             </Panel>
-            <Panel title="AI usage (24 h)" right={<Link href="/admin/integrations" className="text-xs text-violet-300 hover:underline">Details</Link>}>
+            <Panel title="AI usage (24 h)" right={<Link href="/admin/integrations" className="text-xs text-emerald-300 hover:underline">Details</Link>}>
               <dl className="space-y-2 text-sm">
                 <div className="flex justify-between"><dt className="text-slate-400">Calls</dt><dd className="tabular-nums">{fmt(d.ai.calls24h)}</dd></div>
                 <div className="flex justify-between"><dt className="text-slate-400">Failed</dt><dd className="tabular-nums">{fmt(d.ai.failed24h)}</dd></div>
@@ -107,7 +107,7 @@ export default function AdminOverview() {
             </Panel>
           </div>
 
-          <Panel title="Latest activity" className="mt-4" right={<Link href="/admin/activity" className="text-xs text-violet-300 hover:underline">See all</Link>}>
+          <Panel title="Latest activity" className="mt-4" right={<Link href="/admin/activity" className="text-xs text-emerald-300 hover:underline">See all</Link>}>
             {d.recent.length === 0 ? (
               <Empty>Nothing yet. Activity shows up here as people use the app.</Empty>
             ) : (

@@ -58,7 +58,7 @@ export default function AttachButton({
       >
         <ImagePlus className="w-3.5 h-3.5" />
         {files.length > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-violet-600 text-[9px] font-bold text-white flex items-center justify-center">{files.length}</span>
+          <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-emerald-500 text-[9px] font-bold text-emerald-950 flex items-center justify-center">{files.length}</span>
         )}
       </button>
     </>

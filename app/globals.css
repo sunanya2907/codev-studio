@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 body {
-  background-color: #0a0a0a;
-  color: #ededed;
+  background-color: #07110e;
+  color: #eef7f3;
 }
 
 /* Clean, dark-themed slim scrollbar */
@@ -13,14 +13,14 @@ body {
   height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: #0B0F19;
+  background: #0a120f;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1E293B;
+  background: #1f2a26;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #475750;
 }
 /* ===== Build_Core animations (home page + build progress) ===== */
 html { scroll-behavior: smooth; }
@@ -37,12 +37,12 @@ html { scroll-behavior: smooth; }
 @keyframes bc-ring { 0% { transform: scale(.9); opacity: .7; } 100% { transform: scale(1.8); opacity: 0; } }
 @keyframes bc-bar { 0% { width: 0%; } 92%,100% { width: 100%; } }
 @keyframes bc-row {
-  0%   { opacity: .4; border-color: rgb(30 41 59); background-color: rgba(15,23,42,.5); }
-  8%   { opacity: 1;  border-color: rgba(139,92,246,.7); background-color: rgba(139,92,246,.12); box-shadow: 0 0 26px -6px rgba(139,92,246,.7); }
-  36%  { opacity: 1;  border-color: rgba(139,92,246,.7); background-color: rgba(139,92,246,.12); box-shadow: 0 0 26px -6px rgba(139,92,246,.7); }
-  40%  { opacity: 1;  border-color: rgba(16,185,129,.4); background-color: rgba(16,185,129,.1); box-shadow: none; }
-  92%  { opacity: 1;  border-color: rgba(16,185,129,.4); background-color: rgba(16,185,129,.1); }
-  100% { opacity: .4; border-color: rgb(30 41 59); background-color: rgba(15,23,42,.5); }
+  0%   { opacity: .4; border-color: rgb(31 42 38); background-color: rgba(18,27,24,.5); }
+  8%   { opacity: 1;  border-color: rgba(16,185,129,.7); background-color: rgba(16,185,129,.12); box-shadow: 0 0 26px -6px rgba(16,185,129,.7); }
+  36%  { opacity: 1;  border-color: rgba(16,185,129,.7); background-color: rgba(16,185,129,.12); box-shadow: 0 0 26px -6px rgba(16,185,129,.7); }
+  40%  { opacity: 1;  border-color: rgba(163,230,53,.45); background-color: rgba(163,230,53,.1); box-shadow: none; }
+  92%  { opacity: 1;  border-color: rgba(163,230,53,.45); background-color: rgba(163,230,53,.1); }
+  100% { opacity: .4; border-color: rgb(31 42 38); background-color: rgba(18,27,24,.5); }
 }
 @keyframes bc-working { 0%,6% { opacity: 0; } 8%,36% { opacity: 1; } 40%,100% { opacity: 0; } }
 @keyframes bc-done    { 0%,38% { opacity: 0; } 40%,92% { opacity: 1; } 96%,100% { opacity: 0; } }
@@ -62,7 +62,7 @@ html { scroll-behavior: smooth; }
 .bc-working { animation: bc-working 12s linear infinite; }
 .bc-done { animation: bc-done 12s linear infinite; }
 .bc-grid {
-  background-image: linear-gradient(rgba(148,163,184,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.07) 1px, transparent 1px);
+  background-image: linear-gradient(rgba(132,151,143,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(132,151,143,.07) 1px, transparent 1px);
   background-size: 56px 56px;
   -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%);
   mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%);
@@ -72,7 +72,7 @@ html { scroll-behavior: smooth; }
 .bc-card-glow { position: relative; }
 .bc-card-glow::before {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
-  background: conic-gradient(from 0deg, rgba(139,92,246,.0), rgba(139,92,246,.9), rgba(34,211,238,.9), rgba(139,92,246,.0) 60%);
+  background: conic-gradient(from 0deg, rgba(16,185,129,.0), rgba(16,185,129,.9), rgba(163,230,53,.9), rgba(16,185,129,.0) 60%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
   animation: bc-spin 6s linear infinite;
 }

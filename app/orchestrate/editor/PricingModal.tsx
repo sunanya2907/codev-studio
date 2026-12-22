@@ -31,10 +31,10 @@ export default function PricingModal({
 }) {
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-[#0E1424] border border-slate-800 rounded-3xl max-w-5xl w-full p-6 md:p-8 shadow-2xl relative my-auto">
+      <div className="bg-[#0D1714] border border-slate-800 rounded-3xl max-w-5xl w-full p-6 md:p-8 shadow-2xl relative my-auto">
         <div className="flex items-center justify-between pb-4 mb-6 border-b border-slate-800">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
               <Crown className="w-3.5 h-3.5" /> Build_Core Plans & Token Billing
             </span>
             <h3 className="text-2xl font-extrabold text-white mt-1">
@@ -70,9 +70,9 @@ export default function PricingModal({
                 key={plan.id}
                 className={`rounded-2xl p-5 flex flex-col justify-between border transition ${
                   plan.id === "PRO"
-                    ? "bg-gradient-to-b from-violet-950/50 to-slate-900 border-violet-500 shadow-lg shadow-violet-500/10"
+                    ? "bg-gradient-to-b from-emerald-950/50 to-slate-900 border-emerald-500 shadow-lg shadow-emerald-500/10"
                     : plan.id === "STANDARD"
-                    ? "bg-slate-900/90 border-amber-500/50"
+                    ? "bg-slate-900/90 border-emerald-500/50"
                     : "bg-slate-900/50 border-slate-800"
                 }`}
               >
@@ -82,7 +82,7 @@ export default function PricingModal({
                       {plan.name}
                     </h4>
                     {isPopular && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                         {plan.id === "STANDARD" ? "Best Value" : "Popular"}
                       </span>
                     )}
@@ -97,7 +97,7 @@ export default function PricingModal({
                     </span>
                   </div>
 
-                  <div className="inline-block px-2.5 py-1 rounded-md bg-violet-500/15 border border-violet-500/30 text-violet-300 text-[11px] font-bold mb-3">
+                  <div className="inline-block px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold mb-3">
                     {plan.badge}
                   </div>
 
@@ -120,8 +120,8 @@ export default function PricingModal({
                     isCurrent
                       ? "bg-slate-800 text-slate-400 cursor-default"
                       : plan.id === "STANDARD"
-                      ? "bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 hover:brightness-110"
-                      : "bg-gradient-to-r from-violet-600 to-cyan-500 text-white hover:brightness-110"
+                      ? "bg-gradient-to-r from-emerald-400 to-lime-400 text-slate-950 hover:brightness-110"
+                      : "bg-gradient-to-r from-emerald-500 to-lime-400 text-emerald-950 hover:brightness-110"
                   }`}
                 >
                   {billingLoading === plan.id
@@ -136,9 +136,9 @@ export default function PricingModal({
         </div>
 
         {/* Extra Token Instant Top-Up Bar */}
-        <div className="rounded-2xl bg-[#090D16] border border-amber-500/40 p-5 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="rounded-2xl bg-[#08100D] border border-emerald-500/40 p-5 flex flex-col md:flex-row items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
+            <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
               <Coins className="w-4 h-4" />
               <span>Need More Tokens This Month? Buy Extra Tokens for {TOKEN_PRICE_LABEL} Each</span>
             </div>
@@ -165,7 +165,7 @@ export default function PricingModal({
             <button
               onClick={() => onBuyTokens(extraTokensCount)}
               disabled={billingLoading === "TOPUP"}
-              className="px-5 py-2.5 rounded-xl font-extrabold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-amber-400 to-yellow-300 hover:brightness-110 flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition"
+              className="px-5 py-2.5 rounded-xl font-extrabold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-emerald-400 to-lime-300 hover:brightness-110 flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 transition"
             >
               <Plus className="w-4 h-4" />
               {billingLoading === "TOPUP"

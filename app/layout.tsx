@@ -27,7 +27,7 @@ export default function RootLayout({
           <style>{`body{display:none!important}`}</style>
         </noscript>
       </head>
-      <body className="min-h-full flex flex-col bg-neutral-950 text-white font-sans">
+      <body className="min-h-full flex flex-col bg-slate-950 text-white font-sans">
         <ErrorReporter />
         <IconHelp />
         {children}

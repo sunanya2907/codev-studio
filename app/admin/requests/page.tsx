@@ -96,7 +96,7 @@ export default function AdminRequests() {
       <PageHeader title="Requests" sub="People ask for tester access, more tokens or an upgrade from the Request page. Accept to grant it, or reject." />
       <div className="mb-4 flex flex-wrap gap-2">
         {tabs.map(([k, label]) => (
-          <button key={k} onClick={() => setStatus(k)} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${status === k ? "border-violet-500 bg-violet-600/20 text-violet-200" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>
+          <button key={k} onClick={() => setStatus(k)} className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${status === k ? "border-emerald-500 bg-emerald-500/20 text-emerald-200" : "border-slate-700 text-slate-300 hover:bg-slate-800"}`}>
             {label} {k !== "ALL" && <span className="text-slate-500">{data?.counts[k] ?? 0}</span>}
           </button>
         ))}

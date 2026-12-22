@@ -12,15 +12,15 @@ export default function PrivacyPage() {
   const days = activityRetentionDays();
   const contact = legal.grievanceEmail ?? legal.email;
   const h2 = "text-lg font-semibold text-white mb-2";
-  const mail = (e: string | null) => (e ? <a href={`mailto:${e}`} className="text-amber-400 underline">{e}</a> : <span>our contact address</span>);
+  const mail = (e: string | null) => (e ? <a href={`mailto:${e}`} className="text-emerald-400 underline">{e}</a> : <span>our contact address</span>);
   return (
-    <main className="min-h-screen bg-[#070709] text-gray-300 py-16 px-6">
-      <div className="max-w-3xl mx-auto bg-[#0e0e12] border border-white/10 rounded-2xl p-8 md:p-12 shadow-2xl">
+    <main className="min-h-screen bg-[#060908] text-slate-300 py-16 px-6">
+      <div className="max-w-3xl mx-auto bg-[#0C110F] border border-white/10 rounded-2xl p-8 md:p-12 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 pb-6 mb-8">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-widest text-amber-400">BUILD_CORE LEGAL</span>
+            <span className="text-xs font-semibold uppercase tracking-widest text-emerald-400">BUILD_CORE LEGAL</span>
             <h1 className="text-3xl font-bold text-white mt-1">Privacy Notice</h1>
-            <p className="text-xs text-gray-400 mt-1">Version {TERMS_VERSION}</p>
+            <p className="text-xs text-slate-400 mt-1">Version {TERMS_VERSION}</p>
           </div>
           <Link href="/orchestrate" className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-sm text-white border border-white/10 transition">
             ← Back to App
@@ -91,17 +91,17 @@ export default function PrivacyPage() {
             </ul>
           </section>
 
-          <section className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30">
-            <h2 className="text-lg font-semibold text-amber-300 mb-2">7. Your rights</h2>
-            <ul className="list-disc pl-5 space-y-1.5 text-gray-200">
+          <section className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+            <h2 className="text-lg font-semibold text-emerald-300 mb-2">7. Your rights</h2>
+            <ul className="list-disc pl-5 space-y-1.5 text-slate-200">
               <li><strong>See</strong> a summary of the personal data we hold about you and who we shared it with.</li>
               <li><strong>Correct, complete or update</strong> your data.</li>
               <li><strong>Erase</strong> your data and close your account.</li>
-              <li><strong>Withdraw consent</strong> as easily as you gave it. Switch &quot;improve Build_Core&quot; off in <Link href="/account/privacy" className="text-amber-300 underline">Privacy &amp; data</Link>. To withdraw consent to the service itself, ask us to close your account.</li>
+              <li><strong>Withdraw consent</strong> as easily as you gave it. Switch &quot;improve Build_Core&quot; off in <Link href="/account/privacy" className="text-emerald-300 underline">Privacy &amp; data</Link>. To withdraw consent to the service itself, ask us to close your account.</li>
               <li><strong>Nominate</strong> someone to use these rights for you if you die or cannot act.</li>
               <li><strong>Complain</strong> to our Grievance Officer, and if you are not satisfied, to the Data Protection Board of India.</li>
             </ul>
-            <p className="mt-2 text-gray-200">To use any of these rights, write to {mail(contact)} from the email address of your account. We reply within 30 days.</p>
+            <p className="mt-2 text-slate-200">To use any of these rights, write to {mail(contact)} from the email address of your account. We reply within 30 days.</p>
           </section>
 
           <section>

@@ -39,11 +39,11 @@ const friendlyError = (code?: string | null) => (code && AUTH_ERRORS[code]) || "
 const WORDS = ["SaaS dashboard", "online store", "booking app", "portfolio site", "CRM", "marketplace"];
 
 const AGENTS = [
-  { icon: Layers, name: "Agent 1", title: "Requirements (SRS)", text: "Turns your idea into a real specification: features, data model, API contract and page list.", tone: "from-violet-500 to-indigo-500" },
-  { icon: Layout, name: "Agent 2", title: "Frontend", text: "Builds the whole multi-page interface with components, forms and states you can click through live.", tone: "from-sky-500 to-cyan-400" },
-  { icon: Server, name: "Agent 3", title: "Backend", text: "Writes the API routes with validation, login and per-user data protection.", tone: "from-emerald-500 to-teal-400" },
-  { icon: Database, name: "Agent 4", title: "Database", text: "Designs the schema with relations and indexes, matching the SRS exactly.", tone: "from-amber-500 to-orange-400" },
-  { icon: ShieldCheck, name: "Agent 5", title: "QA & Security", text: "Reviews the real code, then Build_Core runs automatic checks that frontend, API and database agree.", tone: "from-pink-500 to-rose-400" },
+  { icon: Layers, name: "Agent 1", title: "Requirements (SRS)", text: "Turns your idea into a real specification: features, data model, API contract and page list.", tone: "from-emerald-600 to-emerald-800" },
+  { icon: Layout, name: "Agent 2", title: "Frontend", text: "Builds the whole multi-page interface with components, forms and states you can click through live.", tone: "from-emerald-600 to-emerald-800" },
+  { icon: Server, name: "Agent 3", title: "Backend", text: "Writes the API routes with validation, login and per-user data protection.", tone: "from-emerald-600 to-emerald-800" },
+  { icon: Database, name: "Agent 4", title: "Database", text: "Designs the schema with relations and indexes, matching the SRS exactly.", tone: "from-emerald-600 to-emerald-800" },
+  { icon: ShieldCheck, name: "Agent 5", title: "QA & Security", text: "Reviews the real code, then Build_Core runs automatic checks that frontend, API and database agree.", tone: "from-emerald-600 to-emerald-800" },
 ];
 
 /** Adds .bc-in when the element scrolls into view. */
@@ -87,7 +87,7 @@ function RotatingWord() {
     return () => clearInterval(id);
   }, []);
   return (
-    <span key={i} className="bc-word bc-grad-text bg-gradient-to-r from-violet-400 via-cyan-300 to-violet-400 bg-clip-text text-transparent">
+    <span key={i} className="bc-word bc-grad-text bg-gradient-to-r from-emerald-400 via-lime-300 to-emerald-400 bg-clip-text text-transparent">
       {WORDS[i]}
     </span>
   );
@@ -104,7 +104,7 @@ function LiveBuildMock() {
     { icon: GitBranch, label: "Pseudocode & Flowchart · Drawing the logic" },
   ];
   return (
-    <div className="rounded-2xl border border-slate-800 bg-[#0B1020]/90 backdrop-blur p-4 shadow-2xl" aria-hidden="true">
+    <div className="rounded-2xl border border-slate-800 bg-[#0A1310]/90 backdrop-blur p-4 shadow-2xl" aria-hidden="true">
       <div className="flex items-center gap-1.5 mb-3">
         <span className="w-2.5 h-2.5 rounded-full bg-rose-400/80" />
         <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
@@ -112,7 +112,7 @@ function LiveBuildMock() {
         <span className="ml-2 text-[10px] font-mono text-slate-500">build_core · live build</span>
       </div>
       <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden mb-3">
-        <div className="bc-bar h-full rounded-full bg-gradient-to-r from-violet-500 via-indigo-500 to-cyan-400" />
+        <div className="bc-bar h-full rounded-full bg-gradient-to-r from-emerald-500 to-lime-300 text-emerald-950" />
       </div>
       <div className="space-y-2">
         {rows.map((r, i) => {
@@ -125,8 +125,8 @@ function LiveBuildMock() {
             >
               <span className="relative w-7 h-7 rounded-lg bg-slate-800 flex items-center justify-center text-slate-300">
                 <Icon className="w-3.5 h-3.5" />
-                <span className="bc-working absolute inset-0 rounded-lg ring-2 ring-violet-400/70" style={{ animationDelay: `${i * 1.4}s` }} />
-                <span className="bc-done absolute inset-0 rounded-lg bg-emerald-500 text-white flex items-center justify-center" style={{ animationDelay: `${i * 1.4}s` }}>
+                <span className="bc-working absolute inset-0 rounded-lg ring-2 ring-emerald-400/70" style={{ animationDelay: `${i * 1.4}s` }} />
+                <span className="bc-done absolute inset-0 rounded-lg bg-emerald-500 text-emerald-950 flex items-center justify-center" style={{ animationDelay: `${i * 1.4}s` }}>
                   <Check className="w-3.5 h-3.5" />
                 </span>
               </span>
@@ -191,22 +191,22 @@ export default function Landing({ builds }: { builds: number | null }) {
   };
 
   return (
-    <main className="relative min-h-screen bg-[#05070d] text-white overflow-x-hidden">
+    <main className="relative min-h-screen bg-[#040907] text-white overflow-x-hidden">
       {/* animated background */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
-        <div className="bc-orb-a absolute -top-40 -left-32 w-[46rem] h-[46rem] rounded-full bg-violet-600/25 blur-[140px]" />
-        <div className="bc-orb-b absolute top-1/3 -right-40 w-[42rem] h-[42rem] rounded-full bg-cyan-500/20 blur-[140px]" />
-        <div className="bc-orb-c absolute -bottom-40 left-1/4 w-[40rem] h-[40rem] rounded-full bg-indigo-600/20 blur-[140px]" />
+        <div className="bc-orb-a absolute -top-40 -left-32 w-[46rem] h-[46rem] rounded-full bg-emerald-500/25 blur-[140px]" />
+        <div className="bc-orb-b absolute top-1/3 -right-40 w-[42rem] h-[42rem] rounded-full bg-emerald-500/20 blur-[140px]" />
+        <div className="bc-orb-c absolute -bottom-40 left-1/4 w-[40rem] h-[40rem] rounded-full bg-emerald-500/20 blur-[140px]" />
         <div className="bc-grid absolute inset-0" />
       </div>
 
       {/* nav */}
-      <header className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-[#05070d]/70 backdrop-blur-md">
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-[#040907]/70 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <Link href="/" className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
-          <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-cyan-500">
+          <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-lime-400 text-emerald-950">
             <Zap className="h-4 w-4" />
-            <span className="bc-ring absolute inset-0 rounded-lg border border-cyan-300/60" />
+            <span className="bc-ring absolute inset-0 rounded-lg border border-emerald-300/60" />
           </span>
           Build_Core
         </Link>
@@ -214,7 +214,7 @@ export default function Landing({ builds }: { builds: number | null }) {
           <a href="#agents" className="hover:text-white transition">Agents</a>
           <a href="#how" className="hover:text-white transition">How it works</a>
           <a href="#pricing" className="hover:text-white transition">Pricing</a>
-          <a href="#start" className="rounded-full border border-slate-700 px-4 py-1.5 hover:border-cyan-400 hover:text-white transition">Sign in</a>
+          <a href="#start" className="rounded-full border border-slate-700 px-4 py-1.5 hover:border-emerald-400 hover:text-white transition">Sign in</a>
         </nav>
         </div>
       </header>
@@ -222,10 +222,10 @@ export default function Landing({ builds }: { builds: number | null }) {
       {/* hero */}
       <section className="relative z-10 mx-auto grid max-w-6xl items-center gap-12 px-6 pb-20 pt-[6.5rem] lg:grid-cols-[1.1fr_0.9fr]">
         <div>
-          <span className="bc-rise inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/70 px-3 py-1 text-[11px] font-mono uppercase tracking-widest text-cyan-300" style={{ animationDelay: "0.05s" }}>
+          <span className="bc-rise inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/70 px-3 py-1 text-[11px] font-mono uppercase tracking-widest text-emerald-300" style={{ animationDelay: "0.05s" }}>
             <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-400" />
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 text-emerald-950" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400 text-emerald-950" />
             </span>
             AI software engineering
           </span>
@@ -240,7 +240,7 @@ export default function Landing({ builds }: { builds: number | null }) {
           </p>
 
           <div className="bc-rise mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: "0.45s" }}>
-            <a href="#start" className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-6 py-3 text-sm font-bold shadow-lg shadow-violet-600/30 transition hover:brightness-110">
+            <a href="#start" className="group inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-lime-400 px-6 py-3 text-sm font-bold shadow-lg shadow-emerald-500/30 transition hover:brightness-110 text-emerald-950">
               Start free
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </a>
@@ -273,7 +273,7 @@ export default function Landing({ builds }: { builds: number | null }) {
       {/* agents */}
       <section id="agents" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 py-20">
         <Reveal>
-          <p className="text-xs font-mono uppercase tracking-widest text-cyan-300">The pipeline</p>
+          <p className="text-xs font-mono uppercase tracking-widest text-emerald-300">The pipeline</p>
           <h2 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Five agents, one connected result</h2>
           <p className="mt-3 max-w-2xl text-slate-400">
             The SRS is the shared contract: the frontend, the API and the database are all built from the same names and
@@ -299,7 +299,7 @@ export default function Landing({ builds }: { builds: number | null }) {
           <Reveal delay={5 * 90}>
             <div className="h-full rounded-2xl border border-dashed border-slate-700 bg-slate-900/30 p-5 backdrop-blur">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800">
-                <GitBranch className="h-5 w-5 text-fuchsia-300" />
+                <GitBranch className="h-5 w-5 text-emerald-300" />
               </span>
               <p className="mt-4 text-[11px] font-mono uppercase tracking-widest text-slate-500">Included</p>
               <h3 className="mt-1 text-lg font-bold">Pseudocode &amp; Flowchart</h3>
@@ -309,7 +309,7 @@ export default function Landing({ builds }: { builds: number | null }) {
           <Reveal delay={6 * 90}>
             <div className="h-full rounded-2xl border border-dashed border-slate-700 bg-slate-900/30 p-5 backdrop-blur">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-800">
-                <Mic className="h-5 w-5 text-cyan-300" />
+                <Mic className="h-5 w-5 text-emerald-300" />
               </span>
               <p className="mt-4 text-[11px] font-mono uppercase tracking-widest text-slate-500">Also</p>
               <h3 className="mt-1 text-lg font-bold">Talk to build</h3>
@@ -322,21 +322,21 @@ export default function Landing({ builds }: { builds: number | null }) {
       {/* how */}
       <section id="how" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 py-20">
         <Reveal>
-          <p className="text-xs font-mono uppercase tracking-widest text-cyan-300">How it works</p>
+          <p className="text-xs font-mono uppercase tracking-widest text-emerald-300">How it works</p>
           <h2 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">From idea to a running app in minutes</h2>
         </Reveal>
         <div className="mt-10 grid gap-5 md:grid-cols-3">
           {[
             { n: "01", icon: Sparkles, t: "Describe it", d: "Type or say what you want. Builds are paid with tokens." },
             { n: "02", icon: Layers, t: "Watch it build", d: "See each agent start and finish in real time, with a live preview of your app." },
-            { n: "03", icon: Globe, t: "Use the result", d: "Paid plans get the full code, a QA report, pseudocode &amp; flowcharts and a runnable ZIP. Find a domain from inside the editor." },
+            { n: "03", icon: Globe, t: "Use the result", d: "Paid plans get the full code, a QA report, pseudocode & flowcharts and a runnable ZIP. Find a domain from inside the editor." },
           ].map((s, i) => {
             const Icon = s.icon;
             return (
               <Reveal key={s.n} delay={i * 120}>
                 <div className="relative h-full rounded-2xl border border-slate-800 bg-slate-900/60 p-6 backdrop-blur">
                   <span className="absolute right-5 top-4 text-4xl font-extrabold text-slate-800">{s.n}</span>
-                  <Icon className="h-6 w-6 text-violet-300" />
+                  <Icon className="h-6 w-6 text-emerald-300" />
                   <h3 className="mt-4 text-lg font-bold">{s.t}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-400">{s.d}</p>
                 </div>
@@ -349,19 +349,19 @@ export default function Landing({ builds }: { builds: number | null }) {
       {/* pricing (numbers come from lib/plans.ts) */}
       <section id="pricing" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 py-20">
         <Reveal>
-          <p className="text-xs font-mono uppercase tracking-widest text-cyan-300">Pricing</p>
+          <p className="text-xs font-mono uppercase tracking-widest text-emerald-300">Pricing</p>
           <h2 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Start free. Pay only when you need the code.</h2>
         </Reveal>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {PLAN_DETAILS.map((p, i) => (
             <Reveal key={p.id} delay={i * 90}>
-              <div className={`h-full rounded-2xl border p-5 backdrop-blur ${p.tag ? "border-violet-500/50 bg-violet-500/5" : "border-slate-800 bg-slate-900/60"}`}>
+              <div className={`h-full rounded-2xl border p-5 backdrop-blur ${p.tag ? "border-emerald-500/50 bg-emerald-500/5" : "border-slate-800 bg-slate-900/60"}`}>
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold">{p.name}</h3>
-                  {p.tag && <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-bold text-violet-200">{p.tag}</span>}
+                  {p.tag && <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200">{p.tag}</span>}
                 </div>
                 <p className="mt-3 text-3xl font-extrabold">{p.price}<span className="text-xs font-medium text-slate-500"> {p.period}</span></p>
-                <p className="mt-1 text-xs font-semibold text-cyan-300">{p.badge}</p>
+                <p className="mt-1 text-xs font-semibold text-emerald-300">{p.badge}</p>
                 <ul className="mt-4 space-y-2 text-xs text-slate-300">
                   {p.features.map((f) => (
                     <li key={f} className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />{f}</li>
@@ -380,7 +380,7 @@ export default function Landing({ builds }: { builds: number | null }) {
       <section id="start" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 pb-24 pt-10">
         <Reveal>
           <div className="mx-auto max-w-md">
-            <div className="bc-card-glow rounded-3xl bg-neutral-900/90 p-8 shadow-2xl backdrop-blur">
+            <div className="bc-card-glow rounded-3xl bg-slate-900/90 p-8 shadow-2xl backdrop-blur">
               {current?.email && (
                 <div className="mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-left text-xs text-emerald-100">
                   <p className="mb-2">
@@ -388,7 +388,7 @@ export default function Landing({ builds }: { builds: number | null }) {
                     <span className="block text-emerald-300/80">{current.email}</span>
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Link href="/orchestrate" className="rounded-lg bg-emerald-500 px-3 py-1.5 font-bold text-neutral-950 hover:brightness-110">
+                    <Link href="/orchestrate" className="rounded-lg bg-emerald-500 px-3 py-1.5 font-bold text-slate-950 hover:brightness-110">
                       Continue
                     </Link>
                     <button
@@ -409,21 +409,21 @@ export default function Landing({ builds }: { builds: number | null }) {
               )}
 
               <h2 className="mb-1 text-xl font-bold">Get started</h2>
-              <p className="mb-6 text-xs text-neutral-400">Create an account or sign in to build your apps.</p>
+              <p className="mb-6 text-xs text-slate-400">Create an account or sign in to build your apps.</p>
 
-              <div className="mb-6 rounded-xl border border-neutral-800 bg-neutral-950/60 p-3 text-left">
-                <label className="flex cursor-pointer select-none items-start gap-2.5 text-xs text-neutral-300">
+              <div className="mb-6 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-left">
+                <label className="flex cursor-pointer select-none items-start gap-2.5 text-xs text-slate-300">
                   <input
                     type="checkbox"
                     checked={accepted}
                     onChange={(e) => setAccepted(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 cursor-pointer rounded border-neutral-700 bg-neutral-900 accent-cyan-400"
+                    className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-700 bg-slate-900 accent-emerald-400"
                   />
                   <span className="leading-relaxed">
                     I agree to the{" "}
-                    <Link href="/terms" target="_blank" className="font-medium text-cyan-400 underline">Terms &amp; Conditions</Link>{" "}
+                    <Link href="/terms" target="_blank" className="font-medium text-emerald-400 underline">Terms &amp; Conditions</Link>{" "}
                     and the{" "}
-                    <Link href="/privacy" target="_blank" className="font-medium text-cyan-400 underline">Privacy Notice</Link>.
+                    <Link href="/privacy" target="_blank" className="font-medium text-emerald-400 underline">Privacy Notice</Link>.
                   </span>
                 </label>
               </div>
@@ -446,7 +446,7 @@ export default function Landing({ builds }: { builds: number | null }) {
                   signIn("google", { callbackUrl: "/orchestrate" });
                 }}
                 className={`mb-4 flex w-full items-center justify-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold shadow transition-all ${
-                  accepted ? "cursor-pointer bg-white text-neutral-900 hover:bg-neutral-100" : "cursor-not-allowed bg-neutral-800 text-neutral-500 opacity-60"
+                  accepted ? "cursor-pointer bg-white text-slate-900 hover:bg-slate-100" : "cursor-not-allowed bg-slate-800 text-slate-500 opacity-60"
                 }`}
               >
                 <svg className="h-4 w-4" viewBox="0 0 24 24" data-help="Google|Sign in with your Google account. No new password needed.">
@@ -459,33 +459,33 @@ export default function Landing({ builds }: { builds: number | null }) {
               </button>
 
               <div className="relative flex items-center py-3">
-                <div className="flex-grow border-t border-neutral-800" />
-                <span className="mx-4 flex-shrink text-[10px] uppercase tracking-wider text-neutral-500">Or email &amp; password</span>
-                <div className="flex-grow border-t border-neutral-800" />
+                <div className="flex-grow border-t border-slate-800" />
+                <span className="mx-4 flex-shrink text-[10px] uppercase tracking-wider text-slate-500">Or email &amp; password</span>
+                <div className="flex-grow border-t border-slate-800" />
               </div>
 
               <form onSubmit={handleEmailAuth} className="space-y-3 text-left">
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-neutral-400">Email Address</label>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-400">Email Address</label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-3 h-4 w-4 text-neutral-500" />
+                    <Mail className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
                     <input type="email" required placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)}
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 py-2.5 pl-9 pr-3 text-xs text-white focus:border-cyan-500 focus:outline-none" />
+                      className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pl-9 pr-3 text-xs text-white focus:border-emerald-500 focus:outline-none" />
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-neutral-400">Password</label>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-400">Password</label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-3 h-4 w-4 text-neutral-500" />
+                    <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
                     <input type="password" required placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)}
-                      className="w-full rounded-xl border border-neutral-800 bg-neutral-950 py-2.5 pl-9 pr-3 text-xs text-white focus:border-cyan-500 focus:outline-none" />
+                      className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pl-9 pr-3 text-xs text-white focus:border-emerald-500 focus:outline-none" />
                   </div>
                 </div>
                 <button
                   type="submit"
                   disabled={!accepted || loading}
                   className={`mt-2 w-full rounded-xl py-3 text-xs font-bold uppercase tracking-wider transition ${
-                    accepted && !loading ? "cursor-pointer bg-gradient-to-r from-violet-600 to-cyan-500 text-white shadow-lg shadow-violet-600/20 hover:brightness-110" : "cursor-not-allowed bg-neutral-800 text-neutral-600"
+                    accepted && !loading ? "cursor-pointer bg-gradient-to-r from-emerald-500 to-lime-400 text-emerald-950 shadow-lg shadow-emerald-500/20 hover:brightness-110" : "cursor-not-allowed bg-slate-800 text-slate-600"
                   }`}
                 >
                   {loading ? "Processing..." : "Sign Up / Sign In with Email"}

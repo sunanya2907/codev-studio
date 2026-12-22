@@ -53,12 +53,12 @@ export default function AdminUserDetail() {
   }
 
   if (loading && !d) return <main className="mx-auto w-full max-w-6xl"><Skeleton /></main>;
-  if (!d) return <main className="mx-auto w-full max-w-6xl"><ErrorBox message={error || "Not found."} /><Link href="/admin/users" className="text-sm text-violet-300 hover:underline">Back to users</Link></main>;
+  if (!d) return <main className="mx-auto w-full max-w-6xl"><ErrorBox message={error || "Not found."} /><Link href="/admin/users" className="text-sm text-emerald-300 hover:underline">Back to users</Link></main>;
   const u = d.user;
 
   return (
     <main className="mx-auto w-full max-w-6xl">
-      <Link href="/admin/users" className="mb-3 inline-block text-xs text-violet-300 hover:underline">All users</Link>
+      <Link href="/admin/users" className="mb-3 inline-block text-xs text-emerald-300 hover:underline">All users</Link>
       <PageHeader
         title={u.email}
         sub={`${u.name || "No name"} · joined ${when(u.createdAt)}`}

@@ -38,7 +38,7 @@ export default function AdminCosts() {
         right={
           <div className="flex gap-2">
             {[7, 30, 90].map((n) => (
-              <button key={n} onClick={() => setDays(n)} aria-pressed={days === n} className={`${btnCls} ${days === n ? "border-violet-500 text-violet-200" : ""}`}>
+              <button key={n} onClick={() => setDays(n)} aria-pressed={days === n} className={`${btnCls} ${days === n ? "border-emerald-500 text-emerald-200" : ""}`}>
                 {n} days
               </button>
             ))}
@@ -71,7 +71,7 @@ export default function AdminCosts() {
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <Panel title="Cost per day (US cents)">
-              <Bars data={d.series.map((s) => ({ day: s.day, n: Math.round(s.usd * 100) }))} label="Cost per day in US cents" color="#22D3EE" />
+              <Bars data={d.series.map((s) => ({ day: s.day, n: Math.round(s.usd * 100) }))} label="Cost per day in US cents" color="#34D399" />
             </Panel>
             <Panel title="Where the AI money goes">
               {d.byPurpose.length === 0 ? (
@@ -134,7 +134,7 @@ export default function AdminCosts() {
             </ul>
             <p className="mt-2 text-xs text-slate-500">
               Change or add prices with AI_PRICES, and the sandbox size and price with SANDBOX_VCPU, SANDBOX_MEMORY_GIB, SANDBOX_PRICE_VCPU_SECOND and
-              SANDBOX_PRICE_GIB_SECOND (see README). Errors are on <Link href="/admin/debug" className="text-violet-300 hover:underline">Errors</Link>.
+              SANDBOX_PRICE_GIB_SECOND (see README). Errors are on <Link href="/admin/debug" className="text-emerald-300 hover:underline">Errors</Link>.
             </p>
           </Panel>
         </>

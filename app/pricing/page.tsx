@@ -46,13 +46,13 @@ export default function PricingPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#070A12] text-white p-6 md:p-12 flex flex-col items-center justify-center font-sans">
-      <div className="bg-[#0E1424] border border-slate-800 rounded-3xl max-w-6xl w-full p-6 md:p-8 shadow-2xl relative">
+    <main className="min-h-screen bg-[#060D0A] text-white p-6 md:p-12 flex flex-col items-center justify-center font-sans">
+      <div className="bg-[#0D1714] border border-slate-800 rounded-3xl max-w-6xl w-full p-6 md:p-8 shadow-2xl relative">
         
         {/* Header */}
         <div className="flex items-center justify-between pb-6 mb-8 border-b border-slate-800">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
               <Crown className="w-3.5 h-3.5" /> BUILD CORE PLANS & TOKEN BILLING
             </span>
             <h1 className="text-2xl md:text-3xl font-extrabold text-white mt-1">
@@ -81,9 +81,9 @@ export default function PricingPage() {
                 key={plan.id}
                 className={`rounded-2xl p-5 flex flex-col justify-between border transition ${
                   isPro
-                    ? "bg-gradient-to-b from-violet-950/40 to-slate-900/90 border-violet-500 shadow-xl shadow-violet-500/10"
+                    ? "bg-gradient-to-b from-emerald-950/40 to-slate-900/90 border-emerald-500 shadow-xl shadow-emerald-500/10"
                     : isStandard
-                    ? "bg-slate-900/90 border-amber-500/60 shadow-xl shadow-amber-500/5"
+                    ? "bg-slate-900/90 border-emerald-500/60 shadow-xl shadow-emerald-500/5"
                     : "bg-slate-900/50 border-slate-800"
                 }`}
               >
@@ -91,7 +91,7 @@ export default function PricingPage() {
                   <div className="flex items-center justify-between mb-2">
                     <h3 className="font-bold text-base text-white">{plan.name}</h3>
                     {plan.tag && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                         {plan.tag}
                       </span>
                     )}
@@ -102,7 +102,7 @@ export default function PricingPage() {
                     <span className="text-xs text-slate-400 ml-1">{plan.period}</span>
                   </div>
 
-                  <div className="inline-block px-2.5 py-1 rounded-md bg-violet-500/15 border border-violet-500/30 text-violet-300 text-[11px] font-bold mb-3">
+                  <div className="inline-block px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold mb-3">
                     {plan.badge}
                   </div>
 
@@ -125,9 +125,9 @@ export default function PricingPage() {
                     plan.id === "FREE"
                       ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
                       : isStandard
-                      ? "bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 hover:brightness-110 shadow-amber-500/20"
+                      ? "bg-gradient-to-r from-emerald-400 to-lime-400 text-slate-950 hover:brightness-110 shadow-emerald-500/20"
                       : isPro
-                      ? "bg-gradient-to-r from-violet-600 to-cyan-500 text-white hover:brightness-110 shadow-violet-600/25"
+                      ? "bg-gradient-to-r from-emerald-500 to-lime-400 text-emerald-950 hover:brightness-110 shadow-emerald-500/25"
                       : "bg-slate-800 text-white hover:bg-slate-700 border border-slate-700"
                   }`}
                 >
@@ -139,9 +139,9 @@ export default function PricingPage() {
         </div>
 
         {/* Extra Token Top-Up Bar */}
-        <div className="rounded-2xl bg-[#090D16] border border-amber-500/40 p-5 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl">
+        <div className="rounded-2xl bg-[#08100D] border border-emerald-500/40 p-5 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl">
           <div>
-            <div className="flex items-center gap-2 text-amber-400 font-bold text-sm">
+            <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
               <Coins className="w-4 h-4" />
               <span>Need More Tokens This Month? Buy Extra Tokens for {TOKEN_PRICE_LABEL} Each</span>
             </div>
@@ -170,7 +170,7 @@ export default function PricingPage() {
             <button
               onClick={() => handleBuyTokens(extraTokensCount)}
               disabled={loadingPlan === "TOPUP"}
-              className="px-5 py-2.5 rounded-xl font-extrabold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-amber-400 to-yellow-300 hover:brightness-110 flex items-center gap-1.5 shadow-lg shadow-amber-500/20 transition cursor-pointer"
+              className="px-5 py-2.5 rounded-xl font-extrabold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-emerald-400 to-lime-300 hover:brightness-110 flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 transition cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               {loadingPlan === "TOPUP" ? "Adding..." : `Buy for ${usd(extraTokensCount * TOKEN_PRICE_CENTS)}`}

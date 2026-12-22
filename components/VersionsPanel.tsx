@@ -32,7 +32,7 @@ const when = (iso: string) => {
 function StatusBadge({ v, isCurrent }: { v: VersionMetaView; isCurrent: boolean }) {
   if (v.status === "CHECKING")
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-full px-2 py-0.5">
+      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2 py-0.5">
         <Loader2 className="w-3 h-3 animate-spin" aria-hidden /> Checking
       </span>
     );
@@ -86,13 +86,13 @@ function DiffView({ diff }: { diff: DiffBody }) {
               (f.tooLarge ? (
                 <p className="text-[11px] text-slate-400 px-3 py-2">This file is too large to show line by line.</p>
               ) : (
-                <div className="overflow-x-auto bg-[#0B1020]">
+                <div className="overflow-x-auto bg-[#0A1310]">
                   <table className="w-full font-mono text-[11px] leading-5 border-collapse">
                     <tbody>
                       {f.hunks.map((h, hi) => (
                         <React.Fragment key={hi}>
                           <tr>
-                            <td colSpan={3} className="px-3 py-0.5 text-sky-300/80 bg-sky-500/5">
+                            <td colSpan={3} className="px-3 py-0.5 text-emerald-300/80 bg-emerald-500/5">
                               @@ line {h.oldStart} → {h.newStart} @@
                             </td>
                           </tr>
@@ -231,10 +231,10 @@ export default function VersionsPanel({
         aria-modal="true"
         aria-labelledby="versions-title"
         onClick={(e) => e.stopPropagation()}
-        className="h-full w-full max-w-2xl bg-[#0D1322] border-l border-slate-800 shadow-2xl flex flex-col"
+        className="h-full w-full max-w-2xl bg-[#0C1612] border-l border-slate-800 shadow-2xl flex flex-col"
       >
         <header className="flex items-center gap-3 px-4 sm:px-5 py-4 border-b border-slate-800">
-          <History className="w-5 h-5 text-violet-300" aria-hidden />
+          <History className="w-5 h-5 text-emerald-300" aria-hidden />
           <div className="flex-1 min-w-0">
             <h2 id="versions-title" className="text-sm font-bold text-white">
               Version history
@@ -271,7 +271,7 @@ export default function VersionsPanel({
           {data?.versions.map((v) => {
             const isCurrent = v.number === data.current;
             return (
-              <div key={v.id} className={`rounded-xl border ${isCurrent ? "border-emerald-500/40" : "border-slate-800"} bg-[#111827] p-3`}>
+              <div key={v.id} className={`rounded-xl border ${isCurrent ? "border-emerald-500/40" : "border-slate-800"} bg-[#111C18] p-3`}>
                 <div className="flex items-start gap-3">
                   <span className="shrink-0 w-9 text-center font-mono text-xs font-bold text-slate-300 bg-slate-800 rounded-md py-1">v{v.number}</span>
                   <div className="flex-1 min-w-0">
@@ -307,7 +307,7 @@ export default function VersionsPanel({
                           type="button"
                           onClick={() => void act("restore", v.number)}
                           disabled={!!busy || data.checking !== null}
-                          className="px-2.5 py-1 rounded-md font-bold bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-40"
+                          className="px-2.5 py-1 rounded-md font-bold bg-emerald-500 hover:bg-emerald-400 text-emerald-950 disabled:opacity-40"
                         >
                           {busy === `restore-${v.number}` ? "Restoring…" : "Restore"}
                         </button>
@@ -320,7 +320,7 @@ export default function VersionsPanel({
                         type="button"
                         onClick={() => setConfirming(v.number)}
                         disabled={!!busy || data.checking !== null}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold text-violet-200 border border-violet-500/40 hover:bg-violet-500/10 disabled:opacity-40"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold text-emerald-200 border border-emerald-500/40 hover:bg-emerald-500/10 disabled:opacity-40"
                       >
                         <RotateCcw className="w-3.5 h-3.5" aria-hidden /> Restore
                       </button>

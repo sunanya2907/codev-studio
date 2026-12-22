@@ -66,7 +66,11 @@ export type PaymentProvider = "stripe" | "razorpay";
 
 // ---- Display helpers: every price in the UI and in server messages comes from here ----
 export const usd = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
-export const inr = (paise: number) => `\u20B9${(paise / 100).toLocaleString("en-IN")}`;
+/** Rupees for display: whole rupees without decimals, otherwise always two decimals (Rs 9,330.30, never 9,330.3). */
+export const inr = (paise: number) => {
+  const whole = paise % 100 === 0;
+  return `\u20B9${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
+};
 export const STANDARD_PRICE_LABEL = usd(PLAN_PRICE_CENTS.STANDARD);
 export const PRO_PRICE_LABEL = usd(PLAN_PRICE_CENTS.PRO);
 export const TOKEN_PRICE_LABEL = usd(TOKEN_PRICE_CENTS);

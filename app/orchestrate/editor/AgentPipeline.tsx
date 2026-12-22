@@ -38,7 +38,7 @@ export default function AgentPipeline({
             />
           </span>
           <span className="text-[10px] text-emerald-400 flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse text-emerald-950" />
             {tier === "FREE" ? "1/5" : "5/5"}
           </span>
         </button>
@@ -60,8 +60,8 @@ export default function AgentPipeline({
               sidebarOpen ? "justify-between px-2.5 py-2" : "justify-center p-1.5"
             } rounded-xl border text-left transition-all ${
               isSelected
-                ? "bg-gradient-to-r from-violet-600/25 via-indigo-600/20 to-transparent border-violet-500 text-white shadow-md shadow-violet-950/50"
-                : "bg-[#131B2E]/70 hover:bg-[#131B2E] border-slate-800/80 text-slate-300"
+                ? "bg-gradient-to-r from-emerald-500/25 via-emerald-500/20 to-transparent border-emerald-500 text-white shadow-md shadow-emerald-950/50"
+                : "bg-[#12201B]/70 hover:bg-[#12201B] border-slate-800/80 text-slate-300"
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -70,7 +70,7 @@ export default function AgentPipeline({
               >
                 <Icon className="w-4 h-4" />
                 {!sidebarOpen && isLocked && (
-                  <Lock className="absolute -top-1 -right-1 w-3 h-3 text-amber-400 bg-[#070A12] rounded-full p-[1px]" />
+                  <Lock className="absolute -top-1 -right-1 w-3 h-3 text-emerald-400 bg-[#060D0A] rounded-full p-[1px]" />
                 )}
               </div>
               {sidebarOpen && (
@@ -92,13 +92,13 @@ export default function AgentPipeline({
 
             {sidebarOpen &&
               (isLocked ? (
-                <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-semibold flex items-center gap-1">
+                <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-semibold flex items-center gap-1">
                   <Lock className="w-3 h-3" /> {STANDARD_PRICE_LABEL}
                 </span>
               ) : (
                 <CheckCircle2
                   className={`shrink-0 w-4 h-4 ${
-                    isSelected ? "text-cyan-400" : "text-emerald-500/60"
+                    isSelected ? "text-emerald-400" : "text-emerald-500/60"
                   }`}
                 />
               ))}

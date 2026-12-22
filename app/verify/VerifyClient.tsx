@@ -82,9 +82,9 @@ export default function VerifyClient() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#05070d] text-white px-4">
+    <main className="min-h-screen flex items-center justify-center bg-[#040907] text-white px-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/60 p-8 shadow-xl">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-cyan-500 mb-4">
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-lime-400 mb-4 text-emerald-950">
           <MailCheck className="h-6 w-6" />
         </div>
         <h1 className="text-xl font-extrabold">Check your email</h1>
@@ -102,14 +102,14 @@ export default function VerifyClient() {
             autoFocus
             placeholder="123 456"
             aria-label="6-digit verification code"
-            className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-center text-2xl font-bold tracking-[0.4em] text-white outline-none focus:border-cyan-400 select-text"
+            className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-center text-2xl font-bold tracking-[0.4em] text-white outline-none focus:border-emerald-400 select-text"
           />
           {info && !error && <p className="text-xs text-emerald-400">{info}</p>}
           {error && <p className="text-xs text-red-400">{error}</p>}
           <button
             type="submit"
             disabled={checking || code.replace(/\s/g, "").length !== 6}
-            className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 py-3 text-sm font-bold disabled:opacity-50 flex items-center justify-center gap-2"
+            className="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-lime-400 py-3 text-sm font-bold disabled:opacity-50 flex items-center justify-center gap-2 text-emerald-950"
           >
             {checking && <Loader2 className="h-4 w-4 animate-spin" />} Verify and continue
           </button>

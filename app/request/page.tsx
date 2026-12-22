@@ -41,15 +41,15 @@ export default function RequestPage() {
     }
   }
 
-  const field = "w-full rounded-lg border border-slate-700 bg-[#090D16] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-violet-500 focus:outline-none";
+  const field = "w-full rounded-lg border border-slate-700 bg-[#08100D] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none";
   return (
     <main className="mx-auto w-full max-w-xl px-4 py-10 text-white">
-      <Link href="/orchestrate" className="text-xs text-violet-300 hover:underline">Back to the app</Link>
+      <Link href="/orchestrate" className="text-xs text-emerald-300 hover:underline">Back to the app</Link>
       <h1 className="mt-3 text-2xl font-bold">Request access</h1>
       <p className="mb-6 mt-1 text-sm text-slate-400">Tell us what you need. An admin reviews every request.</p>
 
       {!signedIn ? (
-        <p className="rounded-lg border border-slate-700 bg-slate-900 p-4 text-sm">Please <Link href="/" className="text-violet-300 underline">sign in</Link> first.</p>
+        <p className="rounded-lg border border-slate-700 bg-slate-900 p-4 text-sm">Please <Link href="/" className="text-emerald-300 underline">sign in</Link> first.</p>
       ) : (
         <>
           <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
@@ -62,7 +62,7 @@ export default function RequestPage() {
               <textarea className={field} rows={4} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. I am testing Build_Core for my team and need the code editor." />
             </label>
             {msg && <p role="status" className="text-sm text-slate-300">{msg}</p>}
-            <button disabled={busy || message.trim().length < 5} onClick={send} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold hover:bg-violet-500 disabled:opacity-50">Send request</button>
+            <button disabled={busy || message.trim().length < 5} onClick={send} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-emerald-950 hover:bg-emerald-400 disabled:opacity-50">Send request</button>
           </div>
 
           {mine.length > 0 && (
