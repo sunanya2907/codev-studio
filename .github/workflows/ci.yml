@@ -10,7 +10,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  # One group per event. A newer push still stops the older push's run, but the daily scheduled run (GitHub often starts it
+  # hours late) can no longer cancel a push's checks, and a push no longer cancels it. tests/ci-concurrency.test.ts checks this.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   checks:
