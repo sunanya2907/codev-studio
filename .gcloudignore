@@ -1,0 +1,12 @@
+# What `gcloud builds submit` uploads to Cloud Build (scripts/gcp-studio.mjs deploy). Never your settings and keys.
+.env
+.env.*
+*.pem
+*service-account*.json
+.git
+.gitignore
+node_modules
+.next
+coverage
+tmp
+*.log

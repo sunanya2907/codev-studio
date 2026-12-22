@@ -4,6 +4,7 @@
 //
 // If the database cannot be reached the request is allowed (fail open): every one of these routes needs the database anyway,
 // so an outage cannot be used to get around the limit.
+import { clientIpFrom } from "@/lib/client-ip";
 import { db } from "@/lib/db";
 
 export type Limit = { max: number; windowMs: number };
@@ -112,9 +113,9 @@ export function tooManyRequests(r: LimitResult): Response {
   });
 }
 
-/** The caller's IP address as the host reports it (first entry of x-forwarded-for). */
+/** The caller's IP address as the host reports it (lib/client-ip.ts: the first entry on Vercel, the one Google added on Cloud Run). */
 export function clientIpOf(headers: Headers): string {
-  return (headers.get("x-forwarded-for")?.split(",")[0] || headers.get("x-real-ip") || "unknown").trim().slice(0, 64);
+  return clientIpFrom(headers).slice(0, 64);
 }
 
 /** Deletes finished windows (each /api/debug/run cron call does this). */

@@ -1,0 +1,13 @@
+# Never in the image or the build: your settings and keys
+.env
+.env.*
+*.pem
+*service-account*.json
+# Not needed to build the studio
+.git
+node_modules
+.next
+coverage
+tests
+tmp
+*.log

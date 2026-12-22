@@ -1,4 +1,5 @@
 import "server-only";
+import { clientIpFrom } from "@/lib/client-ip";
 import { redact } from "@/lib/redact";
 // Activity tracking for the admin dashboard (/admin).
 //
@@ -10,7 +11,7 @@ import { redact } from "@/lib/redact";
 //
 // Every function swallows its own errors: tracking must NEVER break a login or a build.
 //
-// Location: Vercel (x-vercel-ip-*), Cloudflare (cf-ipcountry) and CloudFront send the visitor's
+// Location: Vercel (x-vercel-ip-*), Google's load balancer (x-client-*), Cloudflare (cf-ipcountry) and CloudFront send the visitor's
 // country / city as request headers. On localhost or a host without them the location is simply
 // "Unknown". The IP address is always stored. Mention this in your privacy policy (/terms).
 import { headers } from "next/headers";
@@ -67,15 +68,16 @@ export function describeDevice(ua: string | null | undefined): string | null {
 export async function clientInfo(): Promise<ClientInfo> {
   try {
     const h = await headers();
-    const fwd = h.get("x-forwarded-for")?.split(",")[0]?.trim();
-    let ip = fwd || h.get("x-real-ip") || h.get("cf-connecting-ip") || null;
+    const found = clientIpFrom(h); // lib/client-ip.ts: the right entry for Vercel and for Google Cloud
+    let ip: string | null = found !== "unknown" ? found : h.get("cf-connecting-ip") || null;
     if (ip === "::1" || ip === "127.0.0.1") ip = "localhost";
     const ua = h.get("user-agent");
     return {
       ip: clip(ip, 64),
-      country: clip(h.get("x-vercel-ip-country") || h.get("cf-ipcountry") || h.get("cloudfront-viewer-country"), 8),
-      region: clip(safeDecode(h.get("x-vercel-ip-country-region")), 64),
-      city: clip(safeDecode(h.get("x-vercel-ip-city")), 80),
+      // Google's load balancer sends x-client-region / -subdivision / -city (scripts/gcp-studio.mjs sets them up)
+      country: clip(h.get("x-vercel-ip-country") || h.get("x-client-region") || h.get("cf-ipcountry") || h.get("cloudfront-viewer-country"), 8),
+      region: clip(safeDecode(h.get("x-vercel-ip-country-region") || h.get("x-client-region-subdivision")), 64),
+      city: clip(safeDecode(h.get("x-vercel-ip-city") || h.get("x-client-city")), 80),
       device: clip(describeDevice(ua), 80),
       userAgent: clip(ua, 400),
     };

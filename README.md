@@ -375,7 +375,7 @@ Setup:
        gcloud storage buckets update gs://$BUCKET --lifecycle-file=lifecycle.json
 
    If you set `VERIFY_BUCKET_PREFIX`, use that folder instead of `verify/`.
-3. **On the studio (Vercel)**, also set `VERIFY_BUCKET` and `GCP_SERVICE_ACCOUNT_JSON`, with the same values as the worker, so the
+3. **On the studio (Vercel, or Cloud Run: add them to `.env` and run `node scripts/gcp-studio.mjs secrets ...`)**, also set `VERIFY_BUCKET` and `GCP_SERVICE_ACCOUNT_JSON`, with the same values as the worker, so the
    Documents page can show the screenshots. Without them, the page says so and the rest of the documents work.
 
 Cost: about 300 KB per passing build. 1,000 builds come to about 300 MB, roughly $0.01 a month in Cloud Storage. Without a bucket
@@ -384,6 +384,58 @@ Cost: about 300 KB per passing build. 1,000 builds come to about 300 MB, roughly
 Each build now also keeps the details behind its verdict (`evidence` in its verification record: steps, probes with their
 evidence, dependency findings, repair rounds; about 20 KB). Builds made before this change have no details, so their reports
 show the summary only.
+
+## Hosting the studio on Google Cloud Run
+
+The studio runs on Google Cloud Run in Singapore (`asia-southeast1`), behind Google's load balancer at your own domain, with one
+copy always running. Files: `Dockerfile` (the container: Next.js standalone server, no keys inside), `cloudbuild.yaml` (build,
+push, roll out), `scripts/gcp-studio.mjs` (the one-time setup and later key updates), `.dockerignore` and `.gcloudignore` (your
+`.env` never leaves your computer except as Secret Manager secrets).
+
+**Before you start:** the Google Cloud CLI on your computer (`gcloud auth login`, then `gcloud config set project <id>`), billing on
+the project (the same one as the sandbox is fine), and your `.env` with the real keys.
+
+1. **Try it without changing anything:**
+   `node scripts/gcp-studio.mjs setup --project <id> --domain buildcore.com --dry-run` prints every command it would run.
+2. **Set it up:** the same without `--dry-run`. It turns on the services, creates the image registry, an account for the studio
+   (it can only read its secrets) and one for Cloud Build, builds and rolls out the studio (about 10 minutes), copies every key of
+   your `.env` into Secret Manager (through standard input, never printed), sets the studio's address to `https://buildcore.com`,
+   and creates the load balancer: a fixed address, a Google-managed certificate for `buildcore.com` and `www.buildcore.com`,
+   `www` and `http://` moving to `https://buildcore.com`. If a step fails (often just after turning a service on: wait a minute),
+   run the same command again; finished steps are skipped.
+3. **DNS:** at your domain registrar, point `buildcore.com` and `www.buildcore.com` (A records) at the address the script prints, and
+   remove the old records. `node scripts/gcp-studio.mjs status --project <id> --domain buildcore.com` shows the address, whether
+   the certificate is ACTIVE (15 to 60 minutes after DNS) and whether the site answers.
+4. **Change these addresses to `https://buildcore.com`:** the Razorpay webhook (`/api/razorpay/webhook`) and the Stripe webhook
+   (`/api/stripe/webhook`) in their dashboards, the Google sign-in redirect URI (`/api/auth/callback/google`) in the Google Cloud
+   console, the GitHub secret `SITE_URL` (debug agent) and the variable `BENCHMARK_URL`.
+5. **Roll out on every push to main:** connect the repository once in the Cloud Build console (Triggers, Connect repository, GitHub),
+   then `node scripts/gcp-studio.mjs trigger --project <id> --domain buildcore.com`. Without a trigger,
+   `node scripts/gcp-studio.mjs deploy ...` rolls out the current code by hand.
+6. **After a key changes or a new one is needed** (rotation, a new provider, settings that other sections of this README say to set
+   "on the studio (Vercel)", such as `BENCHMARK_SECRET` or `VERIFY_BUCKET`): edit `.env`, then
+   `node scripts/gcp-studio.mjs secrets --project <id> --domain buildcore.com`. The Cloud Build trigger deploys `main` like Vercel did.
+7. Keep the Vercel project for a week as a fallback (point DNS back if needed), then delete it.
+
+What is different from Vercel:
+- **Visitor address:** Google adds the visitor's real address at the end of `X-Forwarded-For` and keeps whatever the visitor sent in
+  front of it, so the studio reads the address Google added (`lib/client-ip.ts`, `CLIENT_IP_HOPS=1` behind the load balancer,
+  set by `cloudbuild.yaml`). Rate limits cannot be dodged with a fake header. On Vercel nothing changes.
+- **Long requests:** Cloud Run allows the editor's AI streams up to 60 minutes (`--timeout=3600`); the load balancer allows the same.
+- **Only through the domain:** the service takes traffic only from the load balancer (`--ingress=internal-and-cloud-load-balancing`),
+  so its `run.app` address does not answer from the internet.
+- **Visitor location** on the admin activity page comes from the load balancer (`X-Client-Region`, `X-Client-City`).
+- Settings live on the Cloud Run service (Secret Manager for keys); `cloudbuild.yaml` never changes them, so a rollout keeps them.
+
+Cost (Google's list prices, December 2026; Singapore is a "Tier 2" region and costs a little more than these): the load balancer
+about $18 a month plus $0.008 per GB; one copy always running (1 vCPU, 1 GiB) about $13 a month while idle; requests beyond the monthly free allowance (180,000 vCPU-seconds, 360,000 GiB-seconds,
+2 million requests) $0.000024 per vCPU-second. Cloud Build has 2,500 free build-minutes a month. At launch traffic, expect roughly
+$35 to $50 a month in all.
+
+Manual checklist after going live: open `https://buildcore.com` and `https://www.buildcore.com` (moves to the first),
+`http://buildcore.com` (moves to https), sign in with Google, buy the smallest token pack with Razorpay test mode (the webhook
+arrives), run a customization for a few minutes in the editor (the stream does not stop), and check that the admin activity page
+shows your city.
 
 ## Studio security (Phase 5)
 

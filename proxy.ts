@@ -1,3 +1,4 @@
+import { clientIpFrom } from "@/lib/client-ip";
 import { NextResponse, type NextRequest } from "next/server";
 import { bodyLimitFor, declaredTooLarge } from "@/lib/body-limit";
 
@@ -80,10 +81,7 @@ export function proxy(req: NextRequest) {
   }
 
   if (pathname.startsWith("/api/")) {
-    const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      "unknown";
+    const ip = clientIpFrom(req.headers); // lib/client-ip.ts: on Google Cloud the first entry can be faked
     if (limited(ip)) {
       return new NextResponse("Too many requests", {
         status: 429,

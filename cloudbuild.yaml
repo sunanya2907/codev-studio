@@ -1,0 +1,54 @@
+# Builds the studio's container (Dockerfile) and rolls it out to Google Cloud Run (README: "Hosting the studio on Google Cloud Run").
+# Runs on every push to main (the Cloud Build trigger made by `node scripts/gcp-studio.mjs trigger`) or by hand:
+#   node scripts/gcp-studio.mjs deploy --project <id> --domain buildcore.com
+# The service's settings and keys are NOT set here: they stay on the service (Secret Manager) and every rollout keeps them.
+substitutions:
+  _REGION: asia-southeast1
+  _SERVICE: build-core-studio
+  _REPO: build-core
+  _APP_URL: https://buildcore.com
+  _SITE_NAME: ""
+  _CONTACT_EMAIL: ""
+  _RUNTIME_SA: ""
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/studio:${BUILD_ID}
+      - --build-arg=NEXT_PUBLIC_APP_URL=${_APP_URL}
+      - --build-arg=NEXT_PUBLIC_SITE_NAME=${_SITE_NAME}
+      - --build-arg=NEXT_PUBLIC_CONTACT_EMAIL=${_CONTACT_EMAIL}
+      - .
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: [push, "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/studio:${BUILD_ID}"]
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/studio:${BUILD_ID}
+      - --region=${_REGION}
+      - --service-account=${_RUNTIME_SA}
+      # one copy always running (no slow first visit), up to 10 when busy
+      - --min-instances=1
+      - --max-instances=10
+      - --cpu=1
+      - --memory=1Gi
+      - --concurrency=40
+      # the editor's AI streams run up to 20 minutes (app/api/orchestrate/route.ts)
+      - --timeout=3600
+      # only Google's load balancer may reach it (buildcore.com), not the run.app address
+      - --ingress=internal-and-cloud-load-balancing
+      - --allow-unauthenticated
+      # the visitor's address is the second-last X-Forwarded-For entry behind the load balancer (lib/client-ip.ts)
+      - --update-env-vars=CLIENT_IP_HOPS=1
+      - --quiet
+images:
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/studio:${BUILD_ID}
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1800s
