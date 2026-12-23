@@ -7,6 +7,7 @@ import { usdText, type CostSummary, type ModelPrice } from "@/lib/costs";
 type Row = {
   id: string; email: string | null; prompt: string; status: string; tokensCharged: number; createdAt: string; repairs: number | null;
   build: CostSummary; later: CostSummary; total: CostSummary;
+  stages: { writingUsd: number; repairsUsd: number; repairCalls: number; checksUsd: number };
 };
 type Data = {
   days: number;
@@ -14,7 +15,11 @@ type Data = {
   period: CostSummary;
   notTiedToBuild: CostSummary;
   byPurpose: { purpose: string; usd: number; calls: number }[];
-  averages: { doneBuilds: number; avgBuildUsd: number; medianBuildUsd: number; avgSandboxMinutes: number; avgRepairs: number | null };
+  averages: {
+    doneBuilds: number; avgBuildUsd: number; medianBuildUsd: number; avgSandboxMinutes: number; avgRepairs: number | null;
+    failedBuilds: number; failedUsd: number; repairRoundUsd: number | null;
+  };
+  byStage: { stage: "writing" | "repairs" | "checks"; usd: number }[];
   series: { day: string; usd: number }[];
   prices: ModelPrice[];
   priceWarnings: string[];
@@ -23,6 +28,7 @@ type Data = {
 
 const minutes = (ms: number) => (ms < 60000 ? `${Math.round(ms / 1000)} s` : `${(ms / 60000).toFixed(1)} min`);
 const tokens = (s: CostSummary) => `${fmt(s.ai.tokensIn)} in / ${fmt(s.ai.tokensOut)} out`;
+const STAGE_LABEL = { writing: "Agents writing the site", repairs: "Fixer repairing it", checks: "Sandbox checking it" } as const;
 const tone = (status: string) => (status === "DONE" ? "good" : status === "FAILED" ? "bad" : "warn");
 
 export default function AdminCosts() {
@@ -69,6 +75,26 @@ export default function AdminCosts() {
             />
           </div>
 
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Stat
+              label="Spent on failed builds"
+              value={usdText(d.averages.failedUsd)}
+              sub={`${d.averages.failedBuilds} build${d.averages.failedBuilds === 1 ? "" : "s"} not delivered · tokens refunded, AI money spent`}
+              tone={d.averages.failedUsd > 0 ? "bad" : undefined}
+            />
+            <Stat label="One repair round" value={d.averages.repairRoundUsd === null ? "-" : usdText(d.averages.repairRoundUsd)} sub="Fixer calls + the check after them, on average" />
+            <Panel title="First builds: where the money goes">
+              <ul className="divide-y divide-slate-800/70 text-sm">
+                {d.byStage.map((s) => (
+                  <li key={s.stage} className="flex justify-between py-1">
+                    <span className="text-slate-300">{STAGE_LABEL[s.stage]}</span>
+                    <span className="tabular-nums text-slate-400">{usdText(s.usd)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          </div>
+
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <Panel title="Cost per day (US cents)">
               <Bars data={d.series.map((s) => ({ day: s.day, n: Math.round(s.usd * 100) }))} label="Cost per day in US cents" color="rgb(var(--c-brand-400))" />
@@ -104,6 +130,7 @@ export default function AdminCosts() {
                     <td className="px-3 py-2">
                       <Badge tone={tone(b.status)}>{b.status}</Badge>
                       {b.repairs !== null && <div className="mt-1 text-[11px] text-slate-500">{b.repairs} repair{b.repairs === 1 ? "" : "s"}</div>}
+                      {b.stages.repairCalls > 0 && <div className="text-[11px] text-slate-500">repairs {usdText(b.stages.repairsUsd)}</div>}
                     </td>
                     <td className="px-3 py-2 tabular-nums text-slate-200">{usdText(b.build.totalUsd)}</td>
                     <td className="px-3 py-2 text-xs tabular-nums text-slate-400">

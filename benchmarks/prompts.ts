@@ -1,32 +1,36 @@
-// The public benchmark: a FIXED suite of 50 realistic website requests (never edit one in place: a changed prompt breaks the
+// The public benchmark: a FIXED suite of realistic website requests (never edit one in place: a changed prompt breaks the
 // trend; retire it and add a new id instead). Each is built the way a paying customer's build is (PRO tier: compiled, run,
-// tested, repaired). Suites: "pilot" = 5 prompts to measure real costs, "gate" = 10 prompts on every release, "full" = all 50
-// once a month (the published trend). Run by scripts/benchmark.ts; results on /benchmark.
+// tested, repaired). Suites: "pilot" = 5 prompts to measure real costs, "gate" = 10 prompts before a release, "full" = the original 50
+// (the published trend), "standard" = 8 everyday ideas (bakery orders, to-do, clinic, school, portfolio, store, events, habit
+// tracker app) that show whether builds pass the first time; `npm run benchmark:local` runs it on your own machine. Every suite is
+// started BY HAND (.github/workflows/benchmark.yml or the npm script): each build costs real AI money. Run by scripts/benchmark.ts.
 
 export type BenchCategory =
   | "shop" | "clinic" | "school" | "booking" | "saas" | "restaurant" | "tracking" | "local-services"
-  | "events" | "real-estate" | "nonprofit" | "jobs" | "fitness";
+  | "events" | "real-estate" | "nonprofit" | "jobs" | "fitness" | "portfolio" | "productivity";
 
-export type BenchPrompt = { id: string; category: BenchCategory; prompt: string; pilot?: boolean; gate?: boolean };
+/** `kind: "app"` builds it as an installable app (lib/app-mode.ts), like a customer who chose App. */
+/** `inFull: false` keeps a prompt out of the full suite, so the published monthly trend stays the same 50 prompts. */
+export type BenchPrompt = { id: string; category: BenchCategory; prompt: string; pilot?: boolean; gate?: boolean; standard?: boolean; kind?: "app"; inFull?: boolean };
 
 export const BENCH_PROMPTS: BenchPrompt[] = [
   // ---- shop (6)
-  { id: "shop-saree", category: "shop", gate: true, pilot: true, prompt: "An online store for handloom sarees from Varanasi. Customers browse by fabric and colour, add to cart and pay with UPI or card in rupees. The owner adds products with photos, manages stock and sees orders with shipping status." },
-  { id: "shop-bakery", category: "shop", prompt: "A home bakery website where people order custom cakes for a date, choose size and flavour, add a message on the cake and pay online. The baker sees orders for each day and marks them ready." },
+  { id: "shop-saree", category: "shop", gate: true, pilot: true, standard: true, prompt: "An online store for handloom sarees from Varanasi. Customers browse by fabric and colour, add to cart and pay with UPI or card in rupees. The owner adds products with photos, manages stock and sees orders with shipping status." },
+  { id: "shop-bakery", category: "shop", standard: true, prompt: "A home bakery website where people order custom cakes for a date, choose size and flavour, add a message on the cake and pay online. The baker sees orders for each day and marks them ready." },
   { id: "shop-electronics", category: "shop", prompt: "A small electronics shop selling phone accessories. Product search and filters by brand and price, cart, coupon codes, checkout, order history for customers, and an admin page for products, coupons and refunds." },
   { id: "shop-organic", category: "shop", prompt: "A weekly organic vegetable box subscription. Customers pick a box size, skip weeks, and change their delivery address. Admin manages boxes, delivery areas by pincode, and sees this week's packing list." },
   { id: "shop-books", category: "shop", prompt: "A second-hand bookshop where people can sell their used books to the shop and buy others. Sellers submit a book with condition and price; the admin approves listings. Buyers search by title or author and check out." },
   { id: "shop-handmade", category: "shop", prompt: "A marketplace page for one craftswoman selling handmade jewellery: product gallery, product details with sizes, wishlist, cart and checkout, reviews from buyers who ordered, and a dashboard for her sales." },
 
   // ---- clinic / healthcare (5)
-  { id: "clinic-dental", category: "clinic", gate: true, pilot: true, prompt: "A dental clinic website. Patients see the dentists and services, book an appointment slot, get a confirmation, and can cancel or reschedule. Reception sees the day's appointments and marks patients as arrived." },
+  { id: "clinic-dental", category: "clinic", gate: true, pilot: true, standard: true, prompt: "A dental clinic website. Patients see the dentists and services, book an appointment slot, get a confirmation, and can cancel or reschedule. Reception sees the day's appointments and marks patients as arrived." },
   { id: "clinic-physio", category: "clinic", prompt: "A physiotherapy centre where patients book sessions with a therapist, see their exercise plan written by the therapist, and track their progress. Therapists manage their weekly availability." },
   { id: "clinic-pet", category: "clinic", prompt: "A veterinary clinic: pet owners register their pets, book check-ups and vaccinations, and see each pet's vaccination history. Staff add visit notes and the next due vaccination." },
   { id: "clinic-lab", category: "clinic", prompt: "A diagnostic lab website where patients book a blood test at home, choose a time slot and address, pay online, and later download their report. Lab staff upload reports and assign collectors." },
   { id: "clinic-therapy", category: "clinic", prompt: "An online counselling practice: clients fill a private intake form, book video sessions with a counsellor, and pay per session. Counsellors keep private session notes that only they can read." },
 
   // ---- school / education (5)
-  { id: "school-coaching", category: "school", gate: true, pilot: true, prompt: "A coaching institute for class 10 and 12 students. Students enrol in batches, see the timetable, download study material and see their test marks. Teachers upload material and enter marks; the admin manages batches and fees." },
+  { id: "school-coaching", category: "school", gate: true, pilot: true, standard: true, prompt: "A coaching institute for class 10 and 12 students. Students enrol in batches, see the timetable, download study material and see their test marks. Teachers upload material and enter marks; the admin manages batches and fees." },
   { id: "school-music", category: "school", prompt: "A music school where students book trial lessons for guitar, piano or vocals, then buy lesson packs. Teachers set their availability and mark attendance; students see remaining lessons." },
   { id: "school-courses", category: "school", prompt: "An online course site with video lessons grouped into modules, quizzes after each module, progress tracking and a certificate when the course is finished. Instructors create courses and see student progress." },
   { id: "school-preschool", category: "school", prompt: "A preschool website for parents: admission enquiry form, daily activity updates and photos per class visible only to that class's parents, fee payment and a notice board managed by teachers." },
@@ -65,7 +69,7 @@ export const BENCH_PROMPTS: BenchPrompt[] = [
   { id: "local-tailor", category: "local-services", prompt: "A tailoring shop: customers save their measurements, place stitching orders with fabric photos and a delivery date, and track progress. The tailor manages orders by due date." },
 
   // ---- events / community (4)
-  { id: "events-tickets", category: "events", gate: true, prompt: "An event ticketing site for a city's comedy shows: event listings, seat categories with prices, ticket purchase with a QR code, and a check-in page for staff that scans and marks tickets used." },
+  { id: "events-tickets", category: "events", gate: true, standard: true, prompt: "An event ticketing site for a city's comedy shows: event listings, seat categories with prices, ticket purchase with a QR code, and a check-in page for staff that scans and marks tickets used." },
   { id: "events-wedding", category: "events", prompt: "A wedding website for a couple: event schedule, RSVP for each function with guest count and meal choice, a photo gallery, and an admin view of RSVPs." },
   { id: "events-society", category: "events", prompt: "A housing society portal: residents pay maintenance, raise complaints, book the clubhouse, and read notices. The committee manages complaints and sees dues." },
   { id: "events-club", category: "events", prompt: "A running club website: members sign up for weekly runs, log their distances, see a monthly leaderboard, and pay the annual membership fee." },
@@ -85,12 +89,21 @@ export const BENCH_PROMPTS: BenchPrompt[] = [
   // ---- fitness (2)
   { id: "fitness-gym", category: "fitness", prompt: "A gym website: membership plans with online payment, class schedule with booking and a waitlist, and trainers who mark attendance. Members see their membership expiry." },
   { id: "fitness-yoga", category: "fitness", prompt: "An online yoga studio with live class schedule, class packs, recordings available only to members, and an instructor page to add classes." },
+
+  // ---- everyday ideas added for the "standard" suite (2026-12-23)
+  { id: "todo-app", inFull: false, category: "productivity", standard: true, prompt: "A to-do list website. Users sign up with email, add tasks with a title and a due date, mark them done, edit or delete them, and filter by All, Active and Done. Each user only sees their own tasks." },
+  { id: "portfolio-designer", inFull: false, category: "portfolio", standard: true, prompt: "A portfolio website for a freelance graphic designer: a home page with her best work, a projects page with case studies, an about page, and a contact form that sends her the message. She adds and edits projects from an admin page." },
+  { id: "app-habits", inFull: false, category: "productivity", standard: true, kind: "app", prompt: "A habit tracker app called Streaks. Users sign up with email. Tabs: Today (my habits with a tick button and the current streak), Add habit (name, icon, days per week), Stats (last 30 days as a calendar grid and the best streak) and Profile (name, reminder time, log out). Habits can be edited or deleted and are saved per user." },
 ];
 
-export type BenchSuite = "pilot" | "gate" | "full";
+export type BenchSuite = "pilot" | "gate" | "full" | "standard";
+
+/** The 8 everyday ideas, in a fixed order. */
+export const STANDARD_ORDER = ["shop-bakery", "todo-app", "clinic-dental", "school-coaching", "portfolio-designer", "shop-saree", "events-tickets", "app-habits"] as const;
 
 export function suitePrompts(suite: BenchSuite): BenchPrompt[] {
   if (suite === "pilot") return BENCH_PROMPTS.filter((p) => p.pilot);
   if (suite === "gate") return BENCH_PROMPTS.filter((p) => p.gate);
-  return BENCH_PROMPTS;
+  if (suite === "standard") return STANDARD_ORDER.map((id) => BENCH_PROMPTS.find((p) => p.id === id)!);
+  return BENCH_PROMPTS.filter((p) => p.inFull !== false);
 }

@@ -18,9 +18,13 @@ export type BuildCostRow = {
   repairs: number | null;
   /** the first build only (its worker job); customizations and reviews after it are in `later` */
   build: CostSummary;
+  /** the first build split by what the money was spent on: the agents writing it, the Fixer repairing it, the sandbox checking it */
+  stages: BuildStages;
   later: CostSummary;
   total: CostSummary;
 };
+
+export type BuildStages = { writingUsd: number; repairsUsd: number; repairCalls: number; checksUsd: number };
 
 export type CostReport = {
   days: number;
@@ -29,7 +33,20 @@ export type CostReport = {
   period: CostSummary;
   notTiedToBuild: CostSummary;
   byPurpose: { purpose: string; usd: number; calls: number }[];
-  averages: { doneBuilds: number; avgBuildUsd: number; medianBuildUsd: number; avgSandboxMinutes: number; avgRepairs: number | null };
+  averages: {
+    doneBuilds: number;
+    avgBuildUsd: number;
+    medianBuildUsd: number;
+    avgSandboxMinutes: number;
+    avgRepairs: number | null;
+    /** builds that were NOT delivered: the AI and sandbox money was spent and the tokens were refunded */
+    failedBuilds: number;
+    failedUsd: number;
+    /** what one repair round costs on average (Fixer calls + the re-check), over builds that needed repairs; null = none did */
+    repairRoundUsd: number | null;
+  };
+  /** every first build of the period, by what the money was spent on */
+  byStage: { stage: "writing" | "repairs" | "checks"; usd: number }[];
   series: { day: string; usd: number }[];
 };
 
@@ -42,6 +59,23 @@ const repairsOf = (verification: string | null): number | null => {
     return null;
   }
 };
+
+/** A call the Fixer made (agent "fixer" or "fixer-strong", see lib/build/ai-call.ts purpose "build/<agent>"). */
+const isRepairCall = (c: { purpose: string | null }) => /\/fixer(-strong)?$/.test(c.purpose ?? "");
+const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** What the first build's money went to. A sandbox run after the first one is a re-check after a repair. */
+function stagesOf(calls: Call[], runs: Run[], env: Env): BuildStages & { recheckUsd: number } {
+  const repairs = calls.filter(isRepairCall);
+  const sorted = [...runs].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  return {
+    writingUsd: summarizeCosts(calls.filter((c) => !isRepairCall(c)), [], env).ai.usd,
+    repairsUsd: summarizeCosts(repairs, [], env).ai.usd,
+    repairCalls: repairs.length,
+    checksUsd: summarizeCosts([], runs, env).sandbox.usd,
+    recheckUsd: summarizeCosts([], sorted.slice(1), env).sandbox.usd,
+  };
+}
 
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
@@ -61,11 +95,14 @@ export function costReport(input: { days: number; builds: Build[]; buildJobs: Ma
   for (const c of input.calls) if (c.historyId) callsOf.set(c.historyId, [...(callsOf.get(c.historyId) ?? []), c]);
   for (const r of input.runs) if (r.historyId) runsOf.set(r.historyId, [...(runsOf.get(r.historyId) ?? []), r]);
 
+  const rechecks = new Map<string, number>();
   const builds: BuildCostRow[] = input.builds.map((b) => {
     const calls = callsOf.get(b.id) ?? [];
     const runs = runsOf.get(b.id) ?? [];
     const job = input.buildJobs.get(b.id);
     const first = (x: { jobId: string | null }) => !!job && x.jobId === job;
+    const { recheckUsd, ...stages } = stagesOf(calls.filter(first), runs.filter(first), env);
+    rechecks.set(b.id, recheckUsd);
     return {
       id: b.id,
       userId: b.userId,
@@ -75,6 +112,7 @@ export function costReport(input: { days: number; builds: Build[]; buildJobs: Ma
       createdAt: b.createdAt.toISOString(),
       repairs: repairsOf(b.verification),
       build: summarizeCosts(calls.filter(first), runs.filter(first), env),
+      stages,
       later: summarizeCosts(calls.filter((c) => !first(c)), runs.filter((r) => !first(r)), env),
       total: summarizeCosts(calls, runs, env),
     };
@@ -93,6 +131,11 @@ export function costReport(input: { days: number; builds: Build[]; buildJobs: Ma
 
   const done = builds.filter((b) => b.status === "DONE");
   const repairs = done.map((b) => b.repairs).filter((r): r is number => r !== null);
+  const failed = builds.filter((b) => b.status === "FAILED");
+  // one repair round = the Fixer's calls of that round + the check after it, over every build (done or failed) that had repairs
+  const repaired = builds.filter((b) => (b.repairs ?? 0) > 0);
+  const rounds = repaired.reduce((s, b) => s + (b.repairs ?? 0), 0);
+  const repairMoney = repaired.reduce((s, b) => s + b.stages.repairsUsd + (rechecks.get(b.id) ?? 0), 0);
 
   const today = input.today ?? new Date();
   const series: { day: string; usd: number }[] = [];
@@ -119,7 +162,15 @@ export function costReport(input: { days: number; builds: Build[]; buildJobs: Ma
       medianBuildUsd: median(done.map((b) => b.build.totalUsd)),
       avgSandboxMinutes: done.length ? done.reduce((s, b) => s + b.build.sandbox.ms, 0) / done.length / 60000 : 0,
       avgRepairs: repairs.length ? repairs.reduce((s, r) => s + r, 0) / repairs.length : null,
+      failedBuilds: failed.length,
+      failedUsd: r6(failed.reduce((s, b) => s + b.build.totalUsd, 0)),
+      repairRoundUsd: rounds ? r6(repairMoney / rounds) : null,
     },
+    byStage: [
+      { stage: "writing" as const, usd: r6(builds.reduce((s, b) => s + b.stages.writingUsd, 0)) },
+      { stage: "repairs" as const, usd: r6(builds.reduce((s, b) => s + b.stages.repairsUsd, 0)) },
+      { stage: "checks" as const, usd: r6(builds.reduce((s, b) => s + b.stages.checksUsd, 0)) },
+    ],
     series: series.map((s) => ({ ...s, usd: Math.round(s.usd * 1e6) / 1e6 })),
   };
 }

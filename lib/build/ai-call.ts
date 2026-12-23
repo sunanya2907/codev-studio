@@ -28,7 +28,9 @@ export function makeCallAI(deps: {
   const callAI: CallAI = async (prompt, { onResult, ...extra } = {}) => {
     if (deps.shouldAbort?.()) throw new JobAbortedError();
     // Provider failover and per-agent model choice happen inside lib/ai (AI_ROUTING); the agent name picks the chain.
-    const result = await deps.generate(prompt, { deadline: deps.deadline, meta: { userId: deps.userId, purpose: deps.purpose }, ...extra });
+    // the purpose names the agent too ("build/frontend", "build/fixer"), so /admin/costs can tell writing from repairing
+    const purpose = extra.agent ? `${deps.purpose}/${extra.agent}` : deps.purpose;
+    const result = await deps.generate(prompt, { deadline: deps.deadline, meta: { userId: deps.userId, purpose }, ...extra });
     if (!providersUsed.includes(result.provider)) providersUsed.push(result.provider);
     onResult?.({ truncated: !!result.truncated, chars: result.text.length, provider: result.provider });
     let text = result.text.trim();

@@ -719,6 +719,10 @@ Alerts need `EMAIL_SERVER` and `EMAIL_FROM`; without them nothing is sent.
 - totals and the average and median finished build
 - cost per day
 - the cost of AI work that is not tied to a build (questions, prompt help, voice)
+- **what failed builds cost**: builds that were not delivered still used AI and sandbox time (the tokens were refunded)
+- **what one repair round costs** (the Fixer's calls plus the check after them), and where first builds' money goes: the agents
+  writing the site, the Fixer repairing it, the sandbox checking it. Each AI call's purpose names its agent (`build/frontend`,
+  `build/fixer` ...), which also shows on the integrations page. No database change.
 
 These are estimates at list prices: free tiers and discounts are not taken off.
 
@@ -739,7 +743,7 @@ recorded from then on. Older AI calls have no build and show under "not tied to 
 ## Public benchmark
 
 A fixed suite of 50 realistic requests (`benchmarks/prompts.ts`: shops, clinics, schools, bookings, SaaS, food, logistics, local
-services, events, real estate, non-profits, jobs, fitness). Each is built exactly like a paying customer's PRO build: written,
+services, events, real estate, non-profits, jobs, fitness), plus 3 everyday ideas used only by the `standard` suite. Each is built exactly like a paying customer's PRO build: written,
 compiled, run, tested with user journeys and attacks, and repaired. Nobody is charged tokens, and the studio database is not used.
 
 For every build it records:
@@ -753,11 +757,20 @@ For every build it records:
 
 Results are on the public page **`/benchmark`**, with the trend and every prompt.
 
-| Suite | When | Prompts | Cost (estimate) |
+Every run costs real AI money, so **the benchmark only runs when you start it** (GitHub: Actions, benchmark, Run workflow, and
+choose the suite). It no longer starts by itself on releases or on the 1st of the month.
+
+| Suite | Prompts | Cost (estimate) | For |
 |---|---|---|---|
-| `pilot` | by hand | 5 | ~$10 |
-| `gate` | every published GitHub release | 10 | ~$20 |
-| `full` | the 1st of every month | 50 | ~$100 |
+| `standard` | 8 everyday ideas: bakery with orders, to-do, clinic appointments, school portal, portfolio with contact form, small online store, event booking, habit tracker app | ~$8-16 | do builds pass the first time? |
+| `pilot` | 5 | ~$10 | measuring real costs |
+| `gate` | 10 | ~$20 | before a release (fails when clearly worse than the last gate run) |
+| `full` | 50 | ~$100 | the published trend on `/benchmark` |
+
+**On your own PC: `npm run benchmark:local`.** Runs the `standard` suite with the sandbox from your `.env` (`VERIFY_SANDBOX=local`,
+the same as `npm run worker`), one build at a time, and prints a table per idea: passed first time (yes/no), repair rounds,
+minutes and AI cost; the run is saved in `benchmark-results/`. It uses the AI keys from `.env` but never the studio database,
+charges no user, and is never published. Expect about 10 to 20 minutes per idea on a laptop.
 
 **Release rule** (`lib/benchmark.ts`). A run must not be clearly worse than the previous run of the same suite. The checks:
 - first-try and delivered rates

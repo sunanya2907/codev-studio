@@ -54,7 +54,7 @@ export async function runOne(p: BenchPrompt, deps: BenchDeps): Promise<BenchReco
     let error: unknown;
     let msToVerified: number | null = null;
     try {
-      const result = await deps.pipeline({ buildId, prompt: p.prompt, tier: "PRO", deadline }, { callAI, emit: () => {}, log: deps.log ?? { log() {}, error() {} } });
+      const result = await deps.pipeline({ buildId, prompt: p.prompt, tier: "PRO", deadline, ...(p.kind ? { kind: p.kind } : {}) }, { callAI, emit: () => {}, log: deps.log ?? { log() {}, error() {} } });
       outcome = await deps.verify({ spec: result.spec, parts: { frontend: result.frontend, backend: result.backend, database: result.database }, callAI, deadline });
       msToVerified = now() - started;
     } catch (e) {
@@ -92,6 +92,7 @@ export function runMarkdown(suite: string, summary: BenchSummary, verdict: { ver
     "",
     "| Metric | Value |",
     "|---|---|",
+    `| Passed on the first try (no repairs) | ${summary.workingFirstTryPct}% of ${summary.judged} |`,
     `| Compiled on the first try | ${summary.compiledFirstTryPct}% of ${summary.judged} |`,
     `| All journeys passed on the first try | ${summary.journeysFirstTryPct}% |`,
     `| Delivered as a working site | ${summary.deliveredPct}% (${summary.delivered}/${summary.builds}) |`,
@@ -102,8 +103,8 @@ export function runMarkdown(suite: string, summary: BenchSummary, verdict: { ver
     `| Cost per build (average / median) | $${summary.avgCostUsd} / $${summary.medianCostUsd} |`,
     `| Cost of this run | $${summary.totalCostUsd}${summary.unpricedModels.length ? ` (no price for ${summary.unpricedModels.join(", ")})` : ""} |`,
     "",
-    "| Prompt | Status | Compiled 1st | Journeys 1st | Repairs | Minutes | Cost |",
-    "|---|---|---|---|---|---|---|",
-    ...records.map((r) => `| ${r.id} | ${r.status} | ${yes(r.compiledFirstTry)} | ${yes(r.journeysFirstTry)} | ${r.repairs} | ${(r.msTotal / 60000).toFixed(1)} | $${r.cost.totalUsd.toFixed(3)} |`),
+    "| Prompt | Status | Passed 1st | Compiled 1st | Journeys 1st | Repairs | Minutes | Cost |",
+    "|---|---|---|---|---|---|---|---|",
+    ...records.map((r) => `| ${r.id} | ${r.status} | ${yes(r.workingFirstTry)} | ${yes(r.compiledFirstTry)} | ${yes(r.journeysFirstTry)} | ${r.repairs} | ${(r.msTotal / 60000).toFixed(1)} | $${r.cost.totalUsd.toFixed(3)} |`),
   ].join("\n");
 }

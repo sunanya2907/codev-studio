@@ -22,10 +22,10 @@ const report = (name: string): RunnerReport => JSON.parse(readFileSync(`tests/fi
 const noCost = summarizeCosts([], []);
 
 describe("the prompt suite", () => {
-  it("50 unique prompts; 10 for releases and 5 for the pilot, spread over the categories", () => {
-    expect(BENCH_PROMPTS).toHaveLength(50);
-    expect(new Set(BENCH_PROMPTS.map((p) => p.id)).size).toBe(50);
-    expect(new Set(BENCH_PROMPTS.map((p) => p.prompt)).size).toBe(50);
+  it("50 unique prompts in the full trend (+3 everyday ideas for the standard suite); 10 for releases and 5 for the pilot", () => {
+    expect(BENCH_PROMPTS).toHaveLength(53);
+    expect(new Set(BENCH_PROMPTS.map((p) => p.id)).size).toBe(53);
+    expect(new Set(BENCH_PROMPTS.map((p) => p.prompt)).size).toBe(53);
     const gate = suitePrompts("gate");
     expect(gate).toHaveLength(10);
     expect(new Set(gate.map((p) => p.category)).size).toBe(10);
@@ -253,10 +253,12 @@ describe("storage and the public page", () => {
 
 describe("the workflow", () => {
   const wf = readFileSync(".github/workflows/benchmark.yml", "utf8");
-  it("runs the 10 on a release, the 50 monthly, the pilot by hand; never on pull requests (secrets stay safe)", () => {
-    expect(wf).toMatch(/release:\s*\n\s*types: \[published\]/);
-    expect(wf).toMatch(/schedule:/);
-    expect(wf).toMatch(/workflow_dispatch:/);
+  it("runs only when started by hand (every run costs AI money): no release or monthly trigger; never on pull requests", () => {
+    const triggers = wf.slice(wf.indexOf("\non:"), wf.indexOf("\npermissions:"));
+    expect(triggers).not.toMatch(/release:|schedule:|push:/);
+    expect(triggers).toMatch(/workflow_dispatch:/);
+    expect(triggers).toMatch(/options: \[standard, pilot, gate, full\]/);
+    expect(wf).toContain("SUITE: ${{ inputs.suite }}");
     expect(wf).not.toMatch(/pull_request/);
     expect(wf).toMatch(/permissions:\s*\n\s*contents: read/);
     expect(wf).toContain("--publish");

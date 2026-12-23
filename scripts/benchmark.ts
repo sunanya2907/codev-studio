@@ -1,5 +1,8 @@
-// The public benchmark (see benchmarks/prompts.ts and README "Public benchmark"). Run by .github/workflows/benchmark.yml:
-//   node --conditions=react-server --import tsx scripts/benchmark.ts --suite pilot|gate|full [--concurrency 5] [--publish]
+// The public benchmark (see benchmarks/prompts.ts and README "Public benchmark"). Started by hand, never automatically:
+//   GitHub: Actions -> benchmark -> Run workflow (.github/workflows/benchmark.yml), or locally:
+//   node --conditions=react-server --import tsx scripts/benchmark.ts --suite pilot|gate|full|standard [--concurrency 5] [--publish]
+//   npm run benchmark:local  = --suite standard --local: the 8 everyday ideas on THIS machine (VERIFY_SANDBOX=local or cloudrun
+//   from .env), one at a time, no baseline, no publishing, never a failing exit code for a slower run.
 // Needs the AI keys and a real sandbox (VERIFY_SANDBOX=cloudrun + its settings), NOT the studio database: nothing is charged to
 // any user. --publish sends the run to BENCHMARK_URL/api/benchmark with BENCHMARK_SECRET (shown on /benchmark).
 // Exit code 1 when a gate or full run regressed against the previous run of the same suite, or could not be judged.
@@ -24,16 +27,19 @@ function arg(name: string): string | undefined {
 }
 
 async function main() {
-  const suite = (arg("suite") ?? "gate") as BenchSuite;
-  if (!["pilot", "gate", "full"].includes(suite)) throw new Error(`--suite must be pilot, gate or full (got ${suite}).`);
+  const local = process.argv.includes("--local");
+  const suite = (arg("suite") ?? (local ? "standard" : "gate")) as BenchSuite;
+  if (!["pilot", "gate", "full", "standard"].includes(suite)) throw new Error(`--suite must be pilot, gate, full or standard (got ${suite}).`);
   const only = arg("only")?.split(",").map((s) => s.trim()).filter(Boolean);
   const prompts = suitePrompts(suite).filter((p) => !only?.length || only.includes(p.id));
-  const concurrency = Math.max(1, Math.min(10, Number(arg("concurrency")) || 5));
-  const publish = process.argv.includes("--publish");
-  const base = (process.env.BENCHMARK_URL || "").replace(/\/+$/, "");
+  // a PC builds one site at a time (each check installs and compiles a whole project)
+  const concurrency = Math.max(1, Math.min(10, Number(arg("concurrency")) || (local ? 1 : 5)));
+  // the studio's /benchmark page keeps pilot, gate and full runs; standard and local runs are only measured (saved as a file here)
+  const publish = process.argv.includes("--publish") && !local && suite !== "standard";
+  const base = local ? "" : (process.env.BENCHMARK_URL || "").replace(/\/+$/, "");
 
   const selected = sandboxFromEnv();
-  if (!selected.sandbox) throw new Error(`The benchmark needs a real sandbox. ${selected.problems.join(" ") || "Set VERIFY_SANDBOX=cloudrun and its settings."}`);
+  if (!selected.sandbox) throw new Error(`The benchmark needs a real sandbox. ${selected.problems.join(" ") || (local ? "Set VERIFY_SANDBOX=local (or cloudrun) in .env, the same as for npm run worker." : "Set VERIFY_SANDBOX=cloudrun and its settings.")}`);
   const collector = new CostCollector();
   const sandbox = meterSandbox(selected.sandbox, selected.mode, collector.sandboxRun);
   const quiet = { log() {}, warn() {}, error: console.error };
@@ -93,7 +99,8 @@ async function main() {
   }
 
   // a release (gate) or the monthly run (full) must not regress; the pilot only measures
-  if (suite !== "pilot" && (verdict.verdict === "regressed" || verdict.verdict === "inconclusive")) process.exitCode = 1;
+  // (a local or standard run only measures)
+  if (!local && (suite === "gate" || suite === "full") && (verdict.verdict === "regressed" || verdict.verdict === "inconclusive")) process.exitCode = 1;
 }
 
 main().catch((e) => {

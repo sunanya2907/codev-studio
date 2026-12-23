@@ -1,22 +1,18 @@
 name: benchmark
 # The public benchmark (README "Public benchmark"): real builds with the real AI and the Cloud Run sandbox, so every run COSTS
-# MONEY (about $2 per build at list prices: pilot ~$10, release check ~$20, monthly full run ~$100).
-#   release published -> 10 prompts ("gate"); the job fails if they got clearly worse than the previous release check
-#   1st of every month -> all 50 ("full"), the published trend on /benchmark
-#   Run workflow (by hand) -> choose pilot / gate / full
+# MONEY (about $1 to $2 per build at list prices: standard ~$8 to $16, pilot ~$10, gate ~$20, full ~$100). It only runs when
+# someone starts it by hand: Actions -> benchmark -> Run workflow, and choose the suite. (It used to start by itself on every
+# release and on the 1st of every month; that was switched off so nothing is spent without asking.)
+#   standard = 8 everyday ideas (do builds pass the first time?), pilot = 5, gate = 10 (before a release), full = every prompt
 # Never on pull requests: the AI and Google Cloud keys must not reach code from a fork.
 on:
-  release:
-    types: [published]
-  schedule:
-    - cron: "23 2 1 * *"
   workflow_dispatch:
     inputs:
       suite:
-        description: "pilot = 5 prompts (~$10), gate = 10 (~$20), full = 50 (~$100)"
+        description: "standard = 8 everyday ideas (~$8-16), pilot = 5 (~$10), gate = 10 (~$20), full = every prompt (~$100)"
         type: choice
-        options: [pilot, gate, full]
-        default: pilot
+        options: [standard, pilot, gate, full]
+        default: standard
 permissions:
   contents: read
 concurrency:
@@ -27,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
-      SUITE: ${{ github.event_name == 'release' && 'gate' || github.event_name == 'schedule' && 'full' || inputs.suite }}
+      SUITE: ${{ inputs.suite }}
       VERIFY_SANDBOX: cloudrun
       # AI (the same models and routing as the studio)
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
