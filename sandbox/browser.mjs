@@ -24,6 +24,18 @@ export const MAX_SHOT_CHARS = 400_000; // all screenshots together, base64
 const WAIT = 5_000; // longest wait for something that should appear
 const PART = 45_000; // longest time for one part of the run (one login page, the cart, the checkout ...)
 const VIEWPORT = { width: 1100, height: 760 };
+// An App build (lib/app-mode.ts: its tab bar file carries this marker) is tested the way it is used: at phone size, with touch.
+export const PHONE_VIEWPORT = { width: 390, height: 844 };
+const APP_TABBAR_PATH = "components/AppTabBar.tsx";
+const APP_MARKER = "Build_Core app tab bar";
+export const isAppBuild = (files) => files.some((f) => f.path === APP_TABBAR_PATH && String(f.content).includes(APP_MARKER));
+/** The browser window of a check: a desktop window, or a phone for an App build. */
+export const contextOptions = (phone) => ({
+  ...(phone ? { viewport: PHONE_VIEWPORT, isMobile: true, hasTouch: true } : { viewport: VIEWPORT }),
+  serviceWorkers: "block",
+  acceptDownloads: false,
+  reducedMotion: "reduce",
+});
 const rand = () => randomBytes(4).toString("hex");
 const pw = () => `Br-${rand()}${rand()}-Aa1!`;
 const short = (v, n = 200) => (String(v).length > n ? String(v).slice(0, n) + "..." : String(v));
@@ -460,6 +472,8 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
   const has = (r) => routes.includes(r);
   const schema = parsePrismaSchema(files.find((f) => f.path === "prisma/schema.prisma")?.content ?? "");
   const strong = (marker) => usesMarker(files, marker);
+  const phone = isAppBuild(files);
+  const wide = new Map(); // route -> page width, App builds only: a screen wider than the phone scrolls sideways
 
   let proof = [];
   const started = await launch(base);
@@ -477,7 +491,7 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
   const where = (page) => new URL(page.url()).pathname.replace(/\/+$/, "") || "/";
 
   async function newPage() {
-    const context = await browser.newContext({ viewport: VIEWPORT, serviceWorkers: "block", acceptDownloads: false, reducedMotion: "reduce" });
+    const context = await browser.newContext(contextOptions(phone));
     context.setDefaultTimeout(WAIT);
     context.setDefaultNavigationTimeout(15_000);
     // only the site under test: a slow image host or a tracker cannot influence the result, and nothing leaves the sandbox
@@ -508,6 +522,11 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
     const crash = await within(page.evaluate(() => /Application error: a (server|client)-side exception has occurred/.test(document.body?.innerText || "")), WAIT);
     if (crash === null) return false;
     visited.add(r);
+    if (phone && !crash && !wide.has(r)) {
+      // against the phone's own width: a phone browser widens innerWidth to fit content that is too wide
+      const w = await within(page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth ?? 0)), 2_000);
+      if (typeof w === "number" && w > PHONE_VIEWPORT.width + 2) wide.set(r, w);
+    }
     if (crash) pageProblems.set(r, { ...(pageProblems.get(r) ?? { errors: [] }), crash: true });
     return true;
   }
@@ -1216,6 +1235,12 @@ export async function runBrowser({ base, files, sql = null, budgetMs = 90_000 })
     for (const [route, p] of pageProblems) {
       bad++;
       checks.push(finding({ id: "page-errors", title, severity: p.crash ? "high" : "medium", status: "fail", route, evidence: p.crash ? `${route} shows the "Application error" screen${p.errors.length ? `: ${p.errors.join(" | ")}` : "."}` : `Uncaught error on ${route}: ${p.errors.join(" | ")}` }));
+    }
+    if (phone && visited.size) {
+      // reported (medium), not blocking: the phone checks in the code (lib/build/app-checks.ts) already repair the usual causes
+      const ptitle = `Screens fit a phone (${PHONE_VIEWPORT.width}px wide) without sideways scrolling`;
+      if (wide.size) for (const [route, w] of wide) checks.push(finding({ id: "phone-width", title: ptitle, severity: "medium", status: "fail", route, evidence: `${route} is ${w}px wide on a ${PHONE_VIEWPORT.width}px phone screen` }));
+      else checks.push(finding({ id: "phone-width", title: ptitle, severity: "medium", status: "pass", evidence: `${visited.size} screens checked at ${PHONE_VIEWPORT.width} x ${PHONE_VIEWPORT.height}` }));
     }
     if (!bad) checks.push(finding(visited.size ? { id: "page-errors", title, severity: "high", status: "pass", evidence: `${visited.size} pages opened` } : { id: "page-errors", title, severity: "high", status: "skip", evidence: "no page could be opened in the time given" }));
   }

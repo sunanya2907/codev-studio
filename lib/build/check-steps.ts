@@ -19,6 +19,7 @@ export type CheckGroup = {
 export const CHECK_GROUPS: CheckGroup[] = [
   { key: "secrets", label: "Key scan", short: "the key scan", working: "Looking for passwords and keys written into the code", steps: ["secrets"], weight: 0 },
   { key: "accessibility", label: "Accessibility basics", short: "the accessibility check", working: "Checking labels, picture texts and button names", steps: ["accessibility"], weight: 0 },
+  { key: "phone", label: "Phone checks", short: "the phone checks", working: "Checking form fields, screen height, widths and hover-only buttons at phone size", steps: ["phone"], weight: 0 },
   { key: "install", label: "Installing packages", short: "installing packages", working: "Installing packages, the first build on a new machine can take several minutes", steps: ["install", "audit"], weight: 0.16 },
   { key: "database", label: "Database", short: "the database setup", working: "Setting up the database", steps: ["prisma-validate", "prisma-generate", "db-push", "seed"], weight: 0.12 },
   { key: "typecheck", label: "Type check", short: "the type check", working: "Checking the code for type errors", steps: ["typecheck"], weight: 0.12 },

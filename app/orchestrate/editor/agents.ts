@@ -89,6 +89,24 @@ export const AGENTS = [
   },
 ];
 
+export type EditorAgent = (typeof AGENTS)[number];
+
+// An App build has its own agents (the same steps, working to the app rules in lib/app-mode.ts): the tabs name them so, and
+// their customize box asks for app changes.
+const APP_AGENT_TEXT: Record<string, { role: string; placeholder: string; buttonLabel: string }> = {
+  spec: { role: "App Spec", placeholder: "Ask Agent 1 to change the app's screens, data or API...", buttonLabel: "Customize Spec" },
+  frontend: { role: "App Screens", placeholder: "Ask Agent 2 to change a screen, the tab bar or a form...", buttonLabel: "Customize Screens" },
+  backend: { role: "App API", placeholder: "Ask Agent 3 to change or add an API route of the app...", buttonLabel: "Customize API" },
+  database: { role: "App Data", placeholder: "Ask Agent 4 to update the app's database schema...", buttonLabel: "Customize Data" },
+  qa: { role: "Mobile QA & Security", placeholder: "Ask Agent 5 to review the app on phones and its security...", buttonLabel: "Customize QA" },
+};
+
+/** The editor's agents for a website or an App build. */
+export function agentsFor(kind: "website" | "app"): EditorAgent[] {
+  if (kind !== "app") return AGENTS;
+  return AGENTS.map((a) => (APP_AGENT_TEXT[a.key] ? { ...a, ...APP_AGENT_TEXT[a.key] } : a));
+}
+
 // If the server times out, Vercel answers with an HTML error page instead of JSON.
 // Calling res.json() on that throws "Unexpected token '<'" - show something readable instead.
 export async function readJson(res: Response) {

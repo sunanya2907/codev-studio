@@ -201,3 +201,20 @@ APP MODE: this project is a MOBILE APP (installed on the home screen, opens full
 - "/" is the home screen: signed-in users see their own things first (recent items, quick actions); signed-out users see a short welcome (app name, one sentence, "Sign in" and "Create account" buttons), never a long landing page with marketing sections. No multi-column site footer.
 - Screens are single-column cards and lists, full width on phones, centred with a max width (max-w-xl or max-w-2xl) on tablets and computers. Tap targets at least 44px, no hover-only controls, loading skeletons, the main action of a form easy to reach with a thumb.
 - /profile shows the account details and a Sign out button.`;
+
+// The API and database agents of an App build. Phones are on slow, flaky networks and people tap twice: these rules are the
+// app's own, on top of every website rule. They never change the contract's shapes (paths, fields, response JSON), so the
+// screens, the API and the schema that are written side by side still match.
+export const APP_RULES_BACKEND = `
+
+APP MODE: this backend serves a MOBILE APP (installed on the home screen, used on phone networks). On top of every rule above:
+- Every response is JSON, errors included ({ "error": "..." }). A signed-out request to a protected route answers 401 JSON, never a redirect or an HTML page: the app's screens show the sign-in screen themselves.
+- A create route (POST) must be safe against a double tap: before creating, look for the same user's record with the same main fields created in the last 10 seconds (createdAt), and if there is one return it with status 200 instead of creating a duplicate.
+- List routes (GET) return the newest first (orderBy createdAt desc) and at most 50 items unless the contract says otherwise, so a phone never downloads a whole table.
+- Responses with a user's own data send the header Cache-Control: no-store, so an installed app never shows stale or another session's data.`;
+
+export const APP_RULES_DATABASE = `
+
+APP MODE: the app's home screens list each user's newest things first. On top of every rule above:
+- Every model that belongs to a user gets @@index([<its user id field>, createdAt]) (for example @@index([userId, createdAt])), next to its other indexes.
+- Do not add fields, models or names the SRS does not have: the backend is written from the same SRS at the same time.`;

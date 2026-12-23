@@ -12,6 +12,8 @@ import { blockingSecrets, scanSecrets, secretsToErrors, type SecretFinding } fro
 import { SandboxError, type BrowserShot, type BuildError, type RunnerReport, type Sandbox, type StepUpdate, type VerifyReport } from "@/lib/build/verify-types";
 import { assembleProject } from "@/lib/project";
 import { a11yErrors, a11yFindings, auditMarkdown, siteAudit, type SiteAudit } from "@/lib/build/audit";
+import { appErrors, appFindings } from "@/lib/build/app-checks";
+import { isAppProject } from "@/lib/app-mode";
 import type { GenFile } from "@/lib/files";
 
 export type RoundRecord = {
@@ -73,6 +75,8 @@ export const DEFAULT_MAX_REPAIRS = 5;
 export const NO_PROGRESS_LIMIT = 2;
 /** At most this many repair rounds are spent on accessibility alone; what is left after them is reported, it does not fail the build. */
 export const A11Y_REPAIR_ROUNDS = 2;
+/** The same for the phone checks of an App build (lib/build/app-checks.ts). */
+export const APP_REPAIR_ROUNDS = 2;
 const MIN_TIME_FOR_CHECK_MS = 120_000;
 const MIN_TIME_FOR_FIX_MS = 90_000;
 
@@ -91,6 +95,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
   let lastSecrets: SecretFinding[] = [];
   let lastFiles: GenFile[] | null = null;
   let a11yRounds = 0;
+  let phoneRounds = 0;
 
   const finish = (status: VerifyOutcome["status"], message: string): VerifyOutcome => ({
     status,
@@ -128,13 +133,18 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     // for at most A11Y_REPAIR_ROUNDS rounds and only while a repair round is left; after that they are only reported.
     const a11y = !leaked.length && a11yRounds < A11Y_REPAIR_ROUNDS && round < maxRepairs ? a11yErrors(a11yFindings(project.files)) : [];
     if (a11y.length) a11yRounds++;
+    // An App build: the bugs that only show on a phone (lib/build/app-checks.ts), also before sandbox time is spent.
+    const phone = !leaked.length && !a11y.length && phoneRounds < APP_REPAIR_ROUNDS && round < maxRepairs && isAppProject(project.files) ? appErrors(appFindings(project.files)) : [];
+    if (phone.length) phoneRounds++;
 
     // ---- one check in the sandbox (one retry when the sandbox itself fails in a way that can pass) ----
     let raw: RunnerReport | null = leaked.length
       ? { version: 1, ok: false, degraded: false, durationMs: 0, node: process.version, files: project.files.length, pages: [], steps: [{ name: "secrets", status: "failed", ms: 0, output: leaked.map((l) => `${l.file}:${l.line} ${l.rule} ${l.masked}`).join("\n") }] }
       : a11y.length
         ? { version: 1, ok: false, degraded: false, durationMs: 0, node: process.version, files: project.files.length, pages: [], steps: [{ name: "accessibility", status: "failed", ms: 0, output: a11y.map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`).join("\n") }] }
-        : null;
+        : phone.length
+          ? { version: 1, ok: false, degraded: false, durationMs: 0, node: process.version, files: project.files.length, pages: [], steps: [{ name: "phone", status: "failed", ms: 0, output: phone.map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`).join("\n") }] }
+          : null;
     let sandboxError: SandboxError | Error | null = null;
     for (let attempt = 0; attempt < 2 && !raw; attempt++) {
       try {
@@ -148,7 +158,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     }
     if (!raw) return finish("infrastructure", `The build sandbox failed: ${sandboxError?.message ?? "unknown problem"}`);
 
-    const errors = leaked.length ? secretsToErrors(leaked) : a11y.length ? a11y : parseReport(raw, paths);
+    const errors = leaked.length ? secretsToErrors(leaked) : a11y.length ? a11y : phone.length ? phone : parseReport(raw, paths);
     last = { ...raw, errors };
     const record: RoundRecord = { round, ok: raw.ok, errors: errors.length, ms: now() - t0, steps: raw.steps.map((s) => ({ name: s.name, status: s.status })), fixed: [] };
     rounds.push(record);
@@ -160,7 +170,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     }
 
     // ---- progress: did this check get further than the last one? (only real sandbox rounds are compared) ----
-    if (!leaked.length && !a11y.length) {
+    if (!leaked.length && !a11y.length && !phone.length) {
       const now2 = { passed: raw.steps.filter((x) => x.status === "ok").length, errors: errors.length };
       if (prevCheck) noProgress = now2.passed > prevCheck.passed || (now2.passed === prevCheck.passed && now2.errors < prevCheck.errors) ? 0 : noProgress + 1;
       prevCheck = now2;

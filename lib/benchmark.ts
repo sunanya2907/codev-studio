@@ -29,7 +29,7 @@ export type BenchRecord = {
   cost: { totalUsd: number; aiUsd: number; sandboxUsd: number; tokensIn: number; tokensOut: number; aiCalls: number; sandboxMs: number; unpricedModels: string[] };
 };
 
-const PRE_CHECKS = new Set(["secrets", "accessibility"]);
+const PRE_CHECKS = new Set(["secrets", "accessibility", "phone"]);
 const stepOk = (r: RoundRecord | undefined, name: string) => r?.steps.find((s) => s.name === name)?.status === "ok";
 
 /** The numbers of one build, from the verify loop's outcome (or the error that stopped it). */

@@ -6,11 +6,12 @@ import { auth } from "@/auth";
 import { AiNotConfiguredError, aiConfigured, generateText } from "@/lib/ai";
 import { logActivity } from "@/lib/activity";
 import { consentMissing } from "@/lib/consent-guard";
+import { ENHANCED_MAX_CHARS, IDEA_MAX_CHARS } from "@/lib/prompt-limits";
 
 export const maxDuration = 60;
 
-const MAX_IN = 1000;
-const MAX_OUT = 1000; // the editor's idea box holds 1000 characters
+const MAX_IN = IDEA_MAX_CHARS;
+const MAX_OUT = ENHANCED_MAX_CHARS; // a fuller version of the idea (the editor's box has no visible limit, lib/prompt-limits.ts)
 
 const buildPrompt = (idea: string) => `Rewrite the website idea below into ONE clearer, richer request that a developer can build from.
 

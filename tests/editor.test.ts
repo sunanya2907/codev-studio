@@ -10,12 +10,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {}, replace() {},
 vi.mock("next-auth/react", () => ({ signOut: vi.fn() }));
 
 import HistoryList from "@/app/orchestrate/editor/HistoryList";
-import AgentPipeline from "@/app/orchestrate/editor/AgentPipeline";
 import PricingModal from "@/app/orchestrate/editor/PricingModal";
 import ProfileMenu from "@/app/orchestrate/editor/ProfileMenu";
 import HostingDialog from "@/app/orchestrate/editor/HostingDialog";
 import { buildProjectZip } from "@/app/orchestrate/editor/exportZip";
-import { AGENTS, type HistoryItem } from "@/app/orchestrate/editor/agents";
+import type { HistoryItem } from "@/app/orchestrate/editor/agents";
 import { PLAN_DETAILS } from "@/lib/plan-details";
 import EditorClient from "@/app/orchestrate/EditorClient";
 
@@ -29,7 +28,7 @@ function expand(node: ReactNode): ReactNode {
   const children = el.props.children === undefined ? undefined : expand(el.props.children);
   return { ...el, props: { ...el.props, children } } as El;
 }
-const OURS = new Set<unknown>([HistoryList, AgentPipeline, PricingModal, ProfileMenu]);
+const OURS = new Set<unknown>([HistoryList, PricingModal, ProfileMenu]);
 const render = (type: (p: never) => ReactNode, props: Record<string, unknown>) => expand(createElement(type as never, props as never));
 function text(node: ReactNode): string {
   if (node === null || node === undefined || typeof node === "boolean") return "";
@@ -85,38 +84,6 @@ describe("HistoryList", () => {
 
   it("empty list says how to start", () => {
     expect(text(render(HistoryList, { items: [], currentId: null, onOpen: () => {} }))).toMatch(/No builds yet/);
-  });
-});
-
-describe("AgentPipeline", () => {
-  const props = (over: Record<string, unknown> = {}) => ({
-    sidebarOpen: true, open: true, onToggle: vi.fn(), ready: true, tier: "FREE", activeIndex: 0, onSelect: vi.fn(), ...over,
-  });
-
-  it("selects the clicked agent and toggles the list", () => {
-    const p = props();
-    const tree = render(AgentPipeline, p);
-    click(clickable(tree, "Backend API"));
-    expect(p.onSelect).toHaveBeenCalledWith(2);
-    click(clickable(tree, "Multi-Agent Pipeline"));
-    expect(p.onToggle).toHaveBeenCalled();
-  });
-
-  it("free plan: every agent locked; paid: editable", () => {
-    const free = text(render(AgentPipeline, props()));
-    expect(free.match(/Locked on Free Plan/g)).toHaveLength(AGENTS.length);
-    expect(free).toContain("1/5");
-    const pro = text(render(AgentPipeline, props({ tier: "PRO" })));
-    expect(pro).not.toContain("Locked on Free Plan");
-    expect(pro).toContain("5/5");
-  });
-
-  it("waits for the remembered setting, and shows icons only in a narrow sidebar", () => {
-    expect(text(render(AgentPipeline, props({ ready: false })))).not.toContain("Agent 1");
-    expect(text(render(AgentPipeline, props({ open: false })))).not.toContain("Agent 1");
-    const narrow = render(AgentPipeline, props({ sidebarOpen: false, open: false }));
-    expect(all(narrow, (el) => el.type === "button")).toHaveLength(AGENTS.length);
-    expect(text(narrow)).not.toContain("Agent 1");
   });
 });
 
@@ -243,7 +210,9 @@ describe("Export ZIP", () => {
 describe("the whole editor still renders", () => {
   it("server render with every piece in place", () => {
     const html = renderToString(createElement(EditorClient, { userName: "Asha", userEmail: "asha@example.com", userImage: null, isAdmin: false }));
-    for (const s of ["Build_Core", "New Chat", "Multi-Agent Pipeline", "Describe the Website Idea", "Agent 1", "Make your website online"]) expect(html).toContain(s);
+    // the first screen is the chat box only (the agent list in the sidebar is gone; the agents are tabs of a finished build)
+    for (const s of ["Build_Core", "New Chat", "What do you want to build?", "Describe the Website Idea", "Make your website online"]) expect(html).toContain(s);
+    for (const s of ["Multi-Agent Pipeline", "Code Editor", "Live Preview"]) expect(html).not.toContain(s);
   });
 });
 

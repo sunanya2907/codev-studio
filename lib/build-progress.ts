@@ -368,7 +368,62 @@ export function applyProgress(state: BuildProgressState, ev: ProgressEvent, rece
 }
 
 /** What the panel shows at `now`. */
-export function progressView(s: BuildProgressState, now: number, opts: { free: boolean }): ProgressView {
+// ------------------------------------------------------------------------------------------------ App builds (lib/app-mode.ts)
+// An App build has its own agents: the same pipeline, but each one works to the app rules (screens and a bottom tab bar, a
+// JSON-only API that is safe against double taps, per-user indexes, and checks at phone size). The panel names them so.
+export const APP_ROW_NAME: Partial<Record<StageKey, string>> = {
+  spec: "Agent 1 · App Spec",
+  frontend: "Agent 2 · App Screens",
+  backend: "Agent 3 · App API",
+  database: "Agent 4 · App Data",
+  check: "Checking your app",
+  pages: "Missing screens",
+  qa: "Mobile QA & security report",
+};
+const APP_WORKING: Partial<Record<StageKey, string>> = {
+  spec: "Fixing the screens, data and API, then writing the full app requirements",
+  frontend: "Building the app screens and the bottom tab bar",
+  backend: "Writing the app's API (JSON only, safe against double taps)",
+  database: "Designing the database for fast per-user lists",
+  check: "Installs, compiles, starts and tests your app at phone size",
+  pages: "Writing the screens the first build did not produce",
+};
+const APP_AGENT_WORD: Record<string, string> = { SRS: "App Spec", Frontend: "App Screens", Backend: "App API", Database: "App Data" };
+/** Website words in a progress text, as they read for an App build. */
+export function appWords(t: string): string {
+  return t
+    .replace(/remaining pages of your website/g, "remaining screens of your app")
+    .replace(/the missing pages/g, "the missing screens")
+    .replace(/\bYour site\b/g, "Your app")
+    .replace(/\byour site\b/g, "your app")
+    .replace(/repaired site/g, "repaired app")
+    .replace(/\bpages\b/g, "screens")
+    .replace(/\bpage\b/g, "screen")
+    .replace(/\((SRS|Frontend|Backend|Database)\)/g, (_m, w: string) => `(${APP_AGENT_WORD[w]})`);
+}
+function forApp(v: ProgressView, s: BuildProgressState): ProgressView {
+  return {
+    ...v,
+    now: appWords(v.now),
+    notice: v.notice === null ? null : appWords(v.notice),
+    announce: appWords(v.announce),
+    activity: v.activity.map((a) => ({ ...a, text: appWords(a.text) })),
+    rows: v.rows.map((r) => {
+      const st = s.stages[r.key].status;
+      const working = st === "waiting" || (st === "working" && !s.stages[r.key].retry);
+      const detail = working && APP_WORKING[r.key] && r.key !== "check" ? APP_WORKING[r.key]! : appWords(r.detail);
+      return { ...r, name: APP_ROW_NAME[r.key] ?? r.name, detail: r.key === "check" && r.detail === WORKING.check ? APP_WORKING.check! : detail };
+    }),
+  };
+}
+
+/** The panel's text at `now`. `app`: an App build (its agents and words are the app ones). */
+export function progressView(s: BuildProgressState, now: number, opts: { free: boolean; app?: boolean }): ProgressView {
+  const v = baseView(s, now, opts);
+  return opts.app ? forApp(v, s) : v;
+}
+
+function baseView(s: BuildProgressState, now: number, opts: { free: boolean }): ProgressView {
   const { free } = opts;
   const failed = s.error !== null;
   const finished = !failed && s.finishedAt !== undefined;

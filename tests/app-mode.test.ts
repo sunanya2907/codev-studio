@@ -186,7 +186,8 @@ describe("the pipeline", () => {
 
 describe("the studio", () => {
   it("the builder offers Website or App, shows each price, and opens with ?kind=app", () => {
-    const editor = read("app/orchestrate/EditorClient.tsx");
+    // the Website / App switch lives in the first screen's chat box (app/orchestrate/editor/IdeaComposer.tsx)
+    const editor = read("app/orchestrate/EditorClient.tsx") + read("app/orchestrate/editor/IdeaComposer.tsx");
     expect(editor).toContain('role="radiogroup" aria-label="What to build"');
     expect(editor).toContain("aria-checked={buildKind === kind}");
     expect(editor).toContain("body: JSON.stringify({ prompt: finalPrompt, advanced, kind: buildKind })");

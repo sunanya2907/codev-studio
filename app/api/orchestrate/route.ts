@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ADVANCED_PROMPT_MAX, BUILD_PROMPT_MAX } from "@/lib/prompt-limits";
 import { enterCostScope } from "@/lib/cost-scope";
 import { readJsonBody } from "@/lib/body-limit";
 import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -37,8 +38,8 @@ export const maxDuration = 300;
 // The AI provider (Gemini only) lives in lib/ai.ts.
 // The model name is env-configurable there (GEMINI_MODEL).
 
-const MAX_PROMPT_LENGTH = 2000; // idea (max 1000 in the editor) + the answers to the 3 questions
-const MAX_ADVANCED_PROMPT_LENGTH = 6000; // idea + the answers to the advanced website questions
+const MAX_PROMPT_LENGTH = BUILD_PROMPT_MAX; // idea (hidden cap IDEA_MAX_CHARS, lib/prompt-limits.ts) + the answers to the 3 questions
+const MAX_ADVANCED_PROMPT_LENGTH = ADVANCED_PROMPT_MAX; // idea + the answers to the advanced website questions
 const MAX_INSTRUCTION_LENGTH = 3000;
 const MAX_CODE_LENGTH = 600000; // a full-size frontend (20 to 35 files) is well above the old 150000 limit
 

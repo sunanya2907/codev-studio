@@ -44,7 +44,11 @@ function SubIcon({ status }: { status: StageStatus }) {
   return <Minus className="w-3 h-3 shrink-0" />;
 }
 
-export default function BuildProgress({ free, progress }: { free: boolean; progress: BuildProgressState }) {
+/**
+ * The live build panel. `inline`: it fills the building screen of the editor (the editor and the chat column are hidden while
+ * a build runs); without it, it covers its container (the old overlay). `app`: an App build (app agents and words).
+ */
+export default function BuildProgress({ free, progress, app = false, inline = false }: { free: boolean; progress: BuildProgressState; app?: boolean; inline?: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -53,7 +57,7 @@ export default function BuildProgress({ free, progress }: { free: boolean; progr
   }, []);
 
   // an event can arrive between two ticks: never show a moment before the newest news
-  const view = progressView(progress, Math.max(now, progress.lastEventAt), { free });
+  const view = progressView(progress, Math.max(now, progress.lastEventAt), { free, app });
   const workingKey = view.rows.find((r) => r.status === "working")?.key ?? "";
 
   // the row that is working is always visible, also on a small screen where the panel scrolls
@@ -62,7 +66,7 @@ export default function BuildProgress({ free, progress }: { free: boolean; progr
   }, [workingKey]);
 
   return (
-    <div ref={box} className="absolute inset-0 z-20 bg-canvas/95 backdrop-blur-sm flex p-4 sm:p-6 overflow-y-auto">
+    <div ref={box} data-testid="build-progress" className={`${inline ? "relative flex-1 min-h-0" : "absolute inset-0 z-20 bg-canvas/95 backdrop-blur-sm"} flex p-4 sm:p-6 overflow-y-auto`}>
       <div className="w-full max-w-lg m-auto">
         {/* screen readers hear a new stage, not every second */}
         <p role="status" aria-live="polite" className="sr-only">{view.announce}</p>

@@ -221,7 +221,7 @@ describe("every event the worker writes becomes something visible", () => {
         expect(v.now, step).toBe(`${g.working}...`);
         s = applyProgress(s, { seq: ++seq, type: "check", round: 0, step, status: "ok", ms: 1000 }, t + 2000);
       }
-    expect(groups).toEqual(["secrets", "accessibility", "install", "database", "typecheck", "compile", "start", "journeys", "browser", "security"]);
+    expect(groups).toEqual(["secrets", "accessibility", "phone", "install", "database", "typecheck", "compile", "start", "journeys", "browser", "security"]);
     expect(checkGroupOf("something-new")).toMatchObject({ key: "other" });
     const v = progressView(applyProgress(s, { seq: ++seq, type: "check", round: 0, step: "runner", status: "failed", ms: 5 }, sec(400)), sec(401), { free: false });
     expect(v.rows.find((r) => r.key === "check")!.sub!.find((x) => x.key === "other")).toMatchObject({ status: "failed", label: "Other checks" });
@@ -403,7 +403,7 @@ describe("a page opened in the middle of a build", () => {
     for (const step of ["pages", "qa", "flow"]) expect(src).toContain(`step: "${step}"`);
     expect(src).toContain('onPoll: (p) => track({ type: "poll", ...p })');
     expect(src).toContain("watchRunningBuild(new Date(running.createdAt).getTime(), running.jobId)");
-    expect(src).toContain('<BuildProgress free={tier === "FREE"} progress={progress} />');
+    expect(src).toContain('<BuildProgress inline free={tier === "FREE"} app={buildKind === "app"} progress={progress} />');
   });
 });
 

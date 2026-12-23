@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { isQaPending, QA_BEFORE_FIRST_BUILD, QA_NOT_READY } from "@/lib/qa-review";
+import { IDEA_MAX_CHARS } from "@/lib/prompt-limits";
 import { useRouter } from "next/navigation";
 import ProfileModal, { Avatar, type Profile } from "@/components/ProfileModal";
 import { saveAs } from "file-saver";
@@ -16,7 +17,8 @@ import { useBilling } from "./editor/useBilling";
 import PricingModal from "./editor/PricingModal";
 import HostingDialog from "./editor/HostingDialog";
 import HistoryList from "./editor/HistoryList";
-import AgentPipeline from "./editor/AgentPipeline";
+import IdeaComposer from "./editor/IdeaComposer";
+import AgentTabs from "./editor/AgentTabs";
 import ProfileMenu from "./editor/ProfileMenu";
 import { buildProjectZip, fetchDocuments } from "./editor/exportZip";
 import { withDocuments } from "@/lib/docs/merge";
@@ -44,7 +46,7 @@ import DeployDialog from "@/components/DeployDialog";
 import ThemeToggle from "@/components/ThemeToggle";
 import { toPayload, type Attached } from "@/lib/attachments-client";
 import BuildQuestions, { type BuildQuestion } from "@/components/BuildQuestions";
-import type { BuildKind } from "@/lib/app-mode";
+import { isAppFrontend, type BuildKind } from "@/lib/app-mode";
 import {
   FileText,
   Menu,
@@ -69,7 +71,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 
-import { AGENTS, LOCKED_TEXT, readJson, type HistoryItem } from "./editor/agents";
+import { AGENTS, agentsFor, LOCKED_TEXT, readJson, type HistoryItem } from "./editor/agents";
 
 export default function EditorClient({
   userName = "Developer",
@@ -95,8 +97,6 @@ export default function EditorClient({
   const [showPricingModal, setShowPricingModal] = useState(false);
   const [showGithub, setShowGithub] = useState(false);
   const [showDeploy, setShowDeploy] = useState(false);
-  // Agent list in the sidebar: open/close, remembered across refreshes
-  const [pipelineOpen, setPipelineOpen, pipelinePrefLoaded] = usePersistentToggle("buildcore:pipelineOpen");
   // "Describe the Website Idea" box: grows taller as the text gets longer
   const promptRef = useRef<HTMLTextAreaElement>(null);
   // Profile pop-up menu (opens above the profile logo at the bottom of the sidebar)
@@ -127,9 +127,6 @@ export default function EditorClient({
   };
 
   const [activeTab, setActiveTab] = useState<"editor" | "preview">("editor");
-  // Focus layout: typing the idea widens the idea panel (the main area shrinks); looking at the
-  // Live Preview narrows the idea panel (the main area grows). Desktop only.
-  const [writing, setWriting] = useState(false);
   // Full-screen Live Preview: the browser's real full screen where it works, a page-covering overlay otherwise.
   const previewRef = useRef<HTMLDivElement>(null);
   const [previewFull, setPreviewFull] = useState(false);
@@ -166,22 +163,10 @@ export default function EditorClient({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [previewFull]);
-  const panelMode: "write" | "preview" | "normal" = writing ? "write" : activeTab === "preview" ? "preview" : "normal";
   useEffect(() => {
-    if (activeTab === "preview") setWriting(false); // a finished build / tab switch shows the preview
-    else if (previewFull) exitPreviewFull();
+    if (activeTab !== "preview" && previewFull) exitPreviewFull();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
-  useEffect(() => {
-    // clicks inside the preview iframe do not bubble to the page; the window loses focus to the iframe instead
-    const onBlur = () => {
-      setTimeout(() => {
-        if (document.activeElement?.tagName === "IFRAME") setWriting(false);
-      }, 0);
-    };
-    window.addEventListener("blur", onBlur);
-    return () => window.removeEventListener("blur", onBlur);
-  }, []);
   const [activeAgentIndex, setActiveAgentIndex] = useState<number>(0);
   const [flowMode, setFlowMode] = useState<"diagram" | "text">("diagram"); // pseudocode & flowchart view
 
@@ -401,7 +386,7 @@ export default function EditorClient({
       if (!res.ok || typeof data?.prompt !== "string") {
         throw new Error(data?.error || "Could not enhance the prompt. Please try again.");
       }
-      setPrompt(data.prompt.slice(0, 1000));
+      setPrompt(data.prompt.slice(0, IDEA_MAX_CHARS));
     } catch (err: any) {
       alert(err.message || "Could not enhance the prompt.");
     } finally {
@@ -457,7 +442,17 @@ export default function EditorClient({
     }
   };
 
-  const currentAgent = AGENTS[activeAgentIndex];
+  // Website or App (lib/app-mode.ts). The home page's "Build an app" opens the builder with ?kind=app.
+  const [buildKind, setBuildKind] = useState<BuildKind>(initialKind);
+  const buildCost = buildCostFor(buildKind, false);
+  const advancedCost = buildCostFor(buildKind, true);
+  // The screen: "start" = only the centred chat box; "building" = only the live progress; "result" = the code editor and the
+  // Live Preview of the finished build (New Chat goes back to "start").
+  const view: "start" | "building" | "result" = isBuilding ? "building" : currentHistoryId ? "result" : "start";
+  // An App build has its own agents (tabs, customize box, progress panel); an opened build is an app when it has the tab bar.
+  const projectKind: BuildKind = currentHistoryId && !isBuilding ? (isAppFrontend(buffers.frontend) ? "app" : "website") : buildKind;
+  const agents = agentsFor(projectKind);
+  const currentAgent = agents[activeAgentIndex];
   const isCurrentAgentLocked = tier === "FREE" && !currentAgent.freeAccessible;
 
 
@@ -486,17 +481,13 @@ export default function EditorClient({
     if (!el) return;
     el.style.height = "auto"; // shrink first so deleting text makes the box smaller again
     el.style.height = `${el.scrollHeight}px`;
-  }, [prompt, panelMode]);
+  }, [prompt, view]);
 
   // Full App Build Handler (Enforces Token Deduction & Free Plan Visibility)
   // Step 1: ask 3 questions about the idea (free), then build with the answers.
   const [buildQuestions, setBuildQuestions] = useState<BuildQuestion[] | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   const [advancedMode, setAdvancedMode] = useState(false); // advanced build: open website questions, ADVANCED_BUILD_COST tokens
-  // Website or App (lib/app-mode.ts). The home page's "Build an app" opens the builder with ?kind=app.
-  const [buildKind, setBuildKind] = useState<BuildKind>(initialKind);
-  const buildCost = buildCostFor(buildKind, false);
-  const advancedCost = buildCostFor(buildKind, true);
   const appNeedsPlan = buildKind === "app" && tier === "FREE";
 
   const handleBuildApp = async (advanced = false) => {
@@ -965,21 +956,11 @@ export default function EditorClient({
               />
             )}
           </nav>
-
-          {/* MULTI-AGENT PIPELINE (hides/shrinks with the sidebar) */}
-          <AgentPipeline
-            sidebarOpen={sidebarOpen}
-            open={pipelineOpen}
-            onToggle={() => setPipelineOpen(!pipelineOpen)}
-            ready={pipelinePrefLoaded}
-            tier={tier}
-            activeIndex={activeAgentIndex}
-            onSelect={setActiveAgentIndex}
-          />
         </div>
 
-        {/* Bottom: profile logo + nickname, with a Domain & Hosting button beside it */}
-        <div className="px-3 py-2.5 shrink-0">
+        {/* Bottom: profile logo + nickname, with a Domain & Hosting button beside it (on a phone only while the menu is open:
+            the closed bar is one row high and must show the menu button) */}
+        <div className={`px-3 py-2.5 shrink-0 ${sidebarOpen ? "" : "hidden lg:block"}`}>
           <div
             className={`flex ${
               sidebarOpen ? "items-center justify-between gap-2" : "flex-col items-center gap-2"
@@ -1038,148 +1019,63 @@ export default function EditorClient({
         </div>
       </aside>
 
-      {/* 2. SECOND COLUMN: PROMPT BOX + BUILD BUTTON + AGENT 1-5 STACK */}
-      <section
-        className={`w-full ${
-          panelMode === "write" ? "lg:w-[30rem]" : panelMode === "preview" ? "lg:w-64" : "lg:w-80"
-        } lg:transition-[width] lg:duration-300 bg-panel border-b lg:border-b-0 lg:border-r border-slate-800/80 flex flex-col justify-between p-4 shrink-0 lg:overflow-y-auto`}
-      >
-        <div className="space-y-4">
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight text-white">
-              Build_Core Studio
-            </h2>
-            <p className="text-[11px] text-slate-400">
-              5-Agent Autonomous Architecture
-            </p>
-          </div>
-
-          <div className="bg-raised border border-slate-800 rounded-2xl p-3.5 shadow-inner">
-            {/* What to build: a website or a mobile app (lib/app-mode.ts) */}
-            <div role="radiogroup" aria-label="What to build" className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-canvas p-1">
-              {(
-                [
-                  ["website", "Website", Globe],
-                  ["app", "App", Smartphone],
-                ] as const
-              ).map(([kind, label, Icon]) => (
-                <button
-                  key={kind}
-                  type="button"
-                  role="radio"
-                  aria-checked={buildKind === kind}
-                  disabled={isGenerating || isAsking}
-                  onClick={() => setBuildKind(kind)}
-                  className={`h-9 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-50 ${
-                    buildKind === kind ? "bg-wine-500 text-onwine" : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" aria-hidden="true" /> {label}
-                </button>
-              ))}
-            </div>
-            {appNeedsPlan && (
-              <p className="mb-2 text-[11px] leading-snug text-slate-400">
-                Apps are part of the paid plans (from {STANDARD_PRICE_LABEL}). Your free tokens can build a website.
-              </p>
-            )}
-            <div className="flex items-center justify-between mb-2">
-              <label htmlFor="idea-input" className="text-xs font-bold text-brand-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> {buildKind === "app" ? "Describe the App Idea" : "Describe the Website Idea"}
-              </label>
-              <span className="text-[10px] text-slate-500">
-                {prompt.length}/1000
-              </span>
-            </div>
-            <textarea
-              id="idea-input"
-              ref={promptRef}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onFocus={() => setWriting(true)}
-              rows={panelMode === "preview" ? 2 : 4}
-              maxLength={1000}
-              placeholder={
-                buildKind === "app"
-                  ? "e.g. A food ordering app for my café: menu, cart, my orders and a profile..."
-                  : "e.g. A task manager with PostgreSQL database, user auth, and analytics..."
-              }
-              className={`select-text w-full bg-canvas border border-slate-800/90 rounded-xl p-3 text-base sm:text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-brand-500 resize-none overflow-y-auto ${
-                panelMode === "preview" ? "lg:max-h-24" : "max-h-[60vh]"
-              } ${panelMode === "write" ? "lg:min-h-[12rem]" : ""}`}
+      {/* 2. FIRST SCREEN: only the centred chat box */}
+      {view === "start" && (
+        <main className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col bg-canvas lg:overflow-hidden">
+          <header className="h-16 px-3 sm:px-6 flex items-center justify-end border-b border-slate-800/80 bg-panel/60 backdrop-blur">
+            <ThemeToggle />
+          </header>
+          <div className="flex-1 min-h-0 overflow-y-auto flex items-center">
+            <IdeaComposer
+              buildKind={buildKind}
+              onKind={setBuildKind}
+              prompt={prompt}
+              onPrompt={setPrompt}
+              promptRef={promptRef}
+              maxChars={IDEA_MAX_CHARS}
+              busy={isGenerating || isAsking}
+              isAsking={isAsking}
+              isGenerating={isGenerating}
+              isEnhancing={isEnhancing}
+              billingReady={billingReady}
+              appNeedsPlan={appNeedsPlan}
+              tokenBalance={tokenBalance}
+              buildCost={buildCost}
+              advancedCost={advancedCost}
+              onBuild={(advanced) => void handleBuildApp(advanced)}
+              onEnhance={() => void handleEnhancePrompt()}
+              onVoice={() => {
+                setVoiceMode("build");
+                setShowVoice(true);
+              }}
             />
-
-            <div className={`mt-3 flex items-stretch gap-2 ${panelMode === "preview" ? "lg:flex-wrap" : ""}`}>
-              <button
-                onClick={() => handleBuildApp(false)}
-                disabled={isGenerating || isAsking || !billingReady}
-                className={`${panelMode === "preview" ? "lg:basis-full" : ""} flex-1 min-w-0 h-10 whitespace-nowrap rounded-lg font-semibold text-xs text-brand-950 bg-brand-400 hover:bg-brand-500 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-50`}
-              >
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                {!billingReady
-                  ? "Loading..."
-                  : isAsking
-                  ? "Preparing questions..."
-                  : isGenerating
-                  ? "Orchestrating Agents..."
-                  : appNeedsPlan
-                  ? "Upgrade to Build Apps"
-                  : tokenBalance >= buildCost
-                  ? `Build ${buildKind === "app" ? "App" : "Website"} (${buildCost} Tokens)`
-                  : `Top Up Tokens (${TOKEN_PRICE_LABEL})`}
-              </button>
-
-              {/* Enhance prompt: the AI rewrites the idea into a fuller one (free) */}
-              <button
-                type="button"
-                onClick={handleEnhancePrompt}
-                disabled={!prompt.trim() || isEnhancing || isGenerating || isAsking}
-                title="Enhance prompt with AI (free)"
-                aria-label="Enhance prompt with AI"
-                className="shrink-0 w-9 h-10 rounded-lg bg-raised hover:bg-hover border border-white/10 text-brand-300 transition active:scale-95 flex items-center justify-center disabled:opacity-40"
-              >
-                <Wand2 className={`w-4 h-4 ${isEnhancing ? "animate-pulse" : ""}`} strokeWidth={1.75} />
-              </button>
-
-              {/* Talk to build: icon-only mic button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setVoiceMode("build");
-                  setShowVoice(true);
-                }}
-                title={`Talk to build · ${VOICE_PRICE_LABEL} (${VOICE_TOKEN_LABEL})`}
-                aria-label={`Talk to build · ${VOICE_PRICE_LABEL} (${VOICE_TOKEN_LABEL})`}
-                className="shrink-0 w-9 h-10 rounded-lg bg-raised hover:bg-hover border border-white/10 text-white transition active:scale-95 flex items-center justify-center"
-              >
-                <Mic className="w-4 h-4" strokeWidth={1.75} />
-              </button>
-            </div>
-
-            {/* Advanced build: its own row (open website questions: pages, admin/user roles, data, rules) */}
-            <button
-              onClick={() => handleBuildApp(true)}
-              disabled={isGenerating || isAsking || !billingReady || !prompt.trim()}
-              title={`Answer 7 detailed questions about pages, admin and user roles, data and rules · ${advancedCost} tokens`}
-              className="mt-2 w-full h-9 rounded-lg text-[11px] font-bold uppercase tracking-wide text-brand-200 bg-gradient-to-r from-brand-500/15 to-brand-400/15 border border-brand-500/40 hover:border-brand-400 hover:from-brand-500/25 hover:to-brand-400/25 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <Sparkles className="w-3.5 h-3.5 shrink-0 text-brand-300" />
-              <span className="truncate">Advanced Build</span>
-              <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-brand-500/25 text-[10px] text-brand-100">{advancedCost} Tokens</span>
-            </button>
           </div>
-        </div>
-      </section>
+        </main>
+      )}
+
+      {/* WHILE A BUILD RUNS: only the live progress (the editor appears when the build is done) */}
+      {view === "building" && (
+        <main className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col bg-canvas lg:overflow-hidden">
+          <header className="h-16 px-3 sm:px-6 flex items-center justify-between gap-3 border-b border-slate-800/80 bg-panel/60 backdrop-blur">
+            <h2 className="min-w-0 truncate text-sm font-semibold text-white">{buildKind === "app" ? "Building your app" : "Building your website"}</h2>
+            <ThemeToggle />
+          </header>
+          <div className="flex-1 min-h-0 p-3 sm:p-6 flex flex-col">
+            <div className="flex-1 min-h-[70vh] lg:min-h-0 rounded-2xl bg-panel border border-slate-800/90 flex flex-col overflow-hidden">
+              <BuildProgress inline free={tier === "FREE"} app={buildKind === "app"} progress={progress} />
+            </div>
+          </div>
+        </main>
+      )}
+
 
       {/* 3. RIGHT MAIN WORKSPACE: TOP TABS + SINGLE AGENT STAGE / UNLOCK + BOTTOM BAR */}
-      <main onPointerDown={() => setWriting(false)} className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col justify-between bg-canvas lg:overflow-hidden">
+      {view === "result" && (
+      <main className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col justify-between bg-canvas lg:overflow-hidden">
         <header className="min-h-16 px-3 sm:px-6 py-2 gap-2 flex-wrap border-b border-slate-800/80 flex items-center justify-between bg-panel/60 backdrop-blur">
           <div className="flex items-center gap-2 bg-canvas p-1 rounded-xl border border-slate-800">
             <button
-              onClick={() => {
-                setWriting(false);
-                setActiveTab("editor");
-              }}
+              onClick={() => setActiveTab("editor")}
               className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition ${
                 activeTab === "editor"
                   ? "bg-hover text-white"
@@ -1191,10 +1087,7 @@ export default function EditorClient({
             </button>
 
             <button
-              onClick={() => {
-                setWriting(false);
-                setActiveTab("preview");
-              }}
+              onClick={() => setActiveTab("preview")}
               className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition ${
                 activeTab === "preview"
                   ? "bg-hover text-white"
@@ -1246,16 +1139,7 @@ export default function EditorClient({
               {activeTab === "preview" ? (
                 <div />
               ) : (
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold uppercase tracking-wider text-white bg-gradient-to-r ${currentAgent.badgeColor} shadow`}
-                  >
-                    {currentAgent.name}
-                  </span>
-                  <h3 className="text-sm font-bold text-white">
-                    {currentAgent.role} {isCurrentAgentLocked ? "(Locked on Free Plan)" : "(Editable)"}
-                  </h3>
-                </div>
+                <AgentTabs agents={agents} activeIndex={activeAgentIndex} onSelect={setActiveAgentIndex} locked={tier === "FREE"} />
               )}
 
               <div className="flex items-center gap-2">
@@ -1293,8 +1177,6 @@ export default function EditorClient({
                 )}
               </div>
             </div>
-
-            {isBuilding && <BuildProgress free={tier === "FREE"} progress={progress} />}
 
             {activeTab === "editor" ? (
               <div className="flex-1 relative flex flex-col min-h-0">
@@ -1377,12 +1259,21 @@ export default function EditorClient({
                 ref={previewRef}
                 className={`bg-canvas relative ${previewFull ? "fixed inset-0 z-[100]" : "flex-1"}`}
               >
-                <iframe
-                  title="Live App Preview"
-                  srcDoc={previewHtml}
-                  sandbox="allow-scripts allow-modals allow-forms"
-                  className="w-full h-full border-0"
-                />
+                {projectKind === "app" && !previewFull ? (
+                  // an App build is shown at phone size (like the check that opens it at 390 x 844)
+                  <div className="absolute inset-0 overflow-auto flex items-center justify-center p-4">
+                    <div data-testid="phone-frame" className="w-[390px] max-w-full h-full max-h-[844px] shrink-0 rounded-[2.25rem] border-[10px] border-slate-800 bg-black shadow-2xl overflow-hidden">
+                      <iframe title="Live App Preview" srcDoc={previewHtml} sandbox="allow-scripts allow-modals allow-forms" className="w-full h-full border-0 bg-white" />
+                    </div>
+                  </div>
+                ) : (
+                  <iframe
+                    title="Live App Preview"
+                    srcDoc={previewHtml}
+                    sandbox="allow-scripts allow-modals allow-forms"
+                    className="w-full h-full border-0"
+                  />
+                )}
                 {previewFull && (
                   <button
                     onClick={exitPreviewFull}
@@ -1474,6 +1365,7 @@ export default function EditorClient({
           </div>
         </footer>
       </main>
+      )}
 
 
       {domainOpen && (
@@ -1520,7 +1412,7 @@ export default function EditorClient({
         mode={voiceMode}
         context={voiceContext}
         onClose={() => setShowVoice(false)}
-        onApply={(text) => setPrompt(text.slice(0, 1000))}
+        onApply={(text) => setPrompt(text.slice(0, IDEA_MAX_CHARS))}
         onApplyEdit={applyVoiceEdit}
         onBalanceChange={(n) => setTokenBalance(n)}
         onNeedTokens={() => {

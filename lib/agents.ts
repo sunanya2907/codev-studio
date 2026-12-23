@@ -31,7 +31,7 @@ import { DESIGN_RULES, type ThemeId } from "@/lib/design";
 import { A11Y_SEO_RULES } from "@/lib/seo";
 import { industryRules, type Industry } from "@/lib/industries";
 import { INDIA_RULES } from "@/lib/india-pack";
-import { APP_RULES_CONTRACT, APP_RULES_FRONTEND } from "@/lib/app-mode";
+import { APP_RULES_BACKEND, APP_RULES_CONTRACT, APP_RULES_DATABASE, APP_RULES_FRONTEND } from "@/lib/app-mode";
 
 /** What a build adds to the agents' instructions: integration blocks, the design theme and the industry template. */
 // india: a website for India (lib/india-pack): INDIA_RULES are part of every agent's rules
@@ -179,7 +179,7 @@ Rules:
 ${COMPLETE_SITE}
 ${BACKEND_PROVIDED}
 ${SECURITY_BACKEND_RULES}
-${FILE_FORMAT}${tracking ? BACKEND_TRACKING_ADDENDUM : ""}${healthcare ? BACKEND_HEALTH_ADDENDUM(tracking) : ""}${industryRules("backend", x.industry ?? null)}${blockRules("backend", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}
+${FILE_FORMAT}${tracking ? BACKEND_TRACKING_ADDENDUM : ""}${healthcare ? BACKEND_HEALTH_ADDENDUM(tracking) : ""}${industryRules("backend", x.industry ?? null)}${blockRules("backend", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}${x.app ? APP_RULES_BACKEND : ""}
 
 SRS:
 ${srs}`;
@@ -192,7 +192,7 @@ Rules:
 - Every model: id String @id @default(cuid()), createdAt DateTime @default(now()), updatedAt DateTime @updatedAt (unless the SRS says otherwise).
 - Proper relations with onDelete behaviour, @@index on foreign keys and common filters, @unique where the SRS requires it, and enums for fixed value sets.
 - Always include User (email unique, passwordHash, name, role enum USER/ADMIN default USER, blockedAt optional), PasswordReset (token unique, userId, expiresAt, usedAt) and SiteSetting (key String @unique, value String @db.Text) even if the SRS data model is short.
-- Return ONLY the schema code, no fences, no explanation.${tracking ? DATABASE_TRACKING_ADDENDUM : ""}${healthcare ? DATABASE_HEALTH_ADDENDUM : ""}${industryRules("database", x.industry ?? null)}${blockRules("database", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}
+- Return ONLY the schema code, no fences, no explanation.${tracking ? DATABASE_TRACKING_ADDENDUM : ""}${healthcare ? DATABASE_HEALTH_ADDENDUM : ""}${industryRules("database", x.industry ?? null)}${blockRules("database", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}${x.app ? APP_RULES_DATABASE : ""}
 
 SRS:
 ${srs}`;
@@ -318,7 +318,7 @@ APP IDEA: ${c.idea || "(not given)"}
 
 ${CUSTOMIZE_COMMON}
 
-${CUSTOMIZE_RULES[agent] || ""}${agent === "frontend" || agent === "backend" || agent === "database" ? industryRules(agent, c.industry ?? null) : ""}${agent === "frontend" ? DESIGN_RULES(c.theme ?? "indigo") + A11Y_SEO_RULES : ""}${agent === "frontend" || agent === "backend" || agent === "database" ? blockRules(agent, c.blocks ?? []) + (c.india ? INDIA_RULES : "") : ""}${c.app && agent === "frontend" ? APP_RULES_FRONTEND : ""}${c.app && agent === "spec" ? APP_RULES_CONTRACT : ""}
+${CUSTOMIZE_RULES[agent] || ""}${agent === "frontend" || agent === "backend" || agent === "database" ? industryRules(agent, c.industry ?? null) : ""}${agent === "frontend" ? DESIGN_RULES(c.theme ?? "indigo") + A11Y_SEO_RULES : ""}${agent === "frontend" || agent === "backend" || agent === "database" ? blockRules(agent, c.blocks ?? []) + (c.india ? INDIA_RULES : "") : ""}${c.app && agent === "frontend" ? APP_RULES_FRONTEND : ""}${c.app && agent === "spec" ? APP_RULES_CONTRACT : ""}${c.app && agent === "backend" ? APP_RULES_BACKEND : ""}${c.app && agent === "database" ? APP_RULES_DATABASE : ""}
 
 ${c.contract ? `CONTRACT (SRS sections 5, 6, 7: the data model, API and pages this app is built from):\n${c.contract}\n\n` : ""}${c.siblings ? `${c.siblings}\n\n` : ""}CURRENT ${agent.toUpperCase()} MODULE:
 ${c.currentCode}

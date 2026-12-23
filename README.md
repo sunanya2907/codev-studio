@@ -544,7 +544,7 @@ Forest green. Graphite, then the button: Luxe light. On a phone the chooser scro
 
 ## Website or App
 
-Users choose what to build: **Website** or **App** (a switch above the idea box in the builder; "Build a website" and "Build an app" on
+Users choose what to build: **Website** or **App** (a switch in the builder's chat box; "Build a website" and "Build an app" on
 the home page open the builder with that choice, also across sign-in, as `/orchestrate?kind=app`).
 
 An App build is the same full-stack project (same agents, same checks, same export and deploy), shaped as a mobile app
@@ -566,9 +566,58 @@ An App build is the same full-stack project (same agents, same checks, same expo
 Old queued jobs without a kind are websites. Tests: `tests/app-mode.test.ts`; the real-build smoke test compiles an App build's tab bar
 (with every icon it may use) and checks it is on the page.
 
+### The App build's own agents
+
+An App build runs the same steps, but each agent works to app rules, and the builder shows them by their app names: **App Spec**,
+**App Screens**, **App API**, **App Data** and **Mobile QA & Security** (the chat box lists them when App is chosen, and they are the
+agent tabs and the rows of the progress panel of an App build).
+
+- **App API** (`APP_RULES_BACKEND` in `lib/app-mode.ts`): every answer is JSON, a signed-out request gets 401 JSON (never a redirect),
+  a create is safe against a double tap (the same record of the same user within 10 seconds is returned instead of a duplicate),
+  lists are newest first and at most 50 items, and a user's data is sent with `Cache-Control: no-store`.
+- **App Data** (`APP_RULES_DATABASE`): an `@@index([userId, createdAt])` on every model that belongs to a user. Neither rule adds a
+  field or changes the contract's shapes, so the screens, the API and the schema that are written side by side still match. Both
+  rules also apply when an App build's API or database is customized.
+- **Phone checks in the code** (`lib/build/app-checks.ts`, run by the verify loop before any sandbox time, like the accessibility
+  rules, at most `APP_REPAIR_ROUNDS` = 2 rounds): a form field with text under 16px (iPhone zooms in), `h-screen` / `100vh` (use
+  `min-h-dvh`), a button or link that only appears on hover, a fixed width over 430px outside a scroll box. The Fixer repairs them;
+  the files it may not change are not checked. Websites are never held up by these checks.
+- **Browser check at phone size** (`sandbox/browser.mjs`): an App build is opened at 390 x 844 with touch (a website stays at
+  1100 x 760), and a screen wider than the phone is reported (`phone-width`, medium: a warning, it does not fail the build).
+  Your local worker uses this at once; the Cloud Run sandbox gets it when its image is rebuilt and deployed.
+- The builder shows an App build's Live Preview in a phone frame (390px wide).
+
+Manual checklist (App agents): choose App: the heading becomes "What app do you want to build?" and the five app agents are listed;
+build an app: the progress panel says App Spec, App Screens, App API, App Data, "Checking your app"; the worker log shows a
+`phone` pre-check round only when the code had a phone problem; the result opens with app agent tabs and the preview in a phone
+frame; a website build shows none of this.
+
 Manual checklist: as a Free user choose App (the note and "Upgrade to Build Apps" appear, nothing is charged); as a paid user build
 an app (the button says 6 tokens); open the result on a phone: bottom tabs, the active tab highlighted, no tabs on /login and /admin,
 the install card sits above the tabs; customize "add a favourites page" and see a new tab.
+
+## The builder's screens
+
+The builder (`/orchestrate`) shows one thing at a time:
+
+1. **Start**: only a centred chat box (`app/orchestrate/editor/IdeaComposer.tsx`): Website / App, the idea, Enhance, Talk to build,
+   Build and Advanced Build. Nothing else until a build starts.
+2. **Building**: only the live progress (`components/BuildProgress.tsx`, full size). The editor, the code and Export ZIP are hidden
+   until the build is done, so nothing half-built can be copied or downloaded.
+3. **Result**: the Code Editor and Live Preview tabs, with the agents as tabs above the code (`AgentTabs.tsx`). New Chat goes back
+   to Start; opening a build from History goes to Result.
+
+The "Multi-Agent Pipeline" list in the sidebar was removed (the agent tabs replace it).
+
+**No visible prompt limit.** The idea box has no counter and no `maxLength`. A hidden cap, `IDEA_MAX_CHARS` = 10,000 characters in
+`lib/prompt-limits.ts`, only stops a pasted book (every character is paid AI input on every agent). The server uses the same file:
+`/api/clarify` and `/api/enhance` accept up to 10,000, `/api/orchestrate` up to 12,000 (idea + answers) and 16,000 for an advanced
+build, and Enhance may write up to 4,000. No new env variables.
+
+Tests: `tests/builder-ui.test.ts` (the three screens, the chat box, the agent tabs, the prompt cap, the App agents, the phone checks;
+its real-browser test runs only with `RUNNER_PLAYWRIGHT` set). Manual checklist: open the builder: only the chat box shows; paste a
+2,500-character idea: all of it stays; build: only the progress shows, then the editor opens by itself; New Chat: back to the chat
+box; on a phone with the menu closed, the menu button shows at the top.
 
 ## Every website is also an app
 
@@ -723,8 +772,8 @@ No new settings. After pulling this, run `npx prisma db push` once (new table `R
 
 - The editor page (`app/orchestrate/EditorClient.tsx`, was 2,316 lines) keeps the state and the build/customize flow. Its
   parts are in `app/orchestrate/editor/`: `agents.ts` (agent tabs), `useBilling.ts` (plan, tokens, checkout),
-  `usePersistentToggle.ts` (remembered open/closed panels), `PricingModal`, `HostingDialog`, `HistoryList`, `AgentPipeline`,
-  `ProfileMenu` and `exportZip.ts` (the ZIP download). Add new parts there: a test keeps `EditorClient.tsx` under 1,600 lines.
+  `usePersistentToggle.ts` (remembered open/closed panels), `PricingModal`, `HostingDialog`, `HistoryList`, `IdeaComposer` (the
+  first screen's chat box), `AgentTabs` (the agent tabs above the code), `ProfileMenu` and `exportZip.ts` (the ZIP download). Add new parts there: a test keeps `EditorClient.tsx` under 1,600 lines.
 - Removed: the old `stripe/` copies of the Stripe routes (the real ones are `app/api/stripe/*`), and the `build:secure`
   obfuscation step with its `javascript-obfuscator` package. The studio's security comes from server-side checks, not from
   hiding the browser code.

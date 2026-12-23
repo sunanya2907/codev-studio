@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { IDEA_MAX_CHARS } from "@/lib/prompt-limits";
 import { reportError } from "@/lib/debug-agent";
 import { readJsonBody } from "@/lib/body-limit";
 import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -9,7 +10,7 @@ import { consentMissing } from "@/lib/consent-guard";
 
 export const maxDuration = 60;
 
-const MAX_PROMPT = 1000;
+const MAX_PROMPT = IDEA_MAX_CHARS; // lib/prompt-limits.ts
 
 export type ClarifyQuestion = { id: string; question: string; options: string[] };
 
