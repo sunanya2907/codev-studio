@@ -39,8 +39,9 @@ export function telUrl(phone: unknown): string {
   return d ? "tel:+" + d : "";
 }
 
-/** Google Maps directions to the business (coordinates when valid, else the address); "" when neither is set. */
-export function directionsLink(o: { address?: unknown; lat?: unknown; lng?: unknown }): string {
+/** Google Maps directions to the business (coordinates when valid, else the address); "" when neither is set. An address alone works too. */
+export function directionsLink(where: { address?: unknown; lat?: unknown; lng?: unknown } | string | null | undefined): string {
+  const o = typeof where === "string" ? { address: where } : where ?? {};
   const lat = Number(o.lat);
   const lng = Number(o.lng);
   const hasCoords = o.lat !== "" && o.lng !== "" && o.lat != null && o.lng != null && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);

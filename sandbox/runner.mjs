@@ -35,7 +35,14 @@ const arg = (name) => {
   return i > -1 ? process.argv[i + 1] : undefined;
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const tail = (s, n = OUTPUT_CAP) => (s.length > n ? "...(cut)...\n" + s.slice(-n) : s);
+// the kept end starts at a whole line: a line cut in half ("age.tsx(211,5): error ..." of "app/account/privacy/page.tsx") would be
+// read as an error in a file that does not exist, and the Fixer would write that file
+export const tail = (s, n = OUTPUT_CAP) => {
+  if (s.length <= n) return s;
+  const end = s.slice(-n);
+  const nl = end.indexOf("\n");
+  return "...(cut)...\n" + (nl >= 0 && nl < end.length - 1 ? end.slice(nl + 1) : end);
+};
 
 // ---------------------------------------------------------------- process helpers
 function killTree(child) {

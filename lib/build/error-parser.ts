@@ -44,7 +44,12 @@ const err = (step: string, message: string, extra: Partial<BuildError> = {}): Bu
 /** Lines that only describe the sandbox itself (a stand-in database engine during tests) and say nothing about the project. */
 const NOISE = /PrismaClientInitializationError|Unable to require\(|Prisma engines do not seem|pris\.ly\/d\/system-requirements|file too short|clientVersion:|errorCode: undefined|No build cache found/;
 
-function parseTsc(step: StepResult): BuildError[] {
+/**
+ * tsc errors. An error in a "file" that is only the end of a real file's path is dropped: it is a line cut in half where the output
+ * was shortened ("age.tsx" of "app/account/privacy/page.tsx"), and the Fixer would write that made-up file.
+ */
+function parseTsc(step: StepResult, files: string[] = []): BuildError[] {
+  const known = new Set(files);
   const out: BuildError[] = [];
   const lines = clean(step.output).split("\n");
   for (let i = 0; i < lines.length; i++) {
@@ -53,7 +58,9 @@ function parseTsc(step: StepResult): BuildError[] {
     let message = m[5];
     // tsc continues long messages on indented lines
     while (i + 1 < lines.length && /^\s{2,}\S/.test(lines[i + 1])) message += " " + lines[++i].trim();
-    out.push(err("typecheck", message, { file: m[1].replace(/^\.\//, ""), line: Number(m[2]), column: Number(m[3]), code: m[4] }));
+    const file = m[1].replace(/^\.\//, "");
+    if (!known.has(file) && files.some((f) => f.length > file.length && f.endsWith(file))) continue; // the end of a cut line
+    out.push(err("typecheck", message, { file, line: Number(m[2]), column: Number(m[3]), code: m[4] }));
   }
   return out;
 }
@@ -178,7 +185,7 @@ export function parseStepErrors(step: StepResult, files: string[] = []): BuildEr
     case "runner":
       return [err(step.name, clean(step.output).trim().slice(-500) || "The dependencies could not be installed.", { fixable: false })];
     case "typecheck":
-      return parseTsc(step);
+      return parseTsc(step, files);
     case "build":
       return parseNextBuild(step, files);
     case "prisma-validate":
