@@ -1,5 +1,5 @@
 // npm run early-check:prepare: installs, once per machine, the packages a generated site uses at their exact pinned versions
-// (lib/scaffold.ts) into the early check's package cache (EARLY_CHECK_DIR, default ~/.build-core/early-check, about 300 MB), then
+// (lib/scaffold.ts) into the early check's package cache (EARLY_CHECK_DIR, default ~/.build-core/early-check, about 550 MB), then
 // proves the check works on a tiny project. After that the worker type-checks every new build in seconds before the full sandbox
 // check (lib/build/early-check.ts). Run it again when the pinned versions change: the worker's log says so ("EARLY CHECK OFF: ...").
 //

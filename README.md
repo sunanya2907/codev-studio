@@ -122,7 +122,7 @@ seconds and one small request instead of a sandbox round of several minutes, so 
 agents themselves are unchanged: the check runs once they are all done.)
 
 - **Set it up once per machine:** `npm run early-check:prepare` installs the generated sites' packages (`PINNED_VERSIONS`, about
-  300 MB) into the package cache and checks a test project with one deliberate error. Run it again when the pinned versions change,
+  550 MB) into the package cache and checks a test project with one deliberate error. Run it again when the pinned versions change,
   and restart `npm run worker` afterwards. Without the cache the worker logs `EARLY CHECK OFF: <why>` and the sandbox's first round
   does the type check, as before.
 - **It never breaks a build.** No cache, a crash, a timeout, an unusual schema, the AI being unavailable or less than 12 minutes left:
