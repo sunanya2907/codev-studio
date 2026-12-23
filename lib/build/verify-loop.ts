@@ -225,7 +225,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
       // the round before did not help: try another way (rewrite the failing files cleanly instead of patching them again)
       const rewrite = noProgress >= 1;
       if (rewrite) log.log("FIXER STRATEGY", JSON.stringify({ round, strategy: "rewrite", reason: "the last repair round did not reduce the errors" }));
-      const fix = await requestFix(deps.callAI, parts, { spec: input.spec, errors: fixable, files: project.files, attempt: round, rejected, ...(rewrite ? { rewrite: true } : {}) }, input.appName);
+      const fix = await requestFix(deps.callAI, parts, { spec: input.spec, errors: fixable, allErrors: found.filter((e) => e.fixable), files: project.files, attempt: round, rejected, ...(rewrite ? { rewrite: true } : {}) }, input.appName);
       rejected = fix.rejected;
       record.fixed = fix.applied;
       log.log("FIXER", JSON.stringify({ round, errors: found.length, sent: errors.length, before: rounds[round - 1]?.errors ?? null, applied: fix.applied, rejected: fix.rejected.length }));

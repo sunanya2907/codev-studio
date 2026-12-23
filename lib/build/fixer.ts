@@ -14,6 +14,7 @@ import type { CallAI } from "@/lib/build/ai-call";
 import { askWithCutInfo, dropCutFile, withoutFiles } from "@/lib/build/truncation";
 import { parseFiles } from "@/lib/files";
 import type { BuildError } from "@/lib/build/verify-types";
+import { stripUnknownPlatformProps } from "@/lib/build/platform-props";
 
 const CONTEXT_BUDGET = 140_000; // characters of file content shown to the model
 const SCHEMA_PATH = "prisma/schema.prisma";
@@ -31,6 +32,8 @@ export type FixerInput = {
   focus?: string[];
   /** The last repair round did not reduce the errors: rewrite the failing files cleanly instead of patching them again. */
   rewrite?: boolean;
+  /** Every error of the check (errors is capped for the AI): the repairs done in code take all of them at once. */
+  allErrors?: BuildError[];
 };
 
 /** Files one Fixer request may change. */
@@ -227,7 +230,38 @@ async function askFixer(callAI: CallAI, input: FixerInput, log: Pick<Console, "l
  * one after another (later requests see the repaired file), then the other groups at the same time. A file changed by an earlier
  * request of the same round is not overwritten by a later one. Throws only when the AI itself is unavailable.
  */
-export async function requestFix(callAI: CallAI, parts: Parts, input: FixerInput, appName?: string, log: Pick<Console, "log"> = console): Promise<FixResult & { answerChars: number }> {
+export async function requestFix(callAI: CallAI, parts0: Parts, input0: FixerInput, appName?: string, log: Pick<Console, "log"> = console): Promise<FixResult & { answerChars: number }> {
+  // first the repairs that need no AI (lib/build/platform-props.ts): a prop a platform component does not have is left out
+  const auto = autoRepair(parts0, input0, appName, log);
+  if (auto && !auto.input.errors.length) return { parts: auto.parts, applied: auto.applied, rejected: [], answerChars: 0 };
+  const parts = auto?.parts ?? parts0;
+  const input = auto?.input ?? input0;
+  const withAuto = (r: FixResult & { answerChars: number }) => (auto ? { ...r, parts: r.applied.length ? r.parts : parts, applied: [...new Set([...auto.applied, ...r.applied])] } : r);
+  return withAuto(await requestFixAI(callAI, parts, input, appName, log));
+}
+
+/** The repairs done in code. null = nothing to do. */
+function autoRepair(parts: Parts, input: FixerInput, appName: string | undefined, log: Pick<Console, "log">): { parts: Parts; input: FixerInput; applied: string[] } | null {
+  let res: ReturnType<typeof stripUnknownPlatformProps>;
+  try {
+    res = stripUnknownPlatformProps(input.files, input.allErrors ?? input.errors, fixerProtectedPaths(appName, input.files));
+  } catch (e) {
+    log.log("AUTO FIX FAILED", (e as Error).message);
+    return null;
+  }
+  if (!res.changed.size) return null;
+  const r = applyFixes(parts, [...res.changed].map(([path, content]) => `=== FILE: ${path} ===\n${content}\n`).join("\n"), appName);
+  if (!r.applied.length) return null;
+  const settled = new Set([...res.settled].filter((e) => !!e.file && r.applied.includes(e.file)));
+  log.log("AUTO FIX", JSON.stringify({ round: input.attempt, settled: settled.size, files: r.applied, props: res.fixes.slice(0, 12).map((f) => `${f.file}:${f.line} <${f.tag}> ${f.props.join(",")}`) }));
+  const files = input.files.map((f) => (res.changed.has(f.path) && r.applied.includes(f.path) ? { path: f.path, content: res.changed.get(f.path)! } : f));
+  const { allErrors: _all, ...rest } = input; // eslint-disable-line @typescript-eslint/no-unused-vars
+  // the AI gets as many errors as before: the ones the code could not settle, refilled from the rest of the check
+  const errors = (input.allErrors ?? input.errors).filter((e) => !settled.has(e)).slice(0, input.errors.length);
+  return { parts: r.parts, input: { ...rest, files, errors }, applied: r.applied };
+}
+
+async function requestFixAI(callAI: CallAI, parts: Parts, input: FixerInput, appName?: string, log: Pick<Console, "log"> = console): Promise<FixResult & { answerChars: number }> {
   const groups = planFixes(input.files, input.errors);
   if (groups.length <= 1) {
     // one small request (or nothing to plan): the plain way
