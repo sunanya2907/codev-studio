@@ -4,7 +4,7 @@
 // behave the same way in SQL, including many workers claiming at the same moment.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { createQueue } from "@/lib/build/queue";
+import { answersKey, createQueue, notifyKey } from "@/lib/build/queue";
 import { prismaQueueStore } from "@/lib/build/queue-store";
 
 // Safety: this test deletes queued jobs, so it only runs against a database on this machine (CI service containers included).
@@ -20,7 +20,7 @@ describe.skipIf(!enabled)("prisma queue store (real database)", () => {
   });
   afterAll(async () => {
     const jobs = await db.buildJob.findMany({ where: { historyId: { startsWith: tag } }, select: { id: true } });
-    await db.buildEvent.deleteMany({ where: { jobId: { in: jobs.map((j) => j.id) } } });
+    await db.buildEvent.deleteMany({ where: { jobId: { in: jobs.flatMap((j) => [j.id, answersKey(j.id), notifyKey(j.id)]) } } });
     await db.buildJob.deleteMany({ where: { historyId: { startsWith: tag } } });
     await db.workerNode.deleteMany({ where: { id: { startsWith: tag } } });
     await db.$disconnect();
@@ -72,6 +72,26 @@ describe.skipIf(!enabled)("prisma queue store (real database)", () => {
     expect((p.events[0] as { note?: string }).note).toHaveLength(200_000);
     expect(await queue.poll("someone-else", job.id, 0)).toBeNull();
     expect(await prismaQueueStore.maxSeq(job.id)).toBe(3);
+  });
+
+  it("build questions: two answers at the same moment, only one counts; the default never overwrites it", async () => {
+    await queue.enqueue({ userId: "u", historyId: mine(40), payload: { prompt: "x", tier: "STANDARD" } });
+    const job = (await queue.claimNext(`${tag}-asker`))!;
+    const results = await Promise.all(["retry", "stop", "retry", "stop"].map((c) => queue.answer("u", job.id, 1, c)));
+    expect(results.filter((r) => r === "ok")).toHaveLength(1);
+    const first = (await queue.readAnswer(job.id, 1))!;
+    expect(first.by).toBe("you");
+    expect(await queue.decide(job.id, 1, "stop")).toEqual(first);
+    expect(await queue.decide(job.id, 2, "stop")).toEqual({ choice: "stop", by: "timeout" });
+    expect((await queue.poll("u", job.id, 0))!.events).toEqual([]); // answers are not progress events
+  });
+
+  it("'Notify me by email': quick switches all land, the last one counts", async () => {
+    await queue.enqueue({ userId: "u", historyId: mine(41), payload: { prompt: "x", tier: "STANDARD" } });
+    const job = (await queue.claimNext(`${tag}-mailer`))!;
+    for (const on of [true, false, true]) expect(await queue.setNotify("u", job.id, on)).toBe("ok");
+    expect(await queue.notifyWanted(job.id)).toBe(true);
+    expect(await queue.setNotify("someone-else", job.id, false)).toBe("not-found");
   });
 
   it("workers: a seen worker counts as alive", async () => {

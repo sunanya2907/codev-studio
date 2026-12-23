@@ -319,8 +319,19 @@ export const blockIds = (blocks: readonly Block[]): BlockId[] => blocks.map((b) 
  * uses, and payments for every shop (shop-ness comes from lib/quality.ts isCommerceText, passed in because this module must stay free
  * of server-only imports).
  */
+// "pay on delivery, no online payment": the word "payment" must not bring in Razorpay and Stripe. Neither the idea's words nor
+// "it is a shop" nor the shop template add the payments block then (code that already uses it keeps it).
+export const NO_ONLINE_PAYMENT =
+  /\b(no online payments?|without (?:any )?online payments?|no payment gateway|no (?:card|upi) payments?|pay(?:ment)? (?:on|at) (?:delivery|pickup|collection|the (?:shop|store|counter|door))|cash on (?:delivery|pickup|collection)|cod only|offline payments? only)\b/i;
+export const noOnlinePayment = (idea: string): boolean => NO_ONLINE_PAYMENT.test(idea);
+/** For Agent 1 when the person said there is no online payment. */
+export const NO_ONLINE_PAYMENT_RULE = `
+
+PAYMENT: the person said this business takes NO online payment. Orders are placed without paying online: payment on delivery or at pickup, as the idea says (store it as the order's paymentMethod, e.g. "CASH_ON_DELIVERY"); a new order is PENDING and the admin moves it on (for example CONFIRMED, READY, DELIVERED, CANCELLED). Never add a payment gateway, a card or UPI form, a "Pay now" button, a payments API or a PAID step that needs one.`;
+
 export function blocksFor(o: { idea: string; shop?: boolean; code?: string[] }): Block[] {
   const picked = selectBlocks(o.idea, ...(o.code ?? []));
+  if (noOnlinePayment(o.idea) && !selectBlocks("", ...(o.code ?? [])).some((b) => b.id === "payments")) return picked.filter((b) => b.id !== "payments");
   if (o.shop && !picked.some((b) => b.id === "payments")) return BLOCKS.filter((b) => b.id === "payments" || picked.includes(b));
   return picked;
 }

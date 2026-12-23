@@ -172,7 +172,84 @@ export function createQueue(store: QueueStore, opts: QueueOptions = {}) {
     },
 
     getJobByHistory: (historyId: string) => store.getJobByHistory(historyId),
+
+    // ---- questions during a build (lib/build/job-runner.ts asks, the person answers through POST /api/orchestrate/jobs/<id>/answer)
+    // Each question has ONE answer slot: event number <qid> under the key answersKey(jobId) in the same events table (no new
+    // table). The table's unique (jobId, seq) makes the first answer win: the person's, or the worker's default after the wait.
+
+    /** The person answers question `qid` of their own RUNNING job. */
+    async answer(userId: string, jobId: string, qid: number, choice: string): Promise<"ok" | "not-found" | "closed" | "taken"> {
+      const job = await store.getJob(jobId);
+      if (!job || job.userId !== userId) return "not-found";
+      if (job.status !== "RUNNING") return "closed";
+      if (await readSlot(jobId, qid)) return "taken";
+      try {
+        await store.addEvent(answersKey(jobId), qid, JSON.stringify({ choice, by: "you" }));
+        return "ok";
+      } catch {
+        return "taken"; // the unique (jobId, seq): someone (the wait running out) was first
+      }
+    },
+
+    // ---- "Notify me by email" (lib/build-notify.ts): every switch is one more event under notifyKey(jobId); the last one counts ----
+
+    /** The person turns email on or off for their own build (waiting or running). */
+    async setNotify(userId: string, jobId: string, on: boolean): Promise<"ok" | "not-found" | "closed"> {
+      const job = await store.getJob(jobId);
+      if (!job || job.userId !== userId) return "not-found";
+      if (job.status === "DONE" || job.status === "FAILED") return "closed";
+      for (let tries = 0; ; tries++) {
+        try {
+          await store.addEvent(notifyKey(jobId), (await store.maxSeq(notifyKey(jobId))) + 1, JSON.stringify({ on }));
+          return "ok";
+        } catch (e) {
+          if (tries >= 2) throw e; // two switches at the same moment took the same number: try the next one
+        }
+      }
+    },
+
+    /** Did the person ask for email about this build (the last switch)? */
+    async notifyWanted(jobId: string): Promise<boolean> {
+      const last = await store.maxSeq(notifyKey(jobId));
+      if (!last) return false;
+      const row = (await store.eventsAfter(notifyKey(jobId), last - 1, 1))[0];
+      try {
+        return !!row && (JSON.parse(row.data) as { on?: unknown }).on === true;
+      } catch {
+        return false;
+      }
+    },
+
+    /** The answer to question `qid`, or null while there is none. */
+    readAnswer: (jobId: string, qid: number) => readSlot(jobId, qid),
+
+    /** The wait is over: the worker fills the slot with the default. Returns the answer that counts (the person may have been first). */
+    async decide(jobId: string, qid: number, choice: string): Promise<SlotAnswer> {
+      try {
+        await store.addEvent(answersKey(jobId), qid, JSON.stringify({ choice, by: "timeout" }));
+      } catch {
+        /* the person answered at the last second */
+      }
+      return (await readSlot(jobId, qid)) ?? { choice, by: "timeout" };
+    },
   };
+
+  async function readSlot(jobId: string, qid: number): Promise<SlotAnswer | null> {
+    const row = (await store.eventsAfter(answersKey(jobId), qid - 1, 1))[0];
+    if (!row || row.seq !== qid) return null;
+    try {
+      const v = JSON.parse(row.data) as { choice?: unknown; by?: unknown };
+      return typeof v.choice === "string" ? { choice: v.choice, by: v.by === "you" ? "you" : "timeout" } : null;
+    } catch {
+      return null;
+    }
+  }
 }
+
+/** Where the answers of a job's questions are kept (event rows under this key; the progress poll never reads them). */
+export const answersKey = (jobId: string) => `${jobId}:answers`;
+/** Where the person's "Notify me by email" switches for a job are kept (the last one counts). */
+export const notifyKey = (jobId: string) => `${jobId}:notify`;
+export type SlotAnswer = { choice: string; by: "you" | "timeout" };
 
 export type BuildQueue = ReturnType<typeof createQueue>;

@@ -2,14 +2,14 @@
 // A build is only allowed to be delivered when the LAST check passed. Everything else ends as an explicit failure.
 import { AiNotConfiguredError, AiUnavailableError } from "@/lib/ai/types";
 import type { CallAI } from "@/lib/build/ai-call";
-import { describeErrors, parseReport } from "@/lib/build/error-parser";
+import { describeErrors, MAX_ERRORS, parseReportAll } from "@/lib/build/error-parser";
 import { requestFix } from "@/lib/build/fixer";
 import type { Parts } from "@/lib/build/fixes";
 import { journeyMarkdown, journeySummary, type JourneySummary } from "@/lib/build/journeys";
 import { browserMarkdown, browserSummary, cappedShots, type BrowserSummary } from "@/lib/build/browser";
 import { securitySummary, type SecuritySummary } from "@/lib/build/security/gate";
 import { blockingSecrets, scanSecrets, secretsToErrors, type SecretFinding } from "@/lib/build/security/secrets";
-import { SandboxError, type BrowserShot, type BuildError, type RunnerReport, type Sandbox, type StepUpdate, type VerifyReport } from "@/lib/build/verify-types";
+import { SandboxError, type AskUser, type BrowserShot, type BuildError, type RunnerReport, type Sandbox, type StepUpdate, type VerifyReport } from "@/lib/build/verify-types";
 import { assembleProject } from "@/lib/project";
 import { a11yErrors, a11yFindings, auditMarkdown, siteAudit, type SiteAudit } from "@/lib/build/audit";
 import { appErrors, appFindings } from "@/lib/build/app-checks";
@@ -60,6 +60,11 @@ export type VerifyLoopDeps = {
   maxRepairs?: number;
   /** false = browser failures are only reported (BROWSER_ENFORCE=0). */
   browserEnforce?: boolean;
+  /**
+   * Asks the person at a key moment (the repairs are stuck) and waits; the wait does not count against `deadline`. Without it
+   * (tests, version checks) the loop decides by itself as before.
+   */
+  ask?: AskUser;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   log?: Pick<Console, "log" | "error">;
@@ -96,6 +101,9 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
   let lastFiles: GenFile[] | null = null;
   let a11yRounds = 0;
   let phoneRounds = 0;
+  let askedStuck = false; // the person is asked about stuck repairs at most once per build
+  let waited = 0; // ms spent waiting for the person's answer: added to the deadline
+  const deadline = () => deps.deadline + waited;
 
   const finish = (status: VerifyOutcome["status"], message: string): VerifyOutcome => ({
     status,
@@ -114,7 +122,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
   });
 
   for (let round = 0; ; round++) {
-    if (deps.deadline - now() < MIN_TIME_FOR_CHECK_MS) return finish("timeout", "There was not enough time left to check the build again.");
+    if (deadline() - now() < MIN_TIME_FOR_CHECK_MS) return finish("timeout", "There was not enough time left to check the build again.");
 
     const project = assembleProject({ spec: input.spec, qa: "", flow: "", ...parts }, { appName: input.appName });
     const paths = project.files.map((f) => f.path);
@@ -148,21 +156,23 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     let sandboxError: SandboxError | Error | null = null;
     for (let attempt = 0; attempt < 2 && !raw; attempt++) {
       try {
-        raw = await deps.sandbox.verify({ files: project.files, round, deadline: deps.deadline, onStep, ...(deps.browserEnforce === false ? { browserEnforce: false } : {}) });
+        raw = await deps.sandbox.verify({ files: project.files, round, deadline: deadline(), onStep, ...(deps.browserEnforce === false ? { browserEnforce: false } : {}) });
       } catch (e) {
         sandboxError = e as Error;
         log.error("SANDBOX FAILED:", round, attempt, (e as Error).message);
         if (e instanceof SandboxError && !e.transient) break;
-        if (attempt === 0 && deps.deadline - now() > MIN_TIME_FOR_CHECK_MS) await sleep(3000);
+        if (attempt === 0 && deadline() - now() > MIN_TIME_FOR_CHECK_MS) await sleep(3000);
       }
     }
     if (!raw) return finish("infrastructure", `The build sandbox failed: ${sandboxError?.message ?? "unknown problem"}`);
 
-    const errors = leaked.length ? secretsToErrors(leaked) : a11y.length ? a11y : phone.length ? phone : parseReport(raw, paths);
+    // every error, not only the MAX_ERRORS that go to the Fixer: progress is measured with the real number
+    const found = leaked.length ? secretsToErrors(leaked) : a11y.length ? a11y : phone.length ? phone : parseReportAll(raw, paths);
+    const errors = found.slice(0, MAX_ERRORS);
     last = { ...raw, errors };
-    const record: RoundRecord = { round, ok: raw.ok, errors: errors.length, ms: now() - t0, steps: raw.steps.map((s) => ({ name: s.name, status: s.status })), fixed: [] };
+    const record: RoundRecord = { round, ok: raw.ok, errors: found.length, ms: now() - t0, steps: raw.steps.map((s) => ({ name: s.name, status: s.status })), fixed: [] };
     rounds.push(record);
-    deps.emit({ type: "verify", status: raw.ok ? "passed" : "failed", round, errors: errors.length, steps: raw.steps.map((s) => ({ name: s.name, status: s.status, ms: s.ms })), detail: raw.ok ? undefined : describeErrors(errors, 4) });
+    deps.emit({ type: "verify", status: raw.ok ? "passed" : "failed", round, errors: found.length, steps: raw.steps.map((s) => ({ name: s.name, status: s.status, ms: s.ms })), detail: raw.ok ? undefined : describeErrors(errors, 4) });
 
     if (raw.ok) {
       if (raw.degraded && deps.sandbox.requiresDatabase) return finish("infrastructure", "The check ran without a database, so the database steps (schema push, seed) were not proven.");
@@ -171,23 +181,43 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
 
     // ---- progress: did this check get further than the last one? (only real sandbox rounds are compared) ----
     if (!leaked.length && !a11y.length && !phone.length) {
-      const now2 = { passed: raw.steps.filter((x) => x.status === "ok").length, errors: errors.length };
+      const now2 = { passed: raw.steps.filter((x) => x.status === "ok").length, errors: found.length };
       if (prevCheck) noProgress = now2.passed > prevCheck.passed || (now2.passed === prevCheck.passed && now2.errors < prevCheck.errors) ? 0 : noProgress + 1;
       prevCheck = now2;
     }
     if (noProgress >= NO_PROGRESS_LIMIT && errors.some((e) => e.fixable)) {
       const seq = rounds.map((r) => r.errors).join(" -> ");
-      log.log("BUILD STOPPED EARLY", JSON.stringify({ round, errors: errors.length, sequence: seq, reason: `${NO_PROGRESS_LIMIT} repair rounds in a row did not reduce the errors` }));
-      return finish("unfixed", `Stopped early to save cost: ${NO_PROGRESS_LIMIT} repair rounds in a row did not reduce the errors (errors per check: ${seq}).`);
+      // A key moment: ask the person whether one more (different) repair round is worth it, once, and only while there is time
+      // for it. No answer in time = stop (the safe, cheaper choice, as without a question).
+      let why = `${NO_PROGRESS_LIMIT} repair rounds in a row did not reduce the errors`;
+      if (deps.ask && !askedStuck && round < maxRepairs && deadline() - now() >= MIN_TIME_FOR_FIX_MS + MIN_TIME_FOR_CHECK_MS) {
+        askedStuck = true;
+        const a = await deps.ask({
+          question: `The repairs are stuck: ${found.length === 1 ? "1 problem is" : `${found.length} problems are`} still not fixed after ${NO_PROGRESS_LIMIT} tries (${shortProblem(errors)}). Should Agent 5 try once more in a different way, or stop now and return your tokens?`,
+          options: [
+            { id: STUCK_RETRY, label: "Try once more, another way" },
+            { id: STUCK_STOP, label: "Stop and return my tokens" },
+          ],
+          defaultId: STUCK_STOP,
+        });
+        waited += a.waitedMs;
+        log.log("STUCK QUESTION", JSON.stringify({ round, choice: a.choice, by: a.by, waitedMs: a.waitedMs }));
+        if (a.choice === STUCK_RETRY) noProgress = 1; // one more round, written another way (rewrite); no progress again = stop
+        else why = a.by === "you" ? "you chose to stop when the repairs were stuck" : `${why}, and there was no answer to the question within ${Math.round(a.waitedMs / 60_000)} minutes`;
+      }
+      if (noProgress >= NO_PROGRESS_LIMIT) {
+        log.log("BUILD STOPPED EARLY", JSON.stringify({ round, errors: found.length, sequence: seq, reason: why }));
+        return finish("unfixed", `Stopped early to save cost: ${why} (errors per check: ${seq}).`);
+      }
     }
 
     // ---- not the code's fault: asking the AI to change code cannot help ----
     if (!errors.some((e) => e.fixable)) return finish("infrastructure", `The check failed for a reason the code cannot fix: ${describeErrors(errors, 3)}`);
     if (round >= maxRepairs) return finish("unfixed", `The build still fails after ${maxRepairs} repair rounds.`);
-    if (deps.deadline - now() < MIN_TIME_FOR_FIX_MS) return finish("timeout", "There was not enough time left to repair the build.");
+    if (deadline() - now() < MIN_TIME_FOR_FIX_MS) return finish("timeout", "There was not enough time left to repair the build.");
 
     // ---- repair ----
-    deps.emit({ type: "verify", status: "fixing", round, errors: errors.length });
+    deps.emit({ type: "verify", status: "fixing", round, errors: found.length });
     try {
       const fixable = errors.filter((e) => e.fixable);
       // the round before did not help: try another way (rewrite the failing files cleanly instead of patching them again)
@@ -196,7 +226,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
       const fix = await requestFix(deps.callAI, parts, { spec: input.spec, errors: fixable, files: project.files, attempt: round, rejected, ...(rewrite ? { rewrite: true } : {}) }, input.appName);
       rejected = fix.rejected;
       record.fixed = fix.applied;
-      log.log("FIXER", JSON.stringify({ round, errors: errors.length, before: rounds[round - 1]?.errors ?? null, applied: fix.applied, rejected: fix.rejected.length }));
+      log.log("FIXER", JSON.stringify({ round, errors: found.length, sent: errors.length, before: rounds[round - 1]?.errors ?? null, applied: fix.applied, rejected: fix.rejected.length }));
       if (!fix.applied.length) {
         noChangeStreak++;
         if (noChangeStreak >= 2) return finish("unfixed", "The Fixer could not produce a usable change twice in a row.");
@@ -208,6 +238,17 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
       throw e;
     }
   }
+}
+
+/** The answers of the "repairs are stuck" question (a key moment, asked at most once per build). */
+export const STUCK_RETRY = "retry";
+export const STUCK_STOP = "stop";
+/** The first problem in a few words, for the question ("app/cart/page.tsx: Type error ..."). */
+function shortProblem(errors: BuildError[]): string {
+  const e = errors[0];
+  const where = e?.file ? `${e.file}${e.line ? `:${e.line}` : ""}: ` : "";
+  const what = (e?.message ?? "").replace(/\s+/g, " ").trim();
+  return `${where}${what.length > 90 ? `${what.slice(0, 90)}...` : what}${errors.length > 1 ? ", and more" : ""}`;
 }
 
 /** A human-readable report of a failed verification (kept with the draft, shown in the QA report). */

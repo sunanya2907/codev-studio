@@ -22,7 +22,7 @@ import {
   TAB_ICONS,
   withTabBar,
 } from "@/lib/app-mode";
-import { ADVANCED_APP_BUILD_COST, ADVANCED_BUILD_COST, APP_BUILD_COST, BUILD_COST, buildCostFor } from "@/lib/plans";
+import { APP_BUILD_COST, BUILD_COST, buildCostFor } from "@/lib/plans";
 import { assembleProject, fixerProtectedPaths } from "@/lib/project";
 import { contractPrompt, customizePrompt, frontendPrompt, srsPrompt } from "@/lib/agents";
 import { parseFiles, serializeFiles, type GenFile } from "@/lib/files";
@@ -33,12 +33,10 @@ const read = (p: string) => fs.readFileSync(path.join(__dirname, "..", p), "utf8
 const DB = `datasource db {\n  provider = "postgresql"\n  url = env("DATABASE_URL")\n}\n`;
 
 describe("price and plan", () => {
-  it("an App build costs 6 tokens (advanced 8); a website stays 5 (advanced 7)", () => {
-    expect([BUILD_COST, ADVANCED_BUILD_COST, APP_BUILD_COST, ADVANCED_APP_BUILD_COST]).toEqual([5, 7, 6, 8]);
-    expect(buildCostFor("website", false)).toBe(5);
-    expect(buildCostFor("website", true)).toBe(7);
-    expect(buildCostFor("app", false)).toBe(6);
-    expect(buildCostFor("app", true)).toBe(8);
+  it("a website costs 5 tokens and an App build 8; there is no advanced build any more", () => {
+    expect([BUILD_COST, APP_BUILD_COST]).toEqual([5, 8]);
+    expect(buildCostFor("website")).toBe(5);
+    expect(buildCostFor("app")).toBe(8);
   });
 
   it("anything but 'app' is a website (old jobs, junk)", () => {
@@ -55,7 +53,7 @@ describe("price and plan", () => {
     expect(refuse).toBeGreaterThan(0);
     expect(charge).toBeGreaterThan(refuse);
     expect(src).toMatch(/if \(kind === "app" && user\.tier === "FREE"\)/);
-    expect(src).toContain("const buildCost = buildCostFor(kind, advanced);");
+    expect(src).toContain("const buildCost = buildCostFor(kind);");
     expect(src).toMatch(/payload: \{ prompt, tier: user\.tier, cost: buildCost, tokenBalance: balanceAfterReserve, kind \}/);
   });
 });
@@ -151,7 +149,8 @@ describe("agent rules", () => {
   });
 
   it("the build questions and the page-completion step know about apps", () => {
-    expect(read("app/api/clarify/route.ts")).toMatch(/body\.kind === "app" \? APP_QUESTION_NOTE : ""/);
+    // the planning chat (lib/planning.ts) asks about a phone app's screens and tabs for an App build
+    expect(read("app/api/clarify/route.ts")).toContain("planningPrompt(prompt, answers, round, parseBuildKind(body.kind))");
     const complete = read("app/api/orchestrate/complete/route.ts");
     expect(complete).toContain("const app = isAppFrontend(row.frontend);");
     expect(complete).toContain("if (app) frontend = applyAppMode(frontend);");
@@ -190,9 +189,9 @@ describe("the studio", () => {
     const editor = read("app/orchestrate/EditorClient.tsx") + read("app/orchestrate/editor/IdeaComposer.tsx");
     expect(editor).toContain('role="radiogroup" aria-label="What to build"');
     expect(editor).toContain("aria-checked={buildKind === kind}");
-    expect(editor).toContain("body: JSON.stringify({ prompt: finalPrompt, advanced, kind: buildKind })");
-    expect(editor).toContain("const buildCost = buildCostFor(buildKind, false);");
-    expect(editor).toMatch(/if \(appNeedsPlan\) \{\s*setShowPricingModal\(true\)/);
+    expect(editor).toContain("body: JSON.stringify({ prompt: finalPrompt, kind: buildKind })");
+    expect(editor).toContain("const buildCost = buildCostFor(buildKind);");
+    expect(editor).toMatch(/if \(appNeedsPlan \|\| tokenBalance < buildCost\) \{\s*setShowPricingModal\(true\)/);
     expect(read("app/orchestrate/page.tsx")).toContain("initialKind={parseBuildKind((await searchParams).kind)}");
   });
 

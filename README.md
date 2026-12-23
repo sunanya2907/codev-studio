@@ -99,7 +99,10 @@ browser runs these itself after the build is saved). Each stage shows Waiting, W
   file, at most 3 files and 4 requests per repair round (the rest waits for the next round). A later request never overwrites a file
   an earlier request of the same round fixed. Worker log: `FIXER PLAN`, `FIXER SKIPPED`.
 - **Stop early to save money** (`NO_PROGRESS_LIMIT` in `lib/build/verify-loop.ts`). Progress = the check got further (more steps
-  passed) or found fewer errors. After one repair round without progress the Fixer tries another way (it rewrites the failing files
+  passed) or found fewer errors. "Fewer errors" counts EVERY error of the check (`parseReportAll` in `lib/build/error-parser.ts`),
+  not only the 25 (`MAX_ERRORS`) that go to the Fixer: with the cut list, 60 -> 40 -> 30 type errors read "25 -> 25 -> 25" and a
+  build whose repairs were working was stopped (the Sunrise Bakery build of 23 December). The log line `FIXER` shows `errors` (all)
+  and `sent` (to the Fixer). When the repairs really are stuck, the build first asks the person (see "The agents ask you"). After one repair round without progress the Fixer tries another way (it rewrites the failing files
   cleanly instead of patching them: `FIXER STRATEGY` in the log); after a second one the build stops, is saved as a draft and refunded
   instead of using every round until the time limit (`BUILD STOPPED EARLY`, with the errors per check). The `FIXER` line shows the
   errors before and after.
@@ -559,8 +562,7 @@ An App build is the same full-stack project (same agents, same checks, same expo
 
 | | Website | App |
 | --- | --- | --- |
-| Build | 5 tokens (`BUILD_COST`) | 6 tokens (`APP_BUILD_COST`) |
-| Advanced build | 7 tokens (`ADVANCED_BUILD_COST`) | 8 tokens (`ADVANCED_APP_BUILD_COST`) |
+| Build | 5 tokens (`BUILD_COST`) | 8 tokens (`APP_BUILD_COST`) |
 | Free plan | yes | no: the API answers 402 `APP_NEEDS_PLAN` before charging; the builder offers an upgrade |
 
 Old queued jobs without a kind are websites. Tests: `tests/app-mode.test.ts`; the real-build smoke test compiles an App build's tab bar
@@ -593,7 +595,7 @@ build an app: the progress panel says App Spec, App Screens, App API, App Data, 
 frame; a website build shows none of this.
 
 Manual checklist: as a Free user choose App (the note and "Upgrade to Build Apps" appear, nothing is charged); as a paid user build
-an app (the button says 6 tokens); open the result on a phone: bottom tabs, the active tab highlighted, no tabs on /login and /admin,
+an app (the button says 8 tokens); open the result on a phone: bottom tabs, the active tab highlighted, no tabs on /login and /admin,
 the install card sits above the tabs; customize "add a favourites page" and see a new tab.
 
 ## The builder's screens
@@ -601,7 +603,8 @@ the install card sits above the tabs; customize "add a favourites page" and see 
 The builder (`/orchestrate`) shows one thing at a time:
 
 1. **Start**: only a centred chat box (`app/orchestrate/editor/IdeaComposer.tsx`): Website / App, the idea, Enhance, Talk to build,
-   Build and Advanced Build. Nothing else until a build starts.
+   Build (which opens Agent 1's planning chat, see "The agents ask you"). Nothing else until a build starts. There is no Advanced
+   Build any more: the planning chat asks every build as much as it needs.
 2. **Building**: only the live progress (`components/BuildProgress.tsx`, full size). The editor, the code and Export ZIP are hidden
    until the build is done, so nothing half-built can be copied or downloaded.
 3. **Result**: the Code Editor and Live Preview tabs, with the agents as tabs above the code (`AgentTabs.tsx`). New Chat goes back
@@ -611,13 +614,55 @@ The "Multi-Agent Pipeline" list in the sidebar was removed (the agent tabs repla
 
 **No visible prompt limit.** The idea box has no counter and no `maxLength`. A hidden cap, `IDEA_MAX_CHARS` = 10,000 characters in
 `lib/prompt-limits.ts`, only stops a pasted book (every character is paid AI input on every agent). The server uses the same file:
-`/api/clarify` and `/api/enhance` accept up to 10,000, `/api/orchestrate` up to 12,000 (idea + answers) and 16,000 for an advanced
-build, and Enhance may write up to 4,000. No new env variables.
+`/api/clarify` and `/api/enhance` accept up to 10,000, `/api/orchestrate` up to 50,000 (`BUILD_PROMPT_MAX`: the idea plus every
+question and answer of the planning chat), and Enhance may write up to 4,000.
 
 Tests: `tests/builder-ui.test.ts` (the three screens, the chat box, the agent tabs, the prompt cap, the App agents, the phone checks;
 its real-browser test runs only with `RUNNER_PLAYWRIGHT` set). Manual checklist: open the builder: only the chat box shows; paste a
 2,500-character idea: all of it stays; build: only the progress shows, then the editor opens by itself; New Chat: back to the chat
 box; on a phone with the menu closed, the menu button shows at the top.
+
+## The agents ask you
+
+There is no Advanced Build any more. Every build (website 5 tokens, app 8) works like this:
+
+1. **Planning chat, before any code** (`lib/planning.ts`, `/api/clarify`, `app/orchestrate/editor/PlanningChat.tsx`). Build opens a chat:
+   Agent 1 reads the idea and asks up to 5 questions, each with tap-to-pick answers, a box for your own answer and "Decide for me".
+   After "Send answers" it reads everything again and asks more, round after round, until nothing important is unclear ("I have
+   everything I need"). **Build now** works at any time; unanswered questions are left to the agents ("You decide"). Asking is free:
+   tokens are charged only when the build starts (the plan and token check happens before the chat, so it always ends in a build).
+   A hidden safety cap stops the asking after `PLANNING_MAX_ROUNDS` = 8 rounds. The build receives the idea plus every question and
+   answer ("PLANNING ANSWERS"). For an App build the questions are about screens and tabs.
+2. **Key moments during the build** (`lib/build/verify-loop.ts`, `lib/build/job-runner.ts`). When the repairs are really stuck (two
+   rounds without fewer errors), the progress screen asks: "Try once more, another way" or "Stop and return my tokens". The build
+   waits up to 10 minutes (`ASK_WAIT_MS`); its time limit is paused meanwhile (the AI calls and the checks get the waited time back).
+   No answer = stop and refund, the safe and cheaper choice, and the report says there was no answer. Asked at most once per build.
+   The answer goes to `POST /api/orchestrate/jobs/<id>/answer`; it is kept as an event row under the key `<jobId>:answers` (no new
+   table): the first answer counts, the person's or the default after the wait.
+
+**No online payment means none.** An idea that says "pay on delivery", "cash on delivery", "no online payment" and similar
+(`NO_ONLINE_PAYMENT` in `lib/blocks/catalog.ts`) gets no Razorpay / Stripe block, not from its words, not as a shop and not from the
+shop template, and Agent 1 gets `NO_ONLINE_PAYMENT_RULE` (orders are PENDING, paid on delivery or pickup, no gateway). Code that
+already uses the payments block keeps it.
+
+## Notify me by email
+
+The planning chat and the building screen have a **Notify me by email** button (website and app builds alike). When it is on, the
+worker emails the person when the build is ready, when it stopped (tokens returned), and when the build waits for their answer to a
+question (`lib/build-notify.ts`). The choice is remembered in the browser for the next builds. It goes to
+`POST /api/orchestrate/jobs/<id>/notify` (kept under `<jobId>:notify`, the last switch counts). Plain-text emails through the same
+SMTP as the sign-in codes: **the worker's `.env` needs `EMAIL_SERVER` and `EMAIL_FROM`** (copy them from the web app's settings),
+otherwise nothing is sent. An email problem never changes the build.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `STUDIO_PUBLIC_URL` | `AUTH_URL` / `NEXTAUTH_URL` when not localhost | The studio's public address for the link in build emails, e.g. `https://buildcore.com`. Set it in the worker's `.env` when `AUTH_URL` there is `http://localhost:3000` (otherwise the email has no link). Optional. |
+
+Tests: `tests/agents-ask.test.ts` (planning chat, build questions, the answer and notify endpoints, emails, the repair progress fix, no
+online payment); the real-database test (`tests/queue-store.db.test.ts`, CI) proves that two answers at the same moment leave one.
+Manual checklist: click Build: Agent 1's questions appear; pick, type, "Decide for me", Send answers, see a second round or "I have
+everything I need"; Build now charges 5 (website) or 8 (app); turn on "Notify me by email" and get the email when the build ends;
+during a build whose repairs get stuck, the question card appears in the progress screen and the answer is shown in the activity list.
 
 ## Every website is also an app
 

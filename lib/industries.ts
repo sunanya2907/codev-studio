@@ -9,7 +9,7 @@
 //
 // Shops and clinics build on the rules that already existed (COMMERCE_CONTRACT / SHOP_RULES in lib/quality.ts, lib/healthcare.ts):
 // this adds what those do not cover (home sections, categories, reviews, the clinic's public pages ...). Pure module.
-import { BLOCKS, type Block, type BlockId } from "@/lib/blocks/catalog";
+import { BLOCKS, noOnlinePayment, type Block, type BlockId } from "@/lib/blocks/catalog";
 
 export type IndustryId = "clinic" | "school" | "booking" | "shop" | "tracking" | "portfolio" | "saas" | "local";
 export type IndustryAgent = "contract" | "frontend" | "backend" | "database";
@@ -214,8 +214,10 @@ export function pickIndustry(idea: string): Industry | null {
 const SELLS_ONLINE = /\b(cart|checkout|e-?commerce|order(?:s|ing)? online|online (?:store|shop|orders?)|sell\w*|products?|catalog(?:ue)?|delivery|marketplace|buy)\b/i;
 
 /** The blocks a build gets: those selected for it plus those its industry always needs (same order as BLOCKS). */
-export function withIndustryBlocks(blocks: readonly Block[], industry: Industry | null): Block[] {
-  return industry ? BLOCKS.filter((b) => blocks.includes(b) || industry.blocks.includes(b.id)) : [...blocks];
+/** The blocks plus the template's own. `idea`: "no online payment" there keeps the shop template's payments block out. */
+export function withIndustryBlocks(blocks: readonly Block[], industry: Industry | null, idea = ""): Block[] {
+  const unwanted = (b: Block) => b.id === "payments" && noOnlinePayment(idea);
+  return industry ? BLOCKS.filter((b) => blocks.includes(b) || (industry.blocks.includes(b.id) && !unwanted(b))) : [...blocks];
 }
 
 export function industryRules(agent: IndustryAgent, industry: Industry | null): string {

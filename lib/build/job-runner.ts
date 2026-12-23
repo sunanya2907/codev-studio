@@ -12,11 +12,12 @@ import type { SecuritySummary } from "@/lib/build/security/gate";
 import type { JourneySummary } from "@/lib/build/journeys";
 import type { BrowserSummary } from "@/lib/build/browser";
 import type { SiteAudit } from "@/lib/build/audit";
-import type { BrowserShot } from "@/lib/build/verify-types";
+import type { AskUser, BrowserShot } from "@/lib/build/verify-types";
 import { failureReport, type VerifyOutcome } from "@/lib/build/verify-loop";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { parseBuildKind, type BuildKind } from "@/lib/app-mode";
 import { stageLogger } from "@/lib/build/stage-log";
+import type { BuildMailInfo, BuildMailKind } from "@/lib/build-notify";
 
 /** Put in front of the QA report of a paid build that was delivered WITHOUT being compiled and run (verification switched off). */
 export const UNVERIFIED_NOTICE =
@@ -30,7 +31,12 @@ export type VerifyInput = {
   emit: (event: Record<string, unknown>) => void;
   /** The build's AI call (it stops by itself when this worker loses the job). */
   callAI: CallAI;
+  /** Asks the person (progress panel) and waits for the answer, at most ASK_WAIT_MS; the build's clock does not run meanwhile. */
+  ask?: AskUser;
 };
+
+/** How long a build waits for the person's answer before it takes the safe default. */
+export const ASK_WAIT_MS = 10 * 60_000;
 
 /** What the user is told when a build is not delivered because it did not pass verification. */
 export function verifyFailureMessage(o: Pick<VerifyOutcome, "status" | "rounds" | "message">): string {
@@ -101,6 +107,12 @@ export type RunnerDeps = {
   /** Time budget of one build. */
   buildMaxMs?: number;
   now?: () => number;
+  /** "Notify me by email": sends one email to the build's owner (lib/build-notify.ts). Only called when they turned it on. */
+  notify?: (userId: string, what: BuildMailKind, info: BuildMailInfo) => Promise<void>;
+  /** Questions during the build: how long to wait for an answer (default ASK_WAIT_MS) and how often to look for it. */
+  askWaitMs?: number;
+  askPollMs?: number;
+  sleep?: (ms: number) => Promise<void>;
 };
 
 export type RunOutcome = "DONE" | "FAILED" | "LOST";
@@ -128,6 +140,18 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
   };
   const flush = () => chain;
 
+  // ---- "Notify me by email": only when the person turned it on (they can switch it any time while the build runs) ----
+  const mail = async (what: BuildMailKind, extra: Partial<BuildMailInfo> = {}) => {
+    if (!deps.notify || !payload) return;
+    try {
+      if (!(await queue.notifyWanted(job.id))) return;
+      await deps.notify(job.userId, what, { kind: payload.kind, idea: payload.prompt, ...extra });
+      log.log("BUILD EMAIL", JSON.stringify({ job: job.id, what }));
+    } catch (e) {
+      log.error("BUILD EMAIL FAILED:", job.id, e instanceof Error ? e.message : e); // an email problem never changes the build
+    }
+  };
+
   // ---- heartbeat: proves this worker is alive; false = another worker owns the job now ----
   let lost = false;
   const beat = setInterval(async () => {
@@ -150,8 +174,44 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
 
     const limitMs = deps.buildMaxMs ?? 40 * 60_000;
     emit({ type: "started", attempt: job.attempts, limitMs }); // the panel shows the limit ("max 40 min")
-    const deadline = now() + limitMs;
-    const { callAI, providersUsed } = makeCallAI({ generate: deps.generate, deadline, userId: job.userId, purpose: "build", shouldAbort: () => lost });
+    // The build's clock. Waiting for the person's answer moves it on, so a question never eats the build's time (the AI calls
+    // read it at every call).
+    const clock = { deadline: now() + limitMs };
+    const deadline = clock.deadline;
+    const { callAI, providersUsed } = makeCallAI({
+      generate: deps.generate,
+      get deadline() {
+        return clock.deadline;
+      },
+      userId: job.userId,
+      purpose: "build",
+      shouldAbort: () => lost,
+    });
+
+    // ---- a question to the person: shown in the progress panel; the first answer counts (theirs, or the default after the wait) ----
+    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    let asked = 0;
+    const ask: AskUser = async (q) => {
+      const qid = ++asked;
+      const waitMs = deps.askWaitMs ?? ASK_WAIT_MS;
+      const t0 = now();
+      emit({ type: "question", qid, question: q.question, options: q.options, defaultId: q.defaultId, waitMs });
+      await flush();
+      void mail("question", { question: q.question, minutes: waitMs / 60_000 });
+      let got = null as Awaited<ReturnType<BuildQueue["readAnswer"]>>;
+      while (!lost && now() - t0 < waitMs) {
+        got = await queue.readAnswer(job.id, qid).catch(() => null);
+        if (got) break;
+        await sleep(deps.askPollMs ?? 3_000);
+      }
+      if (!got) got = lost ? { choice: q.defaultId, by: "timeout" as const } : await queue.decide(job.id, qid, q.defaultId);
+      const choice = q.options.some((o) => o.id === got!.choice) ? got.choice : q.defaultId;
+      const waitedMs = Math.max(0, now() - t0);
+      clock.deadline += waitedMs;
+      emit({ type: "answered", qid, choice, label: q.options.find((o) => o.id === choice)?.label ?? choice, by: got.by, waitedMs });
+      log.log("USER ANSWER", JSON.stringify({ job: job.id, qid, choice, by: got.by, waitedMs }));
+      return { choice, by: got.by, waitedMs };
+    };
 
     try {
       let result = await deps.pipeline({ buildId: job.historyId, prompt: payload.prompt, tier: payload.tier, kind: payload.kind, deadline }, { callAI, emit, log });
@@ -178,7 +238,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
             }
             if (lost) return "LOST";
           }
-          const outcome = await deps.verify({ buildId: job.historyId, spec: result.spec, parts, deadline, emit, callAI });
+          const outcome = await deps.verify({ buildId: job.historyId, spec: result.spec, parts, deadline: clock.deadline, emit, callAI, ask });
           if (lost) return "LOST";
           if (!outcome.ok) {
             const message = verifyFailureMessage(outcome);
@@ -191,6 +251,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
             await deps.failBuild(job.userId, job.historyId, message); // flips the row and refunds, once
             emit({ type: "error", error: message });
             await flush();
+            await mail("failed", { message });
             await queue.finish(job.id, workerId, "FAILED", message);
             return "FAILED";
           }
@@ -242,6 +303,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
         ...(browser ? { browser: { tested: browser.tested, enforced: browser.enforced, passed: browser.passed, failed: browser.failed, skipped: browser.skipped, warnings: browser.warnings } } : {}),
       });
       await flush();
+      await mail("done");
       await queue.finish(job.id, workerId, "DONE");
       return "DONE";
     } catch (err) {
@@ -252,6 +314,7 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
       await deps.failBuild(job.userId, job.historyId, message); // flips the row and refunds, once
       emit({ type: "error", error: message });
       await flush();
+      await mail("failed", { message });
       await queue.finish(job.id, workerId, "FAILED", message);
       return "FAILED";
     }

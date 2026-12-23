@@ -25,7 +25,6 @@ export default function IdeaComposer({
   appNeedsPlan,
   tokenBalance,
   buildCost,
-  advancedCost,
   onBuild,
   onEnhance,
   onVoice,
@@ -44,8 +43,8 @@ export default function IdeaComposer({
   appNeedsPlan: boolean;
   tokenBalance: number;
   buildCost: number;
-  advancedCost: number;
-  onBuild: (advanced: boolean) => void;
+  /** Starts the planning chat (Agent 1's questions, free); the build itself starts from there. */
+  onBuild: () => void;
   onEnhance: () => void;
   onVoice: () => void;
 }) {
@@ -142,7 +141,7 @@ export default function IdeaComposer({
             </button>
             <button
               type="button"
-              onClick={() => onBuild(false)}
+              onClick={() => onBuild()}
               disabled={busy || !billingReady}
               className="h-10 px-4 whitespace-nowrap rounded-xl font-semibold text-xs text-brand-950 bg-brand-400 hover:bg-brand-500 active:scale-[0.99] transition flex items-center gap-2 disabled:opacity-50"
             >
@@ -159,20 +158,9 @@ export default function IdeaComposer({
         </p>
       )}
 
-      {/* Advanced build: open website questions (pages, admin and user roles, data, rules) */}
-      <div className="mt-4 flex justify-center">
-        <button
-          type="button"
-          onClick={() => onBuild(true)}
-          disabled={busy || !billingReady || !prompt.trim()}
-          title={`Answer 7 detailed questions about pages, admin and user roles, data and rules · ${advancedCost} tokens`}
-          className="h-9 px-4 rounded-xl text-[11px] font-bold uppercase tracking-wide text-brand-200 border border-brand-500/40 bg-brand-500/10 hover:bg-brand-500/20 transition flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          <Sparkles className="w-3.5 h-3.5 shrink-0 text-brand-300" />
-          Advanced Build
-          <span className="px-1.5 py-0.5 rounded-md bg-brand-500/25 text-[10px] text-brand-100">{advancedCost} Tokens</span>
-        </button>
-      </div>
+      <p className="mt-3 text-center text-[11px] text-slate-500">
+        Agent 1 asks you questions first, as many as it needs, so nothing is guessed. Answering is free; tokens are charged only when the build starts.
+      </p>
 
       {/* An App build has its own agents (lib/app-mode.ts): say who works on it */}
       {app && (

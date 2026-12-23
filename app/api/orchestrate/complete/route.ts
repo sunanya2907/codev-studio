@@ -54,7 +54,7 @@ export async function POST(req: Request) {
     const contract = contractSections(row.spec) || row.spec;
     const commerce = isCommerceText(row.prompt) || isCommerceText(contract);
     const industry = pickIndustry(row.prompt);
-    const blocks = withIndustryBlocks(blocksFor({ idea: row.prompt, shop: commerce, code: [row.frontend] }), industry);
+    const blocks = withIndustryBlocks(blocksFor({ idea: row.prompt, shop: commerce, code: [row.frontend] }), industry, row.prompt);
     const pagesOfIndustry = industryPages(industry, contract);
     const design = designFor(row.frontend, row.prompt);
     const india = hasIndiaPack(row.frontend); // made with the India pack: the new pages follow its rules and its files stay

@@ -22,6 +22,7 @@ import { CUSTOMIZE_COST } from "@/lib/plans";
 import type { JobRow } from "@/lib/build/queue";
 import { meterSandbox, type SandboxRunRecord } from "@/lib/build/metered-sandbox";
 import { withCostScope, type CostScope } from "@/lib/cost-scope";
+import { buildEmail, emailConfigured } from "@/lib/build-notify";
 
 export const newWorkerId = () => process.env.WORKER_ID?.trim() || `${hostname()}-${process.pid}-${randomBytes(3).toString("hex")}`;
 
@@ -51,9 +52,18 @@ export function runnerDeps(workerId: string): RunnerDeps {
       ).count === 1,
     report: (err) => void reportError(err, { source: "server", route: "/worker/build", method: "JOB" }),
     storeProof: proofStorer(),
+    // "Notify me by email" (lib/build-notify.ts): the same SMTP as the sign-in codes; without it nothing is sent
+    notify: async (userId, what, info) => {
+      if (!emailConfigured(process.env)) return;
+      const user = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+      if (!user?.email) return;
+      const { subject, text } = buildEmail(what, info, process.env);
+      const nodemailer = (await import("nodemailer")).default;
+      await nodemailer.createTransport(process.env.EMAIL_SERVER!.trim()).sendMail({ from: process.env.EMAIL_FROM!.trim(), to: user.email, subject, text });
+    },
     // Compile-and-run check with automatic repair; null = verification is off (see VERIFY_SANDBOX in .env.example)
     verify: sandbox
-      ? (i) => verifyAndRepair({ spec: i.spec, parts: i.parts }, { sandbox, callAI: i.callAI, emit: i.emit, deadline: i.deadline, maxRepairs: Number(process.env.VERIFY_MAX_REPAIRS) || undefined, browserEnforce: browserEnforced() })
+      ? (i) => verifyAndRepair({ spec: i.spec, parts: i.parts }, { sandbox, callAI: i.callAI, emit: i.emit, deadline: i.deadline, ask: i.ask, maxRepairs: Number(process.env.VERIFY_MAX_REPAIRS) || undefined, browserEnforce: browserEnforced() })
       : null,
     // ... and right before it, the quick type check with repairs part by part (lib/build/early-check.ts); null = not on this server
     earlyCheck: early ? async (i) => (await checkPartsEarly({ spec: i.spec, parts: i.parts }, { check: early, callAI: i.callAI, emit: i.emit, deadline: i.deadline })).parts : null,

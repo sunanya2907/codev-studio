@@ -92,7 +92,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   // integration blocks (payments, notifications, uploads, maps, Google login): tested code written by code, the AI only uses it
   // industry template (shop, clinic, school, bookings, portfolio, SaaS): standard parts, business rules and the blocks it needs
   const industry = pickIndustry(prompt);
-  const withIndustry = (bs: Parameters<typeof withIndustryBlocks>[0]) => withIndustryBlocks(bs, industry);
+  const withIndustry = (bs: Parameters<typeof withIndustryBlocks>[0]) => withIndustryBlocks(bs, industry, prompt);
   let blocks = withIndustry(blocksFor({ idea: prompt, shop: commerce }));
   // design system: the colour theme for this idea (lib/design); pictures are looked up while the agents write the code
   const theme = pickTheme(prompt);

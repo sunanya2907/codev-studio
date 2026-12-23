@@ -13,7 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import IdeaComposer from "@/app/orchestrate/editor/IdeaComposer";
 import AgentTabs from "@/app/orchestrate/editor/AgentTabs";
 import { AGENTS, agentsFor } from "@/app/orchestrate/editor/agents";
-import { ADVANCED_PROMPT_MAX, BUILD_PROMPT_MAX, ENHANCED_MAX_CHARS, IDEA_MAX_CHARS } from "@/lib/prompt-limits";
+import { BUILD_PROMPT_MAX, ENHANCED_MAX_CHARS, IDEA_MAX_CHARS } from "@/lib/prompt-limits";
 import { APP_RULES_BACKEND, APP_RULES_DATABASE, applyAppMode } from "@/lib/app-mode";
 import { backendPrompt, customizePrompt, databasePrompt } from "@/lib/agents";
 import { APP_RULE_MESSAGES, appErrors, appFindings, appFindingsOf } from "@/lib/build/app-checks";
@@ -70,7 +70,6 @@ const composerProps = (over: Record<string, unknown> = {}) => ({
   appNeedsPlan: false,
   tokenBalance: 20,
   buildCost: 5,
-  advancedCost: 7,
   onBuild: vi.fn(),
   onEnhance: vi.fn(),
   onVoice: vi.fn(),
@@ -82,12 +81,12 @@ const composer = (over: Record<string, unknown> = {}) => {
 };
 
 describe("the first screen: one centred chat box", () => {
-  it("builds, builds advanced, enhances, talks and switches Website / App", () => {
+  it("starts the build (the planning chat), enhances, talks and switches Website / App; no Advanced Build", () => {
     const { p, tree } = composer();
     press(clickable(tree, "Build Website (5 Tokens)"));
-    expect(p.onBuild).toHaveBeenCalledWith(false);
-    press(clickable(tree, "Advanced Build"));
-    expect(p.onBuild).toHaveBeenCalledWith(true);
+    expect(p.onBuild).toHaveBeenCalledTimes(1);
+    expect(text(tree)).not.toContain("Advanced Build");
+    expect(text(tree)).toContain("Agent 1 asks you questions first");
     press(all(tree, (el) => el.props["aria-label"] === "Enhance prompt with AI")[0]);
     expect(p.onEnhance).toHaveBeenCalled();
     press(all(tree, (el) => String(el.props["aria-label"] ?? "").startsWith("Talk to build"))[0]);
@@ -108,9 +107,9 @@ describe("the first screen: one centred chat box", () => {
   });
 
   it("App: its own heading, placeholder and the app agents; a website shows no agent list", () => {
-    const app = renderToStaticMarkup(createElement(IdeaComposer, composerProps({ buildKind: "app", buildCost: 6 }) as never));
+    const app = renderToStaticMarkup(createElement(IdeaComposer, composerProps({ buildKind: "app", buildCost: 8 }) as never));
     expect(app).toContain("What app do you want to build?");
-    expect(app).toContain("Build App (6 Tokens)");
+    expect(app).toContain("Build App (8 Tokens)");
     for (const role of ["App Spec", "App Screens", "App API", "App Data", "Mobile QA &amp; Security"]) expect(app).toContain(role);
     expect(app).toContain("390 × 844");
     const site = renderToStaticMarkup(createElement(IdeaComposer, composerProps() as never));
@@ -121,7 +120,6 @@ describe("the first screen: one centred chat box", () => {
   it("busy: the buttons are disabled; a free user sees that apps need a plan", () => {
     const { tree } = composer({ busy: true, isGenerating: true });
     expect(clickable(tree, "Starting your agents...").props.disabled).toBe(true);
-    expect(clickable(tree, "Advanced Build").props.disabled).toBe(true);
     const free = renderToStaticMarkup(createElement(IdeaComposer, composerProps({ buildKind: "app", appNeedsPlan: true }) as never));
     expect(free).toContain("Upgrade to Build Apps");
     expect(free).toContain("Apps are part of the paid plans");
@@ -198,12 +196,11 @@ describe("the editor's three screens", () => {
 describe("the hidden prompt cap (10,000 characters) on the server", () => {
   it("one shared limit, used by every route that takes an idea", () => {
     expect(IDEA_MAX_CHARS).toBe(10_000);
-    expect(BUILD_PROMPT_MAX).toBe(12_000);
-    expect(ADVANCED_PROMPT_MAX).toBe(16_000);
+    expect(BUILD_PROMPT_MAX).toBe(50_000); // the idea + every question and answer of the planning chat
     expect(ENHANCED_MAX_CHARS).toBeGreaterThan(1000);
     const orch = read("app/api/orchestrate/route.ts");
     expect(orch).toContain("const MAX_PROMPT_LENGTH = BUILD_PROMPT_MAX;");
-    expect(orch).toContain("const MAX_ADVANCED_PROMPT_LENGTH = ADVANCED_PROMPT_MAX;");
+    expect(orch).not.toMatch(/ADVANCED|advanced/);
     expect(read("app/api/clarify/route.ts")).toContain("const MAX_PROMPT = IDEA_MAX_CHARS;");
     const enhance = read("app/api/enhance/route.ts");
     expect(enhance).toContain("const MAX_IN = IDEA_MAX_CHARS;");

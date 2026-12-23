@@ -3,7 +3,8 @@
 // defects). Anything it does not recognise still becomes an error with the tail of the output, so nothing is ever lost.
 import type { BrowserCheck, BuildError, JourneyCheck, RunnerReport, SecurityProbe, StepResult } from "@/lib/build/verify-types";
 
-const MAX_ERRORS = 25;
+/** At most this many errors go to the Fixer and the reports (the real number can be higher: see parseReportAll). */
+export const MAX_ERRORS = 25;
 const MAX_MESSAGE = 700;
 
 const ANSI = /\u001b\[[0-9;]*m/g;
@@ -223,6 +224,14 @@ export function browserErrors(checks: BrowserCheck[], files: string[] = []): Bui
 
 /** All errors of a report: de-duplicated, most useful first, capped. */
 export function parseReport(report: RunnerReport, files: string[] = []): BuildError[] {
+  return parseReportAll(report, files).slice(0, MAX_ERRORS);
+}
+
+/**
+ * Every error of the report, not cut at MAX_ERRORS. The verify loop measures progress with this real number: a build with 60 type
+ * errors that the Fixer brings down to 40 showed "25 -> 25" with the cut list and was stopped as "no progress".
+ */
+export function parseReportAll(report: RunnerReport, files: string[] = []): BuildError[] {
   if (report.ok) return [];
   const all: BuildError[] = [];
   for (const step of report.steps) {
@@ -239,7 +248,7 @@ export function parseReport(report: RunnerReport, files: string[] = []): BuildEr
     const k = `${e.file ?? ""}|${e.line ?? ""}|${e.message}`;
     return seen.has(k) ? false : (seen.add(k), true);
   });
-  return unique.slice(0, MAX_ERRORS);
+  return unique;
 }
 
 /** Short human text of the errors (events, logs, the draft's report). */

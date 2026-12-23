@@ -45,7 +45,10 @@ import GithubPush from "@/components/GithubPush";
 import DeployDialog from "@/components/DeployDialog";
 import ThemeToggle from "@/components/ThemeToggle";
 import { toPayload, type Attached } from "@/lib/attachments-client";
-import BuildQuestions, { type BuildQuestion } from "@/components/BuildQuestions";
+import PlanningChat from "./editor/PlanningChat";
+import NotifyButton from "./editor/NotifyButton";
+import { usePlanning, answersOf } from "./editor/usePlanning";
+import { planningBuildPrompt } from "@/lib/planning";
 import { isAppFrontend, type BuildKind } from "@/lib/app-mode";
 import {
   FileText,
@@ -365,7 +368,7 @@ export default function EditorClient({
     setProgress(newProgress(nowMs()));
     setActiveAgentIndex(0);
     setActiveTab("editor");
-    setBuildQuestions(null);
+    planning.reset();
     if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
       setSidebarOpen(false);
     }
@@ -419,6 +422,7 @@ export default function EditorClient({
     if (watching.current) return;
     watching.current = true;
     if (startedAt !== null) setProgress(newProgress(startedAt)); // null: keep the panel of the build this page started
+    if (jobId) setJobId(jobId); // a reopened build can still ask its question
     setIsBuilding(true);
     setIsGenerating(true);
     try {
@@ -444,8 +448,7 @@ export default function EditorClient({
 
   // Website or App (lib/app-mode.ts). The home page's "Build an app" opens the builder with ?kind=app.
   const [buildKind, setBuildKind] = useState<BuildKind>(initialKind);
-  const buildCost = buildCostFor(buildKind, false);
-  const advancedCost = buildCostFor(buildKind, true);
+  const buildCost = buildCostFor(buildKind);
   // The screen: "start" = only the centred chat box; "building" = only the live progress; "result" = the code editor and the
   // Live Preview of the finished build (New Chat goes back to "start").
   const view: "start" | "building" | "result" = isBuilding ? "building" : currentHistoryId ? "result" : "start";
@@ -483,72 +486,66 @@ export default function EditorClient({
     el.style.height = `${el.scrollHeight}px`;
   }, [prompt, view]);
 
-  // Full App Build Handler (Enforces Token Deduction & Free Plan Visibility)
-  // Step 1: ask 3 questions about the idea (free), then build with the answers.
-  const [buildQuestions, setBuildQuestions] = useState<BuildQuestion[] | null>(null);
-  const [isAsking, setIsAsking] = useState(false);
-  const [advancedMode, setAdvancedMode] = useState(false); // advanced build: open website questions, ADVANCED_BUILD_COST tokens
+  // Step 1: the planning chat (lib/planning.ts): Agent 1 asks, round after round, until nothing is unclear (free). Step 2: the
+  // build with the idea plus every answer (tokens are charged then). There is no separate advanced build any more.
+  const planning = usePlanning();
+  const plan = planning.plan;
+  const isAsking = plan?.status === "asking";
   const appNeedsPlan = buildKind === "app" && tier === "FREE";
+  // the build's open question (job-runner "question" event) is answered through this job
+  const [jobId, setJobId] = useState<string | null>(null);
 
-  const handleBuildApp = async (advanced = false) => {
-    if (!prompt.trim() || isAsking || !billingReady) return;
-
-    if (appNeedsPlan) {
-      setShowPricingModal(true); // apps are part of the paid plans
-      return;
+  /** Plan and money first: never start a planning chat that cannot end in a build. */
+  const canPayForBuild = () => {
+    if (appNeedsPlan || tokenBalance < buildCost) {
+      setShowPricingModal(true); // apps are part of the paid plans; or not enough tokens
+      return false;
     }
-    if (tokenBalance < (advanced ? advancedCost : buildCost)) {
-      if (advanced && tokenBalance > 0) {
-        alert(`An advanced build needs ${advancedCost} tokens and you have ${tokenBalance}. Buy more tokens, or use the normal build (${buildCost} tokens).`);
-      }
-      setShowPricingModal(true);
-      return;
-    }
-
-    setIsAsking(true);
+    return true;
+  };
+  const handleBuildApp = () => {
+    if (!prompt.trim() || isAsking || !billingReady || !canPayForBuild()) return;
+    planning.start(prompt, buildKind);
+  };
+  const buildFromPlan = () => {
+    if (!plan || !canPayForBuild()) return;
+    const finalPrompt = planningBuildPrompt(plan.idea, answersOf(plan));
+    planning.reset();
+    void runBuild(finalPrompt);
+  };
+  // "Notify me by email" (lib/build-notify.ts): remembered in this browser, sent to the build once it has a job
+  const [notifyPref, setNotifyPref] = useState(() => {
     try {
-      const res = await fetch("/api/clarify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, mode: advanced ? "advanced" : "quick", kind: buildKind }),
-      });
-      const data = await res.json().catch(() => null);
-      if (res.ok && Array.isArray(data?.questions) && data.questions.length > 0) {
-        setAdvancedMode(advanced);
-        setBuildQuestions(data.questions);
-        return;
-      }
+      return typeof window !== "undefined" && window.localStorage.getItem("bc-notify-email") === "1";
     } catch {
-      // fall through
-    } finally {
-      setIsAsking(false);
+      return false;
     }
-    if (advanced) {
-      // Never charge 3 tokens without the advanced questions: ask the person to try again.
-      alert("Could not prepare the advanced questions right now. Please try again in a moment (nothing was charged).");
-      return;
+  });
+  const [notifyNote, setNotifyNote] = useState("");
+  const sendNotify = async (id: string, on: boolean) => {
+    const res = await fetch(`/api/orchestrate/jobs/${encodeURIComponent(id)}/notify`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) }).catch(() => null);
+    const data = res && !res.ok ? await res.json().catch(() => null) : null;
+    setNotifyNote(res?.ok ? "" : data?.error || "Could not save this setting.");
+  };
+  const toggleNotify = () => {
+    const on = !notifyPref;
+    setNotifyPref(on);
+    try {
+      window.localStorage.setItem("bc-notify-email", on ? "1" : "0");
+    } catch {
+      /* storage blocked: this build only */
     }
-    runBuild(prompt); // quick mode: build straight from the idea
+    if (jobId && isBuilding) void sendNotify(jobId, on);
+  };
+  const notifyButton = <NotifyButton on={notifyPref} email={profile.email} note={notifyNote} onToggle={toggleNotify} />;
+
+  const answerBuildQuestion = async (qid: number, choice: string) => {
+    if (!jobId) return false;
+    const res = await fetch(`/api/orchestrate/jobs/${encodeURIComponent(jobId)}/answer`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ qid, choice }) }).catch(() => null);
+    return !!res && (res.ok || res.status === 409); // 409: already answered (or the wait just ran out): the panel shows which
   };
 
-  // Step 2: the person answered (or skipped): build with the idea plus the answers.
-  const handleAnswersSubmit = (answers: { question: string; answer: string }[]) => {
-    setBuildQuestions(null);
-    if (advancedMode) {
-      const detail = answers.map((a, i) => `${i + 1}. ${a.question}\n   Answer: ${a.answer}`).join("\n");
-      runBuild(
-        detail
-          ? `${prompt.trim()}\n\nADVANCED REQUIREMENTS (the person answered these in detail; build every page, role and rule they describe, including the admin side and the user side):\n${detail}`
-          : prompt,
-        true
-      );
-      return;
-    }
-    const extra = answers.map((a) => `${a.question} ${a.answer}`).join(" | ");
-    runBuild(extra ? `${prompt.trim()}\n\nUser needs: ${extra}` : prompt);
-  };
-
-  const runBuild = async (finalPrompt: string, advanced = false) => {
+  const runBuild = async (finalPrompt: string) => {
     if (!finalPrompt.trim()) return;
 
     setIsGenerating(true);
@@ -559,7 +556,7 @@ export default function EditorClient({
       const res = await fetch("/api/orchestrate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: finalPrompt, advanced, kind: buildKind }),
+        body: JSON.stringify({ prompt: finalPrompt, kind: buildKind }),
       });
 
       let data: any;
@@ -567,6 +564,10 @@ export default function EditorClient({
         // The build is queued and runs in a worker (no request time limit, and closing the tab does not stop it). Follow its
         // progress by polling; the finished project is then loaded from the history (the events carry no code).
         const queued = await readJson(res);
+        if (typeof queued.jobId === "string") {
+          setJobId(queued.jobId);
+          if (notifyPref) void sendNotify(queued.jobId, true); // "Notify me by email" was switched on before the build
+        }
         if (typeof queued.tokenBalance === "number") setTokenBalance(queued.tokenBalance); // the token is reserved right away
         const followed = await followBuildJob(queued.jobId, { onEvent: track, onPoll: (p) => track({ type: "poll", ...p }) });
         if (followed.kind === "error") throw new Error(followed.error);
@@ -608,7 +609,7 @@ export default function EditorClient({
       if (typeof data.tokenBalance === "number") {
         setTokenBalance(data.tokenBalance);
       } else {
-        setTokenBalance((prev) => Math.max(0, prev - (advanced ? advancedCost : buildCost)));
+        setTokenBalance((prev) => Math.max(0, prev - buildCost));
       }
 
       if (data.tier) {
@@ -1025,7 +1026,20 @@ export default function EditorClient({
           <header className="h-16 px-3 sm:px-6 flex items-center justify-end border-b border-slate-800/80 bg-panel/60 backdrop-blur">
             <ThemeToggle />
           </header>
-          <div className="flex-1 min-h-0 overflow-y-auto flex items-center">
+          <div className={`flex-1 min-h-0 overflow-y-auto flex ${plan ? "items-start" : "items-center"}`}>
+            {plan ? (
+              <PlanningChat
+                plan={plan}
+                agentName={plan.kind === "app" ? "Agent 1 · App Spec" : "Agent 1 · SRS"}
+                buildLabel={`Build ${plan.kind === "app" ? "App" : "Website"} (${buildCost} Tokens)`}
+                canBuild={billingReady && !isGenerating}
+                onAnswer={planning.answer}
+                onSend={planning.send}
+                onBuild={buildFromPlan}
+                onEdit={planning.reset}
+                notify={notifyButton}
+              />
+            ) : (
             <IdeaComposer
               buildKind={buildKind}
               onKind={setBuildKind}
@@ -1041,14 +1055,14 @@ export default function EditorClient({
               appNeedsPlan={appNeedsPlan}
               tokenBalance={tokenBalance}
               buildCost={buildCost}
-              advancedCost={advancedCost}
-              onBuild={(advanced) => void handleBuildApp(advanced)}
+              onBuild={handleBuildApp}
               onEnhance={() => void handleEnhancePrompt()}
               onVoice={() => {
                 setVoiceMode("build");
                 setShowVoice(true);
               }}
             />
+            )}
           </div>
         </main>
       )}
@@ -1058,11 +1072,14 @@ export default function EditorClient({
         <main className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col bg-canvas lg:overflow-hidden">
           <header className="h-16 px-3 sm:px-6 flex items-center justify-between gap-3 border-b border-slate-800/80 bg-panel/60 backdrop-blur">
             <h2 className="min-w-0 truncate text-sm font-semibold text-white">{buildKind === "app" ? "Building your app" : "Building your website"}</h2>
-            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              {notifyButton}
+              <ThemeToggle />
+            </div>
           </header>
           <div className="flex-1 min-h-0 p-3 sm:p-6 flex flex-col">
             <div className="flex-1 min-h-[70vh] lg:min-h-0 rounded-2xl bg-panel border border-slate-800/90 flex flex-col overflow-hidden">
-              <BuildProgress inline free={tier === "FREE"} app={buildKind === "app"} progress={progress} />
+              <BuildProgress inline free={tier === "FREE"} app={buildKind === "app"} progress={progress} onAnswer={answerBuildQuestion} />
             </div>
           </div>
         </main>
@@ -1395,15 +1412,6 @@ export default function EditorClient({
           setProfile(p);
           router.refresh(); // every server page / API now sees the new name and photo
         }}
-      />
-
-      <BuildQuestions
-        open={!!buildQuestions}
-        idea={prompt}
-        questions={buildQuestions || []}
-        advanced={advancedMode}
-        onCancel={() => setBuildQuestions(null)}
-        onSubmit={handleAnswersSubmit}
       />
 
       <VoiceBuilder

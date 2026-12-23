@@ -156,7 +156,7 @@ describe("the stages of a paid build", () => {
       prev = v.fraction;
       prevPercent = v.percent;
     }
-    expect(viewAt(END)).toMatchObject({ percent: 100, finished: true, title: "Your app is ready" });
+    expect(viewAt(END)).toMatchObject({ percent: 100, finished: true, title: "Your website is ready" }); // an App build says "Your app is ready" (tests/agents-ask.test.ts)
   });
 
   it("shows the check's steps with their own status and time, and the round that runs", () => {
@@ -403,7 +403,7 @@ describe("a page opened in the middle of a build", () => {
     for (const step of ["pages", "qa", "flow"]) expect(src).toContain(`step: "${step}"`);
     expect(src).toContain('onPoll: (p) => track({ type: "poll", ...p })');
     expect(src).toContain("watchRunningBuild(new Date(running.createdAt).getTime(), running.jobId)");
-    expect(src).toContain('<BuildProgress inline free={tier === "FREE"} app={buildKind === "app"} progress={progress} />');
+    expect(src).toContain('<BuildProgress inline free={tier === "FREE"} app={buildKind === "app"} progress={progress} onAnswer={answerBuildQuestion} />');
   });
 });
 

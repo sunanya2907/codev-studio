@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ADVANCED_PROMPT_MAX, BUILD_PROMPT_MAX } from "@/lib/prompt-limits";
+import { BUILD_PROMPT_MAX } from "@/lib/prompt-limits";
 import { enterCostScope } from "@/lib/cost-scope";
 import { readJsonBody } from "@/lib/body-limit";
 import { LIMITS, rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -38,8 +38,7 @@ export const maxDuration = 300;
 // The AI provider (Gemini only) lives in lib/ai.ts.
 // The model name is env-configurable there (GEMINI_MODEL).
 
-const MAX_PROMPT_LENGTH = BUILD_PROMPT_MAX; // idea (hidden cap IDEA_MAX_CHARS, lib/prompt-limits.ts) + the answers to the 3 questions
-const MAX_ADVANCED_PROMPT_LENGTH = ADVANCED_PROMPT_MAX; // idea + the answers to the advanced website questions
+const MAX_PROMPT_LENGTH = BUILD_PROMPT_MAX; // idea (hidden cap IDEA_MAX_CHARS, lib/prompt-limits.ts) + the planning chat's answers
 const MAX_INSTRUCTION_LENGTH = 3000;
 const MAX_CODE_LENGTH = 600000; // a full-size frontend (20 to 35 files) is well above the old 150000 limit
 
@@ -162,7 +161,7 @@ export async function POST(req: Request) {
 
         // the integration blocks this app uses (the same rule as the build, plus blocks its code already uses)
         const industry = pickIndustry(idea);
-        const blocks = withIndustryBlocks(blocksFor({ idea, shop: isCommerceText(`${idea}\n${contract}`), code: [saved?.frontend ?? "", saved?.backend ?? "", agent === "frontend" || agent === "backend" ? currentCode : ""] }), industry);
+        const blocks = withIndustryBlocks(blocksFor({ idea, shop: isCommerceText(`${idea}\n${contract}`), code: [saved?.frontend ?? "", saved?.backend ?? "", agent === "frontend" || agent === "backend" ? currentCode : ""] }), industry, idea);
         // the design system's theme this app already uses (its app/theme.css), else the one for its idea
         const theme = designFor(agent === "frontend" ? currentCode : saved?.frontend ?? "", idea).theme;
         // made with the India pack: its rules and files stay (an app made before the pack keeps its own ways, it may count in rupees)
@@ -280,15 +279,14 @@ export async function POST(req: Request) {
       }
     }
 
-    // CASE 2: Full app build (costs BUILD_COST tokens, or ADVANCED_BUILD_COST for an advanced build). Streams live progress, and is stored in the
+    // CASE 2: Full build (BUILD_COST tokens, an App build APP_BUILD_COST). Streams live progress, and is stored in the
     // database from the first second, so closing the tab can never lose a build or a token.
     if (!prompt) {
       return NextResponse.json({ error: "Please describe the app you want to build." }, { status: 400 });
     }
-    const advanced = body.advanced === true;
     const kind = parseBuildKind(body.kind); // "website" (default) or "app" (lib/app-mode.ts)
-    const buildCost = buildCostFor(kind, advanced);
-    const maxPrompt = advanced ? MAX_ADVANCED_PROMPT_LENGTH : MAX_PROMPT_LENGTH;
+    const buildCost = buildCostFor(kind);
+    const maxPrompt = MAX_PROMPT_LENGTH;
     if (prompt.length > maxPrompt) {
       return NextResponse.json(
         { error: `Prompt is too long (max ${maxPrompt} characters).` },
@@ -328,7 +326,7 @@ export async function POST(req: Request) {
     const balanceAfterReserve = await reserveTokens(userId, buildCost);
     if (balanceAfterReserve === null) return outOfTokens(buildCost);
 
-    await logActivity(userId, "BUILD", `${kind === "app" ? "[app] " : ""}${advanced ? "[advanced] " : ""}${prompt}`, buildCost);
+    await logActivity(userId, "BUILD", `${kind === "app" ? "[app] " : ""}${prompt}`, buildCost);
 
     let buildId: string;
     try {

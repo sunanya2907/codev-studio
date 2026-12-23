@@ -3,7 +3,8 @@
 // tests/build-progress.test.ts drives them with scripted builds, and a page opened later rebuilds the same panel from the
 // stored events, because every event says how long ago it was written (lib/build/queue.ts).
 //
-//   from the worker (job-runner, pipeline, verify loop)   started, agent, early, check, verify, done, error   (numbered: seq)
+//   from the worker (job-runner, pipeline, verify loop)   started, agent, early, check, verify, question, answered, done, error
+//                                                         (numbered: seq)
 //   from the browser itself (EditorClient)                followup (pages, qa, flow), poll            (not numbered)
 import { CHECK_GROUPS, OTHER_CHECKS, checkGroupOf, type CheckGroup } from "@/lib/build/check-steps";
 
@@ -61,7 +62,10 @@ export type BuildProgressState = {
   lastEventAt: number;
   poll: { status: string; position: number | null; beatAgoMs: number | null; at: number } | null;
   seq: number;
+  /** A question the build asked the person and is waiting on (lib/build/job-runner.ts); null when none is open. */
+  question: OpenQuestion | null;
 };
+export type OpenQuestion = { qid: number; question: string; options: { id: string; label: string }[]; defaultId: string; askedAt: number; waitMs: number };
 
 export type SubStepView = { key: string; label: string; status: StageStatus; seconds: number | null };
 export type RowView = { key: StageKey; name: string; detail: string; status: StageStatus; seconds: number | null; sub?: SubStepView[] };
@@ -82,6 +86,8 @@ export type ProgressView = {
   announce: string;
   finished: boolean;
   failed: boolean;
+  /** The open question, with the seconds left before the build takes the default. */
+  question: (Omit<OpenQuestion, "askedAt" | "waitMs"> & { defaultLabel: string; secondsLeft: number }) | null;
 };
 
 const STAGE_KEYS: StageKey[] = ["spec", "database", "backend", "frontend", "check", "repair", "pages", "qa", "flow"];
@@ -160,6 +166,7 @@ export function newProgress(startedAt: number): BuildProgressState {
     lastEventAt: startedAt,
     poll: null,
     seq: 0,
+    question: null,
   };
 }
 
@@ -323,6 +330,25 @@ export function applyProgress(state: BuildProgressState, ev: ProgressEvent, rece
       }
       break;
     }
+    case "question": {
+      const options = (Array.isArray(ev.options) ? ev.options : [])
+        .map((o) => o as { id?: unknown; label?: unknown })
+        .filter((o) => typeof o?.id === "string" && typeof o?.label === "string")
+        .map((o) => ({ id: String(o.id), label: String(o.label) }));
+      const qid = Number(ev.qid);
+      if (!Number.isInteger(qid) || !options.length || typeof ev.question !== "string") break;
+      s.question = { qid, question: ev.question, options, defaultId: typeof ev.defaultId === "string" ? ev.defaultId : options[0].id, askedAt: at, waitMs: typeof ev.waitMs === "number" ? ev.waitMs : 10 * 60_000 };
+      note("A question for you: the build waits for your answer");
+      break;
+    }
+    case "answered": {
+      const label = typeof ev.label === "string" ? ev.label : String(ev.choice ?? "");
+      note(ev.by === "you" ? `You answered: ${label}` : `No answer in time, so: ${label}`);
+      // the wait does not count against the build's time limit (the worker moves its clock on by the same amount)
+      if (typeof ev.waitedMs === "number" && ev.waitedMs > 0) s.limitMs += ev.waitedMs;
+      s.question = null;
+      break;
+    }
     case "done": {
       s.saved = true;
       for (const a of AGENTS) if (s.stages[a].status === "working") set(a, { status: "done", endedAt: at });
@@ -338,6 +364,7 @@ export function applyProgress(state: BuildProgressState, ev: ProgressEvent, rece
     }
     case "error": {
       s.error = typeof ev.error === "string" && ev.error.trim() ? ev.error.trim() : "The build failed.";
+      s.question = null;
       for (const k of STAGE_KEYS) if (s.stages[k].status === "working") set(k, { status: "failed", endedAt: at });
       if (s.early && (s.early.status === "working" || s.early.status === "fixing")) s.early = { ...s.early, status: "failed", endedAt: at };
       Object.assign(s, { roundOpen: false, fixing: null, endedAt: at });
@@ -393,6 +420,8 @@ const APP_AGENT_WORD: Record<string, string> = { SRS: "App Spec", Frontend: "App
 export function appWords(t: string): string {
   return t
     .replace(/remaining pages of your website/g, "remaining screens of your app")
+    .replace(/\byour website\b/g, "your app")
+    .replace(/\bYour website\b/g, "Your app")
     .replace(/the missing pages/g, "the missing screens")
     .replace(/\bYour site\b/g, "Your app")
     .replace(/\byour site\b/g, "your app")
@@ -404,6 +433,7 @@ export function appWords(t: string): string {
 function forApp(v: ProgressView, s: BuildProgressState): ProgressView {
   return {
     ...v,
+    title: appWords(v.title),
     now: appWords(v.now),
     notice: v.notice === null ? null : appWords(v.notice),
     announce: appWords(v.announce),
@@ -564,6 +594,7 @@ function baseView(s: BuildProgressState, now: number, opts: { free: boolean }): 
     }
     if (finished) return s.checksPassed ? "All checks passed. Your site is ready." : "Your site is ready.";
     if (queued) return s.poll!.position ? `Waiting for a free build server: you are number ${s.poll!.position} in the queue.` : "Waiting for a free build server...";
+    if (s.question) return "Agent 5 has a question for you. The build waits for your answer (the time limit is paused).";
     if (working("repair") && s.fixing) return `Agent 5 is fixing ${plural(s.fixing.problems, "problem")} (round ${s.fixing.round})...`;
     const early = s.round === 0 && (s.early?.status === "working" || s.early?.status === "fixing") ? s.early : null;
     if (early) return early.status === "fixing" ? `Agent 5 is fixing ${plural(early.partProblems ?? 0, "problem")} in the ${early.part ?? "code"} before the full check...` : "Quick type check of the new code, before the full check...";
@@ -598,7 +629,7 @@ function baseView(s: BuildProgressState, now: number, opts: { free: boolean }): 
   };
   const beatAge = s.poll?.status === "RUNNING" && s.poll.beatAgoMs !== null ? s.poll.beatAgoMs + Math.max(0, now - s.poll.at) : null;
   let notice: string | null = null;
-  if (!failed && !finished && !queued) {
+  if (!failed && !finished && !queued && !s.question) {
     if (beatAge !== null && beatAge >= NOT_ANSWERING_MS) notice = "The build server is not answering. It will retry automatically, or your tokens are returned.";
     else if (anyStage && now - s.lastEventAt >= STALL_MS) notice = `Still working on ${stallWhat()}, this step can take a while.`;
   }
@@ -612,7 +643,7 @@ function baseView(s: BuildProgressState, now: number, opts: { free: boolean }): 
   };
 
   return {
-    title: failed ? "The build stopped" : finished ? "Your app is ready" : "Your agents are building your app",
+    title: failed ? "The build stopped" : finished ? "Your website is ready" : "Your agents are building your website",
     now: nowLine(),
     notice,
     percent: finished ? 100 : Math.min(99, Math.floor(fraction * 100)),
@@ -625,15 +656,28 @@ function baseView(s: BuildProgressState, now: number, opts: { free: boolean }): 
     announce: failed
       ? "The build stopped."
       : finished
-        ? "Your app is ready."
+        ? "Your website is ready."
         : queued
           ? "Waiting for a free build server."
-          : workingRows.length
+          : s.question
+            ? "The build has a question for you."
+            : workingRows.length
             ? `Now working: ${workingRows.map((r) => announceName(r.key)).join(", ")}.`
             : anyStage
               ? "Working on your build."
               : "Getting started.",
     finished,
     failed,
+    question:
+      s.question && !failed && !finished
+        ? {
+            qid: s.question.qid,
+            question: s.question.question,
+            options: s.question.options,
+            defaultId: s.question.defaultId,
+            defaultLabel: s.question.options.find((o) => o.id === s.question!.defaultId)?.label ?? s.question.defaultId,
+            secondsLeft: Math.max(0, Math.ceil((s.question.askedAt + s.question.waitMs - now) / 1000)),
+          }
+        : null,
   };
 }

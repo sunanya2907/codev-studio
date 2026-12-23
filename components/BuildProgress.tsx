@@ -4,7 +4,7 @@
 // What it shows comes from lib/build-progress.ts (the build's events turned into stages, a "now" line and a bar that never
 // stands still); this file only draws it, and moves the clock once a second.
 import React, { useEffect, useRef, useState } from "react";
-import { Activity, AlertTriangle, Check, Clock, Database, FilePlus, GitBranch, Layers, Layout, ListChecks, Loader2, Minus, Server, ShieldCheck, Wrench, X } from "lucide-react";
+import { Activity, AlertTriangle, Check, Clock, Database, FilePlus, GitBranch, Layers, Layout, ListChecks, Loader2, MessageCircleQuestion, Minus, Server, ShieldCheck, Wrench, X } from "lucide-react";
 import { duration, progressView, type BuildProgressState, type StageKey, type StageStatus } from "@/lib/build-progress";
 
 const ICONS: Record<StageKey, React.ElementType> = { spec: Layers, database: Database, backend: Server, frontend: Layout, check: ListChecks, repair: Wrench, pages: FilePlus, qa: ShieldCheck, flow: GitBranch };
@@ -48,7 +48,22 @@ function SubIcon({ status }: { status: StageStatus }) {
  * The live build panel. `inline`: it fills the building screen of the editor (the editor and the chat column are hidden while
  * a build runs); without it, it covers its container (the old overlay). `app`: an App build (app agents and words).
  */
-export default function BuildProgress({ free, progress, app = false, inline = false }: { free: boolean; progress: BuildProgressState; app?: boolean; inline?: boolean }) {
+export default function BuildProgress({
+  free,
+  progress,
+  app = false,
+  inline = false,
+  onAnswer,
+}: {
+  free: boolean;
+  progress: BuildProgressState;
+  app?: boolean;
+  inline?: boolean;
+  /** Sends the person's answer to the build's open question (POST /api/orchestrate/jobs/<id>/answer). false = not sent. */
+  onAnswer?: (qid: number, choice: string) => Promise<boolean>;
+}) {
+  const [sending, setSending] = useState<{ qid: number; choice: string } | null>(null);
+  const [sendFailed, setSendFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -76,6 +91,46 @@ export default function BuildProgress({ free, progress, app = false, inline = fa
         </div>
         <p className={`text-sm mb-2 ${view.failed ? "text-red-200" : "text-slate-200"}`}>{view.now}</p>
         {view.notice && <p className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 mb-2">{view.notice}</p>}
+        {view.question && (
+          // a key moment: the build waits for the person (the time limit is paused); no answer in time = the safe default
+          <div data-testid="build-question" role="group" aria-label="A question from your build" className="mb-3 rounded-2xl border border-brand-500/50 bg-brand-500/10 p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-300 mb-1">
+              <MessageCircleQuestion className="w-3.5 h-3.5" aria-hidden="true" /> Agent 5 asks
+            </p>
+            <p className="text-sm text-white mb-3">{view.question.question}</p>
+            <div className="flex flex-wrap gap-2">
+              {view.question.options.map((o) => {
+                const picked = sending?.qid === view.question!.qid && sending.choice === o.id;
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    disabled={!onAnswer || sending?.qid === view.question!.qid}
+                    onClick={async () => {
+                      if (!onAnswer) return;
+                      const qid = view.question!.qid;
+                      setSending({ qid, choice: o.id });
+                      setSendFailed(false);
+                      if (!(await onAnswer(qid, o.id))) {
+                        setSending(null);
+                        setSendFailed(true);
+                      }
+                    }}
+                    className={`min-h-10 px-3.5 rounded-xl text-xs font-semibold transition disabled:opacity-60 ${
+                      picked ? "bg-brand-400 text-brand-950" : o.id === view.question!.defaultId ? "bg-raised border border-white/15 text-white hover:bg-hover" : "bg-brand-400 text-brand-950 hover:bg-brand-500"
+                    }`}
+                  >
+                    {picked ? "Sending..." : o.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-[11px] text-slate-400">
+              {sendFailed ? "Your answer could not be sent. Please try again. " : ""}
+              No answer in {Math.max(1, Math.ceil(view.question.secondsLeft / 60))} min: &quot;{view.question.defaultLabel}&quot;. The time limit is paused while the build waits.
+            </p>
+          </div>
+        )}
         <p className="text-[11px] text-slate-500 mb-4">You can close this tab; the build keeps running and appears in History.</p>
 
         <div className="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden mb-2">

@@ -129,3 +129,10 @@ export class SandboxError extends Error {
     this.name = "SandboxError";
   }
 }
+
+// ---- a question to the person during a build (lib/build/job-runner.ts shows it in the progress panel and waits) ----
+export type AskOption = { id: string; label: string };
+export type AskQuestion = { question: string; options: AskOption[]; /** chosen when nobody answers in time (the safe choice) */ defaultId: string };
+/** by: "you" = the person chose; "timeout" = nobody answered in time, the default was taken. waitedMs: the build's clock is moved on by it. */
+export type AskAnswer = { choice: string; by: "you" | "timeout"; waitedMs: number };
+export type AskUser = (q: AskQuestion) => Promise<AskAnswer>;
