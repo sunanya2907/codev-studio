@@ -137,13 +137,14 @@ export default function PlanningChat({
         )}
       </ol>
 
-      <div className="sticky bottom-0 mt-6 flex flex-wrap items-center justify-end gap-2 bg-canvas/90 backdrop-blur py-3">
-        {notify && <span className="mr-auto">{notify}</span>}
+      {/* phones: the buttons one under the other, full width (Send answers, then Build, then the email switch) */}
+      <div className="sticky bottom-0 mt-6 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-end gap-2 bg-canvas/90 backdrop-blur py-3">
+        {notify && <span className="order-last flex justify-center sm:order-none sm:mr-auto">{notify}</span>}
         {open && (
           <button
             type="button"
             onClick={onSend}
-            className="h-10 px-4 rounded-xl text-xs font-semibold text-white bg-raised border border-white/10 hover:bg-hover transition flex items-center gap-2"
+            className="h-11 sm:h-10 px-4 rounded-xl text-xs font-semibold text-white bg-raised border border-white/10 hover:bg-hover transition flex items-center justify-center gap-2"
           >
             <Send className="w-3.5 h-3.5" aria-hidden="true" />
             {answeredOpen === open.questions.length ? "Send answers" : `Send answers (${open.questions.length - answeredOpen} left to the agent)`}
@@ -154,7 +155,7 @@ export default function PlanningChat({
           onClick={onBuild}
           disabled={!canBuild || plan.status === "asking"}
           title={plan.status === "done" ? undefined : "Build now: the agents decide what is still open"}
-          className="h-10 px-4 rounded-xl font-semibold text-xs text-brand-950 bg-brand-400 hover:bg-brand-500 active:scale-[0.99] transition flex items-center gap-2 disabled:opacity-50"
+          className="h-11 sm:h-10 px-4 rounded-xl font-semibold text-xs text-brand-950 bg-brand-400 hover:bg-brand-500 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-50"
         >
           <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
           {plan.status === "done" || plan.status === "failed" ? buildLabel : `Build now · ${buildLabel}`}

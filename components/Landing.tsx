@@ -211,25 +211,26 @@ export default function Landing({ builds }: { builds: number | null }) {
 
       {/* nav */}
       <header className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-canvas/85 backdrop-blur-md">
-        <div className="flex w-full items-center justify-between px-6 py-5 sm:px-10 lg:px-16">
+        <div className="flex w-full items-center justify-between px-5 py-4 sm:px-10 sm:py-5 lg:px-16">
         <Link href="/" className="flex items-center gap-2 text-xl font-semibold tracking-tight">
           {/* the Build_Core bracket icon (public/build-core-icon.svg); alt="" because the link already says Build_Core */}
           <Image src="/build-core-icon.svg" alt="" width={36} height={36} loading="eager" className="h-9 w-9" />
           Build_Core
         </Link>
-        <nav className="flex items-center gap-8 text-[15px] text-slate-300">
+        <nav className="flex items-center gap-3 text-[15px] text-slate-300 md:gap-8">
           <a href="#agents" className="hidden hover:text-white transition md:block">Agents</a>
           <a href="#how" className="hidden hover:text-white transition md:block">How it works</a>
           <a href="#pricing" className="hidden hover:text-white transition md:block">Pricing</a>
           {/* light / dark (components/ThemeToggle.tsx): on phones too, where the links above are hidden */}
           <ThemeToggle />
-          <a href="#start" className="hidden rounded-full border border-slate-700 px-5 py-2 hover:border-brand-400 hover:text-white transition md:block">Sign in</a>
+          {/* on phones too: the one way to the sign-in card without scrolling the whole page */}
+          <a href="#start" className="rounded-full border border-slate-700 px-4 py-1.5 text-sm hover:border-brand-400 hover:text-white transition md:px-5 md:py-2 md:text-[15px]">Sign in</a>
         </nav>
         </div>
       </header>
 
       {/* hero */}
-      <section className="relative z-10 mx-auto grid max-w-6xl items-center gap-12 px-6 pb-20 pt-[6.5rem] lg:grid-cols-[1.1fr_0.9fr]">
+      <section className="relative z-10 mx-auto grid max-w-6xl items-center gap-10 px-6 pb-12 pt-24 sm:gap-12 sm:pb-20 sm:pt-[6.5rem] lg:grid-cols-[1.1fr_0.9fr]">
         <div>
           <p className="bc-rise text-xs font-medium uppercase tracking-[0.2em] text-brand-500" style={{ animationDelay: "0.05s" }}>
             AI software engineering
@@ -268,7 +269,7 @@ export default function Landing({ builds }: { builds: number | null }) {
 
       {/* live number, only shown when it is real and meaningful */}
       {builds !== null && builds >= 10 && (
-        <Reveal className="relative z-10 mx-auto -mt-8 mb-14 max-w-6xl px-6">
+        <Reveal className="relative z-10 mx-auto -mt-4 mb-6 max-w-6xl px-6 sm:-mt-8 sm:mb-14">
           <p className="text-center text-sm text-slate-400">
             <span className="font-semibold text-white">{builds.toLocaleString("en-IN")}</span> apps built on Build_Core so far
           </p>
@@ -276,7 +277,7 @@ export default function Landing({ builds }: { builds: number | null }) {
       )}
 
       {/* agents */}
-      <section id="agents" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 py-20">
+      <section id="agents" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 py-12 sm:py-20">
         <Reveal>
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-brand-500">The pipeline</p>
           <h2 className="mt-2 font-serif text-3xl font-normal sm:text-4xl">Five agents, one connected result</h2>
@@ -335,7 +336,7 @@ export default function Landing({ builds }: { builds: number | null }) {
       </section>
 
       {/* how */}
-      <section id="how" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 py-20">
+      <section id="how" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 py-12 sm:py-20">
         <Reveal>
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-brand-500">How it works</p>
           <h2 className="mt-2 font-serif text-3xl font-normal sm:text-4xl">From idea to a running app in minutes</h2>
@@ -362,7 +363,7 @@ export default function Landing({ builds }: { builds: number | null }) {
       </section>
 
       {/* pricing (numbers come from lib/plans.ts) */}
-      <section id="pricing" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 py-20">
+      <section id="pricing" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 py-12 sm:py-20">
         <Reveal>
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-brand-500">Pricing</p>
           <h2 className="mt-2 font-serif text-3xl font-normal sm:text-4xl">Start free. Pay only when you need the code.</h2>
@@ -392,7 +393,7 @@ export default function Landing({ builds }: { builds: number | null }) {
       </section>
 
       {/* sign in */}
-      <section id="start" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 pb-24 pt-10">
+      <section id="start" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 pb-16 pt-6 sm:pb-24 sm:pt-10">
         <Reveal>
           <div className="mx-auto max-w-md">
             <div className="bc-card-glow rounded-3xl border border-slate-800 bg-slate-900/90 p-8 backdrop-blur">
@@ -511,14 +512,14 @@ export default function Landing({ builds }: { builds: number | null }) {
         </Reveal>
       </section>
 
+      {/* the tagline on its own line and the links in a row that wraps: nothing runs off a phone screen */}
       <footer className="relative z-10 border-t border-slate-900 px-6 py-8 text-center text-[11px] font-medium uppercase tracking-[0.2em] text-slate-500">
-        Build intelligently. Ship confidently.
-        <span className="mx-3">·</span>
-        <Link href="/terms" className="hover:text-slate-400">Terms</Link>
-        <span className="mx-3">·</span>
-        <Link href="/privacy" className="hover:text-slate-400">Privacy</Link>
-        <span className="mx-3">·</span>
-        <Link href="/pricing" className="hover:text-slate-400">Pricing</Link>
+        <p>Build intelligently. Ship confidently.</p>
+        <nav aria-label="Legal and pricing" className="mt-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+          <Link href="/terms" className="hover:text-slate-400">Terms</Link>
+          <Link href="/privacy" className="hover:text-slate-400">Privacy</Link>
+          <Link href="/pricing" className="hover:text-slate-400">Pricing</Link>
+        </nav>
       </footer>
     </main>
   );

@@ -888,16 +888,19 @@ export default function EditorClient({
               >
                 <Menu className="w-4 h-4" />
               </button>
-              {sidebarOpen && (
-                <div className="flex items-center gap-1.5">
+              {/* the name shows in the open menu, and always in the phone's top bar */}
+              <div className={`${sidebarOpen ? "flex" : "flex lg:hidden"} items-center gap-1.5`}>
                   <span className="font-semibold text-base tracking-tight bg-gradient-to-r from-white via-brand-200 to-brand-300 bg-clip-text text-transparent">
                     Build_Core
                   </span>
                   <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-brand-500/20 text-brand-300 border border-brand-500/30 font-semibold">
                     {tier}
                   </span>
-                </div>
-              )}
+              </div>
+            </div>
+            {/* phones: the theme button lives in this one top bar (the screens below hide theirs) */}
+            <div className="lg:hidden">
+              <ThemeToggle />
             </div>
           </div>
 
@@ -1023,7 +1026,7 @@ export default function EditorClient({
       {/* 2. FIRST SCREEN: only the centred chat box */}
       {view === "start" && (
         <main className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col bg-canvas lg:overflow-hidden">
-          <header className="h-16 px-3 sm:px-6 flex items-center justify-end border-b border-slate-800/80 bg-panel/60 backdrop-blur">
+          <header className="hidden lg:flex h-16 px-3 sm:px-6 items-center justify-end border-b border-slate-800/80 bg-panel/60 backdrop-blur">
             <ThemeToggle />
           </header>
           <div className={`flex-1 min-h-0 overflow-y-auto flex ${plan ? "items-start" : "items-center"}`}>
@@ -1074,7 +1077,9 @@ export default function EditorClient({
             <h2 className="min-w-0 truncate text-sm font-semibold text-white">{buildKind === "app" ? "Building your app" : "Building your website"}</h2>
             <div className="flex items-center gap-2">
               {notifyButton}
-              <ThemeToggle />
+              <span className="hidden lg:inline-flex">
+                <ThemeToggle />
+              </span>
             </div>
           </header>
           <div className="flex-1 min-h-0 p-3 sm:p-6 flex flex-col">
@@ -1090,10 +1095,10 @@ export default function EditorClient({
       {view === "result" && (
       <main className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col justify-between bg-canvas lg:overflow-hidden">
         <header className="min-h-16 px-3 sm:px-6 py-2 gap-2 flex-wrap border-b border-slate-800/80 flex items-center justify-between bg-panel/60 backdrop-blur">
-          <div className="flex items-center gap-2 bg-canvas p-1 rounded-xl border border-slate-800">
+          <div className="w-full sm:w-auto flex items-center gap-2 bg-canvas p-1 rounded-xl border border-slate-800">
             <button
               onClick={() => setActiveTab("editor")}
-              className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition ${
+              className={`flex-1 sm:flex-none justify-center flex items-center gap-2 px-4 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition ${
                 activeTab === "editor"
                   ? "bg-hover text-white"
                   : "text-slate-400 hover:text-white"
@@ -1105,7 +1110,7 @@ export default function EditorClient({
 
             <button
               onClick={() => setActiveTab("preview")}
-              className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-bold transition ${
+              className={`flex-1 sm:flex-none justify-center flex items-center gap-2 px-4 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition ${
                 activeTab === "preview"
                   ? "bg-hover text-white"
                   : "text-slate-400 hover:text-white"
@@ -1116,7 +1121,7 @@ export default function EditorClient({
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="w-full sm:w-auto flex items-center gap-2 sm:gap-3 overflow-x-auto [&>*]:shrink-0 [&>*]:whitespace-nowrap">
             {currentHistoryId && tier !== "FREE" && (
               <button
                 type="button"
@@ -1138,7 +1143,9 @@ export default function EditorClient({
                 Documents
               </a>
             )}
-            <ThemeToggle />
+            <span className="hidden lg:inline-flex">
+              <ThemeToggle />
+            </span>
             <button
               onClick={() => void handleExportZip("postgresql")}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 border border-brand-500/30 text-brand-300 text-xs font-bold transition"
@@ -1152,7 +1159,7 @@ export default function EditorClient({
         {/* CENTER STAGE: Active Agent Header + Code/Preview or UNLOCK FOR (Standard price) Overlay */}
         <div className="flex-1 min-h-[70vh] lg:min-h-0 p-3 sm:p-6 overflow-hidden flex flex-col">
           <div className="flex-1 rounded-2xl bg-panel border border-slate-800/90 flex flex-col overflow-hidden relative">
-            <div className="px-3 sm:px-5 py-3.5 gap-2 flex-wrap bg-raised border-b border-slate-800 flex items-center justify-between">
+            <div className="px-3 sm:px-5 py-2.5 sm:py-3.5 gap-2 bg-raised border-b border-slate-800 flex items-center justify-between [&>*:first-child]:min-w-0 [&>*:first-child]:flex-1">
               {activeTab === "preview" ? (
                 <div />
               ) : (
@@ -1169,25 +1176,28 @@ export default function EditorClient({
                   <button
                     onClick={enterPreviewFull}
                     title="Show the live preview full screen"
+                    aria-label="Full screen"
                     className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs transition"
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
-                    Full Screen
+                    <span className="hidden sm:inline">Full Screen</span>
                   </button>
                 ) : (
                   <button
                     onClick={handleCopyCode}
+                    aria-label="Copy the code"
+                    title="Copy the code"
                     className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs transition"
                   >
                     {copied ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        Copied
+                        <span className="hidden sm:inline">Copied</span>
                       </>
                     ) : (
                       <>
                         <Copy className="w-3.5 h-3.5" />
-                        Copy Buffer
+                        <span className="hidden sm:inline">Copy Buffer</span>
                       </>
                     )}
                   </button>
@@ -1308,7 +1318,7 @@ export default function EditorClient({
 
         {/* BOTTOM NAVIGATION & CUSTOMIZE BAR: [Back] [Next] [Customize Spec] */}
         <footer className="min-h-20 px-3 sm:px-6 py-3 flex-wrap border-t border-slate-800/80 bg-panel flex items-center justify-between gap-3 sm:gap-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="hidden sm:flex items-center gap-3 shrink-0">
             <button
               onClick={() =>
                 setActiveAgentIndex((prev) => Math.max(0, prev - 1))
@@ -1341,7 +1351,7 @@ export default function EditorClient({
               </p>
             )}
             <AttachChips files={customFiles} onRemove={(i) => setCustomFiles((p) => p.filter((_, j) => j !== i))} />
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3">
             <AttachButton files={customFiles} onChange={setCustomFiles} disabled={isCurrentAgentLocked || isGenerating} />
             <input
               type="text"
@@ -1353,13 +1363,13 @@ export default function EditorClient({
                   ? `Code is locked on the Free Plan — upgrade for ${STANDARD_PRICE_LABEL} to edit...`
                   : currentAgent.placeholder
               }
-              className="select-text flex-1 min-w-[10rem] bg-canvas border border-slate-800 rounded-xl px-4 py-2.5 text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 disabled:opacity-50"
+              className="select-text order-first sm:order-none w-full sm:w-auto sm:flex-1 min-w-[10rem] bg-canvas border border-slate-800 rounded-xl px-4 py-2.5 text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-brand-500 disabled:opacity-50"
             />
 
             <button
               onClick={handleCustomizeAgent}
               disabled={isGenerating}
-              className="px-5 py-2.5 rounded-xl font-semibold text-xs text-white bg-hover border border-slate-700 hover:bg-raised transition flex items-center gap-2 shrink-0"
+              className="flex-1 sm:flex-none justify-center px-5 py-2.5 rounded-xl font-semibold text-xs text-white bg-hover border border-slate-700 hover:bg-raised transition flex items-center gap-2 shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
               {currentAgent.buttonLabel}

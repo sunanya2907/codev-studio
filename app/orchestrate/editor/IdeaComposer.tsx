@@ -91,9 +91,10 @@ export default function IdeaComposer({
           className="select-text w-full min-h-[5.5rem] max-h-[45vh] overflow-y-auto resize-none bg-transparent px-2 py-1.5 text-base text-slate-100 placeholder-slate-500 focus:outline-none"
         />
 
+        {/* phones: the Website / App switch across the width, then the buttons in one row with Build the widest */}
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {/* What to build: a website or a mobile app (lib/app-mode.ts) */}
-          <div role="radiogroup" aria-label="What to build" className="flex gap-1 rounded-xl border border-slate-800 bg-canvas p-1">
+          <div role="radiogroup" aria-label="What to build" className="w-full sm:w-auto grid grid-cols-2 sm:flex gap-1 rounded-xl border border-slate-800 bg-canvas p-1">
             {(
               [
                 ["website", "Website", Globe],
@@ -107,7 +108,7 @@ export default function IdeaComposer({
                 aria-checked={buildKind === kind}
                 disabled={busy}
                 onClick={() => onKind(kind)}
-                className={`h-8 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 transition disabled:opacity-50 ${
+                className={`h-9 sm:h-8 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-50 ${
                   buildKind === kind ? "bg-wine-500 text-onwine" : "text-slate-400 hover:text-white"
                 }`}
               >
@@ -116,7 +117,7 @@ export default function IdeaComposer({
             ))}
           </div>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="w-full sm:w-auto sm:ml-auto flex items-center gap-2">
             {/* Enhance prompt: the AI rewrites the idea into a fuller one (free) */}
             <button
               type="button"
@@ -143,7 +144,7 @@ export default function IdeaComposer({
               type="button"
               onClick={() => onBuild()}
               disabled={busy || !billingReady}
-              className="h-10 px-4 whitespace-nowrap rounded-xl font-semibold text-xs text-brand-950 bg-brand-400 hover:bg-brand-500 active:scale-[0.99] transition flex items-center gap-2 disabled:opacity-50"
+              className="flex-1 sm:flex-none justify-center h-10 px-4 whitespace-nowrap rounded-xl font-semibold text-xs text-brand-950 bg-brand-400 hover:bg-brand-500 active:scale-[0.99] transition flex items-center gap-2 disabled:opacity-50"
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               {buildLabel}
