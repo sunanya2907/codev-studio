@@ -174,6 +174,28 @@ export function parseShape(text) {
   return Object.keys(shape).length ? shape : null;
 }
 
+/**
+ * A "|" inside a cell's JSON (\`"orderType": "PICKUP"|"DELIVERY"\`) is also the table's column separator: the cells are joined again
+ * while a { or [ (or a \`) is still open, so the request body is read whole. A real Sunrise Bakery build (Dec 2026) failed "place an
+ * order" because the body ended after orderType and recipientName, recipientPhone ... were never sent.
+ */
+export function joinSplitCells(parts) {
+  const open = (s) => {
+    let depth = 0;
+    for (const ch of s) {
+      if (ch === "{" || ch === "[") depth++;
+      else if (ch === "}" || ch === "]") depth--;
+    }
+    return depth > 0 || (s.split("`").length - 1) % 2 === 1;
+  };
+  const out = [];
+  for (const part of parts) {
+    if (out.length && open(out[out.length - 1])) out[out.length - 1] += "|" + part;
+    else out.push(part);
+  }
+  return out;
+}
+
 /** The request body shape the contract gives for METHOD PATH, or null. */
 export function contractShape(spec, method, path) {
   const text = String(spec || "");
@@ -191,7 +213,7 @@ export function contractShape(spec, method, path) {
       header = null;
       continue;
     }
-    const cells = line.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    const cells = joinSplitCells(line.replace(/^\||\|$/g, "").split("|")).map((c) => c.trim());
     if (/^\|?\s*:?-{2,}/.test(lines[i + 1]?.trim().replace(/^\|/, "") || "")) {
       header = cells.map((c) => c.toLowerCase());
       continue;
@@ -286,6 +308,10 @@ export function valueFor(key, hint, ctx) {
   if (/line1|address|street/.test(k)) return "12 MG Road";
   if (/url|image|avatar|photo|logo/.test(k)) return "https://example.com/journey.png";
   if (/date|birth|dob/.test(k) || /date/.test(h)) return "2000-01-01";
+  // the contract's own example value: "isFeatured": false, "gstRate": 0, "fee": 0, "notes": null
+  if (/^(true|false)$/.test(h)) return h === "true";
+  if (/^-?\d+(\.\d+)?$/.test(h)) return Number(h);
+  if (h === "null") return null;
   if (/\b(number|int|integer|float|decimal)\b/.test(h)) return 1;
   if (/\bbool(ean)?\b/.test(h)) return true;
   return PLACEHOLDER;

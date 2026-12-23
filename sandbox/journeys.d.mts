@@ -28,6 +28,8 @@ export type Shape = { [key: string]: { hint: string } | Shape | Shape[] };
 export function parsePrismaSchema(text: string): Schema;
 export function findModel(schema: Schema, names: string[]): SchemaModel | null;
 export function parseShape(text: string): Shape | null;
+/** Table cells joined again where a "|" was inside a cell's JSON. */
+export function joinSplitCells(parts: string[]): string[];
 export function contractShape(spec: string, method: string, path: string): Shape | null;
 export function fillShape(shape: Shape | null, ctx: Record<string, unknown>): Record<string, unknown>;
 export function findDeep(v: unknown, pred: (o: Record<string, unknown>) => boolean, depth?: number): Record<string, unknown> | null;
