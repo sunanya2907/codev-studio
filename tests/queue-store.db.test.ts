@@ -12,6 +12,16 @@ const enabled = process.env.QUEUE_DB_TEST === "1" && /@(localhost|127\.0\.0\.1)[
 const tag = `t${Date.now()}`;
 const queue = createQueue(prismaQueueStore, { staleMs: 60_000, maxAttempts: 2 });
 const mine = (n: number) => `${tag}-h${n}`;
+// claimNext takes the oldest waiting job of anyone. A test that needs its own job claims until it has it: a job an earlier test
+// left waiting (the polling test's, for one) is taken out of the way first, and afterAll removes it with the others.
+const claimOwn = async (workerId: string, historyId: string) => {
+  for (let tries = 0; tries < 10; tries++) {
+    const job = await queue.claimNext(workerId);
+    if (!job) break;
+    if (job.historyId === historyId) return job;
+  }
+  throw new Error(`the job ${historyId} was not claimed`);
+};
 
 describe.skipIf(!enabled)("prisma queue store (real database)", () => {
   beforeAll(async () => {
@@ -76,7 +86,7 @@ describe.skipIf(!enabled)("prisma queue store (real database)", () => {
 
   it("build questions: two answers at the same moment, only one counts; the default never overwrites it", async () => {
     await queue.enqueue({ userId: "u", historyId: mine(40), payload: { prompt: "x", tier: "STANDARD" } });
-    const job = (await queue.claimNext(`${tag}-asker`))!;
+    const job = await claimOwn(`${tag}-asker`, mine(40));
     const results = await Promise.all(["retry", "stop", "retry", "stop"].map((c) => queue.answer("u", job.id, 1, c)));
     expect(results.filter((r) => r === "ok")).toHaveLength(1);
     const first = (await queue.readAnswer(job.id, 1))!;
@@ -88,7 +98,7 @@ describe.skipIf(!enabled)("prisma queue store (real database)", () => {
 
   it("'Notify me by email': quick switches all land, the last one counts", async () => {
     await queue.enqueue({ userId: "u", historyId: mine(41), payload: { prompt: "x", tier: "STANDARD" } });
-    const job = (await queue.claimNext(`${tag}-mailer`))!;
+    const job = await claimOwn(`${tag}-mailer`, mine(41));
     for (const on of [true, false, true]) expect(await queue.setNotify("u", job.id, on)).toBe("ok");
     expect(await queue.notifyWanted(job.id)).toBe(true);
     expect(await queue.setNotify("someone-else", job.id, false)).toBe("not-found");
