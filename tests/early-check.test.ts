@@ -448,3 +448,16 @@ describe("the progress panel and the worker's STAGE lines show the early check",
     expect(JSON.parse(skip[0].replace(/^STAGE /, ""))).toEqual({ buildId: "h2", stage: "early", status: "skipped", reason: "not enough time left" });
   });
 });
+
+describe("the worker log shows WHAT failed, not only how many", () => {
+  it("the quick check logs its first errors, and what is left for the full check", async () => {
+    const lines: string[] = [];
+    const log = { log: (...a: unknown[]) => void lines.push(a.join(" ")), error: () => {} };
+    // a Fixer that changes nothing useful: the errors stay for the full check
+    await run({ log, callAI: async () => "" }).out;
+    const first = lines.find((l) => l.startsWith("EARLY ERRORS "))!;
+    expect(first).toContain("app/page.tsx:1 TS2322 Type 'string' is not assignable to type 'number'.");
+    expect(first).toContain('"total":2');
+    expect(lines.some((l) => l.startsWith("EARLY ERRORS LEFT") && l.includes("app/api/items/route.ts:1 TS2322"))).toBe(true);
+  });
+});

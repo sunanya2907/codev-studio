@@ -102,7 +102,9 @@ browser runs these itself after the build is saved). Each stage shows Waiting, W
   passed) or found fewer errors. "Fewer errors" counts EVERY error of the check (`parseReportAll` in `lib/build/error-parser.ts`),
   not only the 25 (`MAX_ERRORS`) that go to the Fixer: with the cut list, 60 -> 40 -> 30 type errors read "25 -> 25 -> 25" and a
   build whose repairs were working was stopped (the Sunrise Bakery build of 23 December). The log line `FIXER` shows `errors` (all)
-  and `sent` (to the Fixer). When the repairs really are stuck, the build first asks the person (see "The agents ask you"). After one repair round without progress the Fixer tries another way (it rewrites the failing files
+  and `sent` (to the Fixer). The lines `CHECK ERRORS` (each full check) and `EARLY ERRORS` / `EARLY ERRORS LEFT`
+  (the quick type check) show the total and the first 12 errors with file, line, code and message, so the worker window says what
+  failed (send those lines when a build fails). When the repairs really are stuck, the build first asks the person (see "The agents ask you"). After one repair round without progress the Fixer tries another way (it rewrites the failing files
   cleanly instead of patching them: `FIXER STRATEGY` in the log); after a second one the build stops, is saved as a draft and refunded
   instead of using every round until the time limit (`BUILD STOPPED EARLY`, with the errors per check). The `FIXER` line shows the
   errors before and after.

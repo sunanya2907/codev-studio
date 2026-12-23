@@ -2,7 +2,7 @@
 // A build is only allowed to be delivered when the LAST check passed. Everything else ends as an explicit failure.
 import { AiNotConfiguredError, AiUnavailableError } from "@/lib/ai/types";
 import type { CallAI } from "@/lib/build/ai-call";
-import { describeErrors, MAX_ERRORS, parseReportAll } from "@/lib/build/error-parser";
+import { describeErrors, errorLines, MAX_ERRORS, parseReportAll } from "@/lib/build/error-parser";
 import { requestFix } from "@/lib/build/fixer";
 import type { Parts } from "@/lib/build/fixes";
 import { journeyMarkdown, journeySummary, type JourneySummary } from "@/lib/build/journeys";
@@ -170,6 +170,8 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     const found = leaked.length ? secretsToErrors(leaked) : a11y.length ? a11y : phone.length ? phone : parseReportAll(raw, paths);
     const errors = found.slice(0, MAX_ERRORS);
     last = { ...raw, errors };
+    // what failed, in the worker log (the first errors; the Fixer gets up to MAX_ERRORS of them)
+    if (found.length) log.log("CHECK ERRORS", JSON.stringify({ round, total: found.length, first: errorLines(found) }));
     const record: RoundRecord = { round, ok: raw.ok, errors: found.length, ms: now() - t0, steps: raw.steps.map((s) => ({ name: s.name, status: s.status })), fixed: [] };
     rounds.push(record);
     deps.emit({ type: "verify", status: raw.ok ? "passed" : "failed", round, errors: found.length, steps: raw.steps.map((s) => ({ name: s.name, status: s.status, ms: s.ms })), detail: raw.ok ? undefined : describeErrors(errors, 4) });

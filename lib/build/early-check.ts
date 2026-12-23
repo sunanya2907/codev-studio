@@ -19,7 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { JobAbortedError, type CallAI } from "@/lib/build/ai-call";
-import { parseStepErrors } from "@/lib/build/error-parser";
+import { errorLines, parseStepErrors } from "@/lib/build/error-parser";
 import { requestFix } from "@/lib/build/fixer";
 import type { Parts } from "@/lib/build/fixes";
 import type { BuildError } from "@/lib/build/verify-types";
@@ -135,6 +135,8 @@ export async function checkPartsEarly(input: { spec: string; parts: Parts; appNa
   };
   const end = (status: EarlyCheckOutcome["status"], parts: Parts, before: number, after: number, changed: string[]): EarlyCheckOutcome => {
     const ms = now() - t0;
+    // what is left for the full check, in the worker log
+    if (after && best) log.log("EARLY ERRORS LEFT", JSON.stringify({ total: after, first: errorLines(best.errors) }));
     emit({ status: "done", before, after, changed: changed.length, ms });
     log.log("EARLY CHECK", JSON.stringify({ status, before, after, changed, seconds: Math.round(ms / 1000) }));
     return { parts, status, before, after, changed };
@@ -148,6 +150,7 @@ export async function checkPartsEarly(input: { spec: string; parts: Parts; appNa
   if (!best) return skip("the quick check could not run on this server; the full check does the type check");
   const before = best.errors.length;
   emit({ status: "result", round: 0, errors: before, stage: best.stage, ms: best.ms });
+  if (before) log.log("EARLY ERRORS", JSON.stringify({ stage: best.stage, total: before, first: errorLines(best.errors) }));
   if (!before) return end("passed", parts, 0, 0, []);
 
   const changed: string[] = [];

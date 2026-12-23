@@ -636,3 +636,17 @@ Admin (only for the admin): add, edit and delete products; see all orders and ch
     expect(read("README.md")).toContain("npm run early-check:prepare");
   });
 });
+
+describe("the worker log shows the full check's errors", () => {
+  it("CHECK ERRORS: the total and the first lines with file, line, code and message", async () => {
+    const { errorLines } = await import("@/lib/build/error-parser");
+    const long = "x".repeat(300);
+    expect(errorLines([{ step: "typecheck", file: "app/cart/page.tsx", line: 12, code: "TS2339", message: "Property 'items' does not exist\n  on type 'Order'.", fixable: true }, { step: "build", message: long, fixable: true }])).toEqual([
+      "app/cart/page.tsx:12 TS2339 Property 'items' does not exist on type 'Order'.",
+      `${"x".repeat(180)}...`,
+    ]);
+    expect(errorLines(Array.from({ length: 30 }, (_, i) => ({ step: "typecheck", file: `a${i}.ts`, message: "m", fixable: true })))).toHaveLength(12);
+    const src = read("lib/build/verify-loop.ts");
+    expect(src).toContain('if (found.length) log.log("CHECK ERRORS", JSON.stringify({ round, total: found.length, first: errorLines(found) }));');
+  });
+});

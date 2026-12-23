@@ -3,6 +3,18 @@
 // defects). Anything it does not recognise still becomes an error with the tail of the output, so nothing is ever lost.
 import type { BrowserCheck, BuildError, JourneyCheck, RunnerReport, SecurityProbe, StepResult } from "@/lib/build/verify-types";
 
+/**
+ * The first errors as short lines for the worker log ("app/cart/page.tsx:12 TS2339 Property 'items' does not exist ..."), so the
+ * person running the worker sees WHAT failed, not only how many: the root causes are fixed in the agents' rules from these lines.
+ */
+export function errorLines(errors: readonly BuildError[], max = 12): string[] {
+  return errors.slice(0, max).map((e) => {
+    const where = e.file ? `${e.file}${e.line ? `:${e.line}` : ""} ` : "";
+    const msg = e.message.replace(/\s+/g, " ").trim();
+    return `${where}${e.code ? `${e.code} ` : ""}${msg.length > 180 ? `${msg.slice(0, 180)}...` : msg}`;
+  });
+}
+
 /** At most this many errors go to the Fixer and the reports (the real number can be higher: see parseReportAll). */
 export const MAX_ERRORS = 25;
 const MAX_MESSAGE = 700;
