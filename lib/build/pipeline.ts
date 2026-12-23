@@ -20,7 +20,7 @@ import { applyBlockFiles, applyBlockSchema, blockIds, blockIssues, blocksFor } f
 import { a11yIssues } from "@/lib/build/audit";
 import { applyDesign, designIssues, pickTheme, type ImageSlot, type SiteImage } from "@/lib/design";
 import { findImages, imageProvider, imageQueriesPrompt, parseImageQueries } from "@/lib/design/images";
-import { industryContractIssues, industryPages, pickIndustry, withIndustryBlocks } from "@/lib/industries";
+import { exactScope, industryContractIssues, industryPages, pickIndustry, withIndustryBlocks } from "@/lib/industries";
 import { applyIndiaFiles, applyIndiaSchema, isIndiaIdea } from "@/lib/india-pack";
 import { AiNotConfiguredError, AiUnavailableError } from "@/lib/ai/types";
 import type { CallAI } from "@/lib/build/ai-call";
@@ -178,7 +178,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   // why the site has the size it has: the industry template and where each block came from (the idea, the industry, a shop)
   const fromIdea = new Set(blockIds(blocksFor({ idea: prompt })));
   const fromIndustry = new Set(industry?.blocks ?? []);
-  log.log("BUILD SCOPE", JSON.stringify({ buildId, industry: industry?.id ?? null, industryPages: pagesOfIndustry.length, blocks: blockIds(blocks).map((id) => ({ id, why: fromIdea.has(id) ? "the idea" : fromIndustry.has(id) ? `the ${industry?.title ?? "industry"} template` : "it is a shop (online payments)" })) }));
+  log.log("BUILD SCOPE", JSON.stringify({ buildId, industry: industry?.id ?? null, exactScope: exactScope(prompt), industryPages: pagesOfIndustry.length, blocks: blockIds(blocks).map((id) => ({ id, why: fromIdea.has(id) ? "the idea" : fromIndustry.has(id) ? `the ${industry?.title ?? "industry"} template` : "it is a shop (online payments)" })) }));
 
   // Full size (paid): three engineers write different pages at the same time. Every part is REQUIRED: a failed part is retried,
   // and when it still fails the whole build fails (refund) rather than silently delivering a smaller site.

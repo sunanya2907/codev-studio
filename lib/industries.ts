@@ -206,11 +206,41 @@ export const industryById = (id: IndustryId): Industry => byId.get(id)!;
 
 /** The industry of an idea: the first that matches, in the order above (a clinic that books appointments is a clinic). */
 export function pickIndustry(idea: string): Industry | null {
-  const first = INDUSTRIES.find((i) => i.detect.test(idea)) ?? null;
+  let first = INDUSTRIES.find((i) => i.detect.test(idea)) ?? null;
   // "a tailoring shop", "a sweet shop": the word shop alone is a local business; selling online is a shop
-  if (first?.id === "shop" && byId.get("local")!.detect.test(idea) && !SELLS_ONLINE.test(idea)) return byId.get("local")!;
-  return first;
+  if (first?.id === "shop" && byId.get("local")!.detect.test(idea) && !SELLS_ONLINE.test(idea)) first = byId.get("local")!;
+  // "only these pages": the template still knows the kind of site (its legal rules stay) but adds nothing of its own
+  return first && exactScope(idea) ? exactScoped(first) : first;
 }
+
+// ------------------------------------------------------------------------------------------------------------- exact scope
+// A template adds what a site of its kind USUALLY has (a shop: categories admin, reviews ...; a school: courses, admissions,
+// notices ...). When the person says "only these pages" / "exactly these" / "nothing else", or answers Agent 1's scope question with
+// "Only what I listed" (lib/planning.ts), those extras are not wanted: more code nobody asked for is more that can fail. The
+// template's LEGAL rules stay (children's data for schools, the telemedicine rules for clinics): they apply to what is built.
+export const EXACT_SCOPE =
+  /\b(exactly (?:these|the following|what i (?:listed|asked(?: for)?))|only (?:these|the following) (?:pages?|features?|screens?)|only what i (?:listed|asked(?: for)?)|keep it to (?:exactly )?(?:these|what i (?:listed|asked(?: for)?))|no (?:other|extra|additional) (?:pages?|features?|screens?)|just these (?:pages?|features?|screens?))\b/i;
+export const exactScope = (idea: string): boolean => EXACT_SCOPE.test(idea);
+/** For Agent 1 when the person asked for exactly what they listed. */
+export const EXACT_SCOPE_RULE = `
+
+EXACT SCOPE: the person said they want exactly what they listed (for example "only these pages" or "Only what I listed"). Build those pages, roles and features, plus only what every site needs to work (sign-in, the user's own area, the admin pages for what they listed, privacy and terms), and nothing else: no extra pages, sections, entities or features that this kind of site usually has.`;
+const LEGAL_RULE = /^(CHILDREN'S DATA|India's Telemedicine)/;
+/** The template without its extras: no required parts, no blocks of its own, only its legal rules. */
+export function exactScoped(industry: Industry): Industry {
+  const legal = industry.rules.contract
+    .split("\n")
+    .filter((l) => LEGAL_RULE.test(l.trim()))
+    .join("\n");
+  return {
+    ...industry,
+    blocks: [],
+    required: { entities: [], endpoints: [], pages: [] },
+    rules: { contract: legal ? `\n${legal}` : "", frontend: "", backend: "", database: "" },
+  };
+}
+/** The pages a template would add (for Agent 1's scope question), e.g. "/courses, /admissions, /notices". */
+export const usualPages = (industry: Industry): string => industry.required.pages.map((alts) => alts[0]).filter((p) => !p.includes("[")).join(", ");
 const SELLS_ONLINE = /\b(cart|checkout|e-?commerce|order(?:s|ing)? online|online (?:store|shop|orders?)|sell\w*|products?|catalog(?:ue)?|delivery|marketplace|buy)\b/i;
 
 /** The blocks a build gets: those selected for it plus those its industry always needs (same order as BLOCKS). */
@@ -223,7 +253,7 @@ export function withIndustryBlocks(blocks: readonly Block[], industry: Industry 
 export function industryRules(agent: IndustryAgent, industry: Industry | null): string {
   if (!industry) return "";
   const r = industry.rules[agent];
-  if (agent !== "contract") return r;
+  if (agent !== "contract" || !industry.required.pages.length) return r;
   return `${r}
 The contract MUST contain (checked by code): entities ${list(industry.required.entities)}; endpoints ${list(industry.required.endpoints)}; pages ${list(industry.required.pages)}.`;
 }

@@ -8,7 +8,7 @@ import { AiNotConfiguredError, aiConfigured, generateText } from "@/lib/ai";
 import { logActivity } from "@/lib/activity";
 import { consentMissing } from "@/lib/consent-guard";
 import { parseBuildKind } from "@/lib/app-mode";
-import { cleanAnswers, parsePlanReply, planningPrompt, PLANNING_MAX_ROUNDS, type PlanReply } from "@/lib/planning";
+import { cleanAnswers, parsePlanReply, planningPrompt, PLANNING_MAX_QUESTIONS, PLANNING_MAX_ROUNDS, scopeQuestion, type PlanReply } from "@/lib/planning";
 
 export const maxDuration = 60;
 
@@ -52,7 +52,11 @@ export async function POST(req: Request) {
       deadline: Date.now() + 45_000,
       attemptTimeoutMs: 35_000,
     });
-    return NextResponse.json(parsePlanReply(r.text, round) satisfies PlanReply);
+    const reply = parsePlanReply(r.text, round);
+    // round 1: the scope question (asked by code) comes first, even when Agent 1 had nothing else to ask
+    const scope = round === 0 ? scopeQuestion(prompt) : null;
+    if (scope) return NextResponse.json({ done: false, questions: [scope, ...reply.questions.slice(0, PLANNING_MAX_QUESTIONS - 1)], summary: "" } satisfies PlanReply);
+    return NextResponse.json(reply satisfies PlanReply);
   } catch (err) {
     void reportError(err, { source: "server", route: "/api/clarify" }); // shown on /admin/debug
     // The builder then offers to build straight away (the agents decide the open points).

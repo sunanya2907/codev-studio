@@ -649,6 +649,14 @@ with one problem left. The platform now wraps such pages itself (`wrapSearchPara
 after every Fixer answer (`lib/build/fixes.ts`). Checked with a real Next.js 15.5.29 build: failed before, builds after. Tests:
 `tests/suspense-wrap.test.ts`.
 
+**Only what was asked.** A template (shop, school, clinic, booking ...) adds what such a site usually has. When the idea says
+"only these pages", "exactly these", "no extra pages" and similar (`EXACT_SCOPE` in `lib/industries.ts`), the template still
+recognises the kind of site and keeps its LEGAL rules (children's data for schools, the telemedicine rules for clinics), but adds
+no pages, entities, endpoints or blocks of its own, and Agent 1 gets `EXACT_SCOPE_RULE`. When the idea matches a template and does
+not say so, the planning chat's first round asks it (by code, not left to the AI): "Should Build Core also add what a <kind> site
+usually has (/courses, /admissions ...), or build only what you listed?" with "Only what I listed" / "Add the usual pages too".
+The worker log line `BUILD SCOPE` shows `exactScope`. Tests: `tests/exact-scope.test.ts`.
+
 **No online payment means none.** An idea that says "pay on delivery", "cash on delivery", "no online payment" and similar
 (`NO_ONLINE_PAYMENT` in `lib/blocks/catalog.ts`) gets no Razorpay / Stripe block, not from its words, not as a shop and not from the
 shop template, and Agent 1 gets `NO_ONLINE_PAYMENT_RULE` (orders are PENDING, paid on delivery or pickup, no gateway). Code that

@@ -3,6 +3,7 @@
 // "Build now"). Asking is free; tokens are charged only when the build starts. Pure functions, used by /api/clarify and the
 // builder (app/orchestrate/editor/PlanningChat.tsx), so both sides agree on the limits and on what the build receives.
 import type { BuildKind } from "@/lib/app-mode";
+import { exactScope, pickIndustry, usualPages } from "@/lib/industries";
 
 /** Hidden safety cap: after this many rounds Agent 1 stops asking (each round is a paid AI call; the person can build any time). */
 export const PLANNING_MAX_ROUNDS = 8;
@@ -65,6 +66,24 @@ export function parsePlanReply(text: string, round: number): PlanReply {
     }));
   const done = parsed.done === true || questions.length === 0;
   return { done, questions: done ? [] : questions, summary: clip(parsed.summary, 400) };
+}
+
+/** The answer to the scope question that keeps a template's usual extras out (lib/industries.ts EXACT_SCOPE matches it). */
+export const ONLY_WHAT_I_LISTED = "Only what I listed";
+/**
+ * Round 1, asked by code (not left to the AI): when the idea matches a template (a shop, a school, a clinic ...) and does not
+ * already say "only these pages", should the template's usual pages be added? Nobody gets a dozen extra pages by surprise.
+ */
+export function scopeQuestion(idea: string): PlanQuestion | null {
+  if (exactScope(idea)) return null;
+  const industry = pickIndustry(idea);
+  const pages = industry ? usualPages(industry) : "";
+  if (!industry || !pages) return null;
+  return {
+    id: "r1scope",
+    question: `Should Build Core also add what a ${industry.title.toLowerCase()} site usually has (${pages}), or build only what you listed?`,
+    options: [ONLY_WHAT_I_LISTED, "Add the usual pages too"],
+  };
 }
 
 /** What the build receives: the idea, then every answer of the planning chat. */
