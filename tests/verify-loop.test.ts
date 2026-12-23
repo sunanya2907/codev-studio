@@ -124,7 +124,8 @@ describe("verifyAndRepair", () => {
   });
 
   it("gives up after the repair rounds, uses a stronger model from the third repair, and is NOT ok", async () => {
-    const s = fakeSandbox(() => TYPE_ERROR);
+    // each check gets one step further (progress), but the build never passes: all repair rounds are used
+    const s = fakeSandbox((_f, round) => ({ ...TYPE_ERROR, steps: [...Array.from({ length: round }, (_, i) => ({ name: `extra-${i}`, status: "ok" as const, ms: 1, output: "" })), ...TYPE_ERROR.steps] }));
     const agents: string[] = [];
     const ai: CallAI = async (_p, extra) => {
       agents.push(String(extra?.agent));
@@ -136,6 +137,42 @@ describe("verifyAndRepair", () => {
     expect(s.runs).toHaveLength(5); // first check + 4 repairs, each re-checked
     expect(agents).toEqual(["fixer", "fixer", "fixer-strong", "fixer-strong"]);
     expect(o.errors[0]).toMatchObject({ file: "app/page.tsx" });
+  });
+
+  it("stops early when repairs do not reduce the errors: tries a rewrite once, then stops and saves money", async () => {
+    const s = fakeSandbox(() => TYPE_ERROR); // the same error after every repair
+    const prompts: string[] = [];
+    const logs: string[] = [];
+    const ai: CallAI = async (p) => (prompts.push(p), file("app/page.tsx", BROKEN_HOME));
+    const { d } = deps(s.sandbox, ai, { maxRepairs: 5 });
+    const o = await verifyAndRepair({ spec: "x", parts: brokenParts() }, { ...d, log: { log: (...a: unknown[]) => logs.push(a.join(" ")), error: () => {} } });
+    expect(o).toMatchObject({ status: "unfixed", ok: false });
+    expect(o.message).toMatch(/^Stopped early to save cost: 2 repair rounds in a row did not reduce the errors \(errors per check: 1 -> 1 -> 1\)/);
+    expect(s.runs).toHaveLength(3); // not 6: first check, a patch, a rewrite, then stop
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).not.toContain("ANOTHER WAY THIS TIME");
+    expect(prompts[1]).toContain("ANOTHER WAY THIS TIME"); // the second strategy before giving up
+    expect(logs.some((l) => l.startsWith("FIXER STRATEGY") && l.includes('"strategy":"rewrite"'))).toBe(true);
+    expect(logs.some((l) => l.startsWith("BUILD STOPPED EARLY"))).toBe(true);
+    expect(logs.find((l) => l.startsWith("FIXER {") && l.includes('"round":1'))).toContain('"before":1');
+  });
+
+  it("a check that gets further counts as progress even with more errors (the next step found new problems)", async () => {
+    // round 0: the Prisma schema check fails (1 error); round 1: the schema passes, the type check then finds 2 errors;
+    // round 2: the type check finds 2 errors again (no progress: the rewrite is tried); round 3: passes
+    const steps = TYPE_ERROR.steps;
+    const twoErrors = { ...steps[5], output: "app/page.tsx(1,40): error TS2322: Type 'string' is not assignable to type 'number'.\napp/login/page.tsx(2,1): error TS2304: Cannot find name 'x'.\n" };
+    const s = fakeSandbox((_f, round) =>
+      round === 0
+        ? { ...TYPE_ERROR, steps: [steps[0], steps[1], { ...steps[2], status: "failed" as const, output: "prisma/schema.prisma:3 Error validating: unknown field" }, ...steps.slice(3, 5), { ...steps[5], status: "skipped" as const, output: "" }, ...steps.slice(6)] }
+        : round <= 2
+          ? { ...TYPE_ERROR, steps: [...steps.slice(0, 5), twoErrors, ...steps.slice(6)] }
+          : GOOD,
+    );
+    const { d } = deps(s.sandbox, async () => file("app/page.tsx", BROKEN_HOME), { maxRepairs: 5 });
+    const o = await verifyAndRepair({ spec: "x", parts: brokenParts() }, d);
+    expect(o.status).toBe("passed"); // 1 -> 2 errors was progress (a later step), 2 -> 2 was not: one rewrite, then it passed
+    expect(s.runs).toHaveLength(4);
   });
 
   it("does not waste AI calls on problems the code cannot fix (npm down, sandbox crash)", async () => {
@@ -299,7 +336,9 @@ describe("failureReport", () => {
     const s = fakeSandbox(() => TYPE_ERROR);
     const o = await verifyAndRepair({ spec: "x", parts: brokenParts() }, deps(s.sandbox, async () => file("app/page.tsx", BROKEN_HOME), { maxRepairs: 1 }).d);
     const text = failureReport(o);
-    expect(text).toContain("# Build verification FAILED");
+    expect(text.startsWith("# Not verified - Build verification FAILED")).toBe(true); // honest from the first line
+    expect(text).toContain("Nothing in this draft is confirmed to work");
+    expect(text).not.toMatch(/\[x\]/i);
     expect(text).toContain("not delivered as finished");
     expect(text).toMatch(/\| first check \| failed \| 1 \|/);
     expect(text).toContain("app/page.tsx:1: Type 'string' is not assignable");

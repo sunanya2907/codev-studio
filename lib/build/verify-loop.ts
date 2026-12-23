@@ -64,6 +64,13 @@ export type VerifyLoopDeps = {
 };
 
 export const DEFAULT_MAX_REPAIRS = 5;
+/**
+ * Repair rounds in a row without progress before the loop stops (a failed build is still paid AI usage). Progress = the check got
+ * further (more steps passed) or found fewer errors. After the FIRST round without progress the Fixer tries another way (it
+ * rewrites the failing files cleanly instead of patching them); if that does not help either, the build stops early, is saved as
+ * a draft and refunded instead of spending more rounds until the time limit.
+ */
+export const NO_PROGRESS_LIMIT = 2;
 /** At most this many repair rounds are spent on accessibility alone; what is left after them is reported, it does not fail the build. */
 export const A11Y_REPAIR_ROUNDS = 2;
 const MIN_TIME_FOR_CHECK_MS = 120_000;
@@ -78,6 +85,8 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
   let parts = input.parts;
   let rejected: { path: string; reason: string }[] = [];
   let noChangeStreak = 0;
+  let noProgress = 0; // sandbox rounds in a row that did not get further
+  let prevCheck: { passed: number; errors: number } | null = null; // the last SANDBOX round (not the key scan or accessibility pre-checks)
   let last: VerifyReport | null = null;
   let lastSecrets: SecretFinding[] = [];
   let lastFiles: GenFile[] | null = null;
@@ -150,6 +159,18 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
       return finish("passed", round === 0 ? "The build compiled and ran on the first check." : `The build compiled and ran after ${round} repair round(s).`);
     }
 
+    // ---- progress: did this check get further than the last one? (only real sandbox rounds are compared) ----
+    if (!leaked.length && !a11y.length) {
+      const now2 = { passed: raw.steps.filter((x) => x.status === "ok").length, errors: errors.length };
+      if (prevCheck) noProgress = now2.passed > prevCheck.passed || (now2.passed === prevCheck.passed && now2.errors < prevCheck.errors) ? 0 : noProgress + 1;
+      prevCheck = now2;
+    }
+    if (noProgress >= NO_PROGRESS_LIMIT && errors.some((e) => e.fixable)) {
+      const seq = rounds.map((r) => r.errors).join(" -> ");
+      log.log("BUILD STOPPED EARLY", JSON.stringify({ round, errors: errors.length, sequence: seq, reason: `${NO_PROGRESS_LIMIT} repair rounds in a row did not reduce the errors` }));
+      return finish("unfixed", `Stopped early to save cost: ${NO_PROGRESS_LIMIT} repair rounds in a row did not reduce the errors (errors per check: ${seq}).`);
+    }
+
     // ---- not the code's fault: asking the AI to change code cannot help ----
     if (!errors.some((e) => e.fixable)) return finish("infrastructure", `The check failed for a reason the code cannot fix: ${describeErrors(errors, 3)}`);
     if (round >= maxRepairs) return finish("unfixed", `The build still fails after ${maxRepairs} repair rounds.`);
@@ -159,10 +180,13 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     deps.emit({ type: "verify", status: "fixing", round, errors: errors.length });
     try {
       const fixable = errors.filter((e) => e.fixable);
-      const fix = await requestFix(deps.callAI, parts, { spec: input.spec, errors: fixable, files: project.files, attempt: round, rejected }, input.appName);
+      // the round before did not help: try another way (rewrite the failing files cleanly instead of patching them again)
+      const rewrite = noProgress >= 1;
+      if (rewrite) log.log("FIXER STRATEGY", JSON.stringify({ round, strategy: "rewrite", reason: "the last repair round did not reduce the errors" }));
+      const fix = await requestFix(deps.callAI, parts, { spec: input.spec, errors: fixable, files: project.files, attempt: round, rejected, ...(rewrite ? { rewrite: true } : {}) }, input.appName);
       rejected = fix.rejected;
       record.fixed = fix.applied;
-      log.log("FIXER", JSON.stringify({ round, errors: errors.length, applied: fix.applied, rejected: fix.rejected.length }));
+      log.log("FIXER", JSON.stringify({ round, errors: errors.length, before: rounds[round - 1]?.errors ?? null, applied: fix.applied, rejected: fix.rejected.length }));
       if (!fix.applied.length) {
         noChangeStreak++;
         if (noChangeStreak >= 2) return finish("unfixed", "The Fixer could not produce a usable change twice in a row.");
@@ -178,7 +202,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
 
 /** A human-readable report of a failed verification (kept with the draft, shown in the QA report). */
 export function failureReport(o: VerifyOutcome): string {
-  const lines = [`# Build verification FAILED`, "", `Result: **${o.status}** - ${o.message}`, "", `The build was written, but it was **not delivered as finished** because it did not pass the automatic check (install, schema, type check, production build, opening every page).`, ""];
+  const lines = [`# Not verified - Build verification FAILED`, "", `Result: **${o.status}** - ${o.message}`, "", `The build was written, but it was **not delivered as finished** because it did not pass the automatic check (install, schema, type check, production build, opening every page). Nothing in this draft is confirmed to work.`, ""];
   lines.push(`## Check rounds`, "", "| Round | Result | Errors | Files changed by the Fixer |", "| --- | --- | --- | --- |");
   for (const r of o.rounds) lines.push(`| ${r.round === 0 ? "first check" : `after repair ${r.round}`} | ${r.ok ? "passed" : "failed"} | ${r.errors} | ${r.fixed.join(", ") || "-"} |`);
   if (o.errors.length) lines.push("", "## What still fails", "", describeErrors(o.errors, 15));

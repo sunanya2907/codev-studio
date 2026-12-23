@@ -98,6 +98,15 @@ browser runs these itself after the build is saved). Each stage shows Waiting, W
   missing or broken component, helper or types file) are fixed first, in one request for that file; the other errors follow by
   file, at most 3 files and 4 requests per repair round (the rest waits for the next round). A later request never overwrites a file
   an earlier request of the same round fixed. Worker log: `FIXER PLAN`, `FIXER SKIPPED`.
+- **Stop early to save money** (`NO_PROGRESS_LIMIT` in `lib/build/verify-loop.ts`). Progress = the check got further (more steps
+  passed) or found fewer errors. After one repair round without progress the Fixer tries another way (it rewrites the failing files
+  cleanly instead of patching them: `FIXER STRATEGY` in the log); after a second one the build stops, is saved as a draft and refunded
+  instead of using every round until the time limit (`BUILD STOPPED EARLY`, with the errors per check). The `FIXER` line shows the
+  errors before and after.
+- **Honest QA reports** (`lib/qa-review.ts`). Every report starts with what the automatic check of THIS build really did, written
+  by code from its verification record, or with **Not verified**; the AI reviewer is told it only read the code, and ticked
+  checkboxes or check-mark emojis in its answer become plain bullets. A failed build's report starts with "Not verified". The editor
+  never shows a made-up checklist (`QA_BEFORE_FIRST_BUILD`, `QA_NOT_READY`).
 - **Build what was asked.** The contract agent gets `SCOPE_RULE` (`lib/agents.ts`): what the idea asks for, the essentials and what its
   industry template requires, no optional extras nobody asked for. Worker log: `BUILD SCOPE` (the industry, and where each
   integration block came from).

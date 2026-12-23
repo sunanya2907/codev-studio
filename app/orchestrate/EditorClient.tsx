@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { isQaPending } from "@/lib/qa-review";
+import { isQaPending, QA_BEFORE_FIRST_BUILD, QA_NOT_READY } from "@/lib/qa-review";
 import { useRouter } from "next/navigation";
 import ProfileModal, { Avatar, type Profile } from "@/components/ProfileModal";
 import { saveAs } from "file-saver";
@@ -242,7 +242,7 @@ export default function EditorClient({
     frontend: `export default function GeneratedApp() {\n  return (\n    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-8">\n      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl text-center">\n        <span className="px-3 py-1 text-xs font-semibold bg-brand-500/20 text-brand-300 rounded-full">Live Preview Ready</span>\n        <h1 className="text-2xl font-bold mt-4">Build_Core Dynamic App</h1>\n        <p className="text-slate-400 text-sm mt-2">Enter an app idea on the left and click Build to render your live interactive UI here.</p>\n      </div>\n    </div>\n  );\n}`,
     backend: `import { NextResponse } from "next/server";\n\nexport async function GET() {\n  return NextResponse.json({ status: "ok", message: "Agent 3 Backend API Ready" });\n}`,
     database: `model Item {\n  id        String   @id @default(cuid())\n  title     String\n  completed Boolean  @default(false)\n  createdAt DateTime @default(now())\n}`,
-    qa: `# Security & Deployment Audit (Agent 5)\n- [x] Environment variables isolated\n- [x] Prisma SQL injection protection verified\n- [x] NextAuth session middleware active\n- [x] Ready for zero-config Vercel production build`,
+    qa: QA_BEFORE_FIRST_BUILD, // never a made-up "verified" checklist: the real report comes from Agent 5 and the build's check
     flow: `# Pseudocode & Flowcharts\n\nThe flowcharts and pseudocode of your app appear here after the build finishes.`,
   });
 
@@ -604,7 +604,7 @@ export default function EditorClient({
         database: data.database || buffers.database,
         qa:
           data.qa ||
-          `# Agent 5 QA Report\n- [x] Verified Spec & API routes for: "${prompt.slice(0, 40)}..."\n- [x] Production build checks passed.`,
+          QA_NOT_READY,
         flow: data.flowPending
           ? "# Pseudocode & Flowcharts\n\nThe flowcharts and pseudocode are being drawn. They appear here in a moment."
           : buffers.flow,

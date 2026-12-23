@@ -29,6 +29,8 @@ export type FixerInput = {
   rejected?: { path: string; reason: string }[];
   /** The files this request should change (at most FIXER_FILES_PER_REQUEST). Empty or missing: whatever the errors need. */
   focus?: string[];
+  /** The last repair round did not reduce the errors: rewrite the failing files cleanly instead of patching them again. */
+  rewrite?: boolean;
 };
 
 /** Files one Fixer request may change. */
@@ -160,6 +162,11 @@ const SECURITY_RULES = [
   "",
 ].join("\n");
 
+/** Added when patching did not help: the other strategy before the loop stops early. */
+const REWRITE_RULE = `
+ANOTHER WAY THIS TIME: the last repair round did not reduce the errors, so patching these files again will not work. REWRITE each file you change from scratch, cleanly and COMPLETE, from the product contract: keep its route, its default export, the exports other files import and the API paths it calls, but do not copy the broken code. Prefer simple, plainly typed code over clever code.
+`;
+
 export function fixerPrompt(input: FixerInput): string {
   const security = input.errors.some((e) => e.step === "security" || e.step === "secrets") ? SECURITY_RULES : "";
   const focus = input.focus?.length
@@ -188,7 +195,7 @@ RULES
 7. prisma/schema.prisma must keep a model User with id, email (unique), name, passwordHash and role (String): the platform's seed script needs exactly that. Keep the generator "prisma-client-js" and the datasource provider "postgresql" with url env("DATABASE_URL") unchanged.
 8. A page or API route that crashes at runtime must be fixed in that file: never assume a fetch returned data (use optional chaining and defaults), never assume a list is not empty.
 9. Keep every existing export that other files rely on (default page components, GET / POST / PUT / DELETE handlers).
-${security}${focus}${input.attempt >= 1 ? `\nEarlier repair attempts did not fully work, so the errors below are what REMAINS. Look carefully at imports, exact types and file paths before you answer.\n` : ""}${input.rejected?.length ? `\nYour previous answer contained files that were refused: ${input.rejected.map((r) => `${r.path} (${r.reason})`).join("; ")}. Do not repeat that.\n` : ""}
+${security}${focus}${input.rewrite ? REWRITE_RULE : ""}${input.attempt >= 1 ? `\nEarlier repair attempts did not fully work, so the errors below are what REMAINS. Look carefully at imports, exact types and file paths before you answer.\n` : ""}${input.rejected?.length ? `\nYour previous answer contained files that were refused: ${input.rejected.map((r) => `${r.path} (${r.reason})`).join("; ")}. Do not repeat that.\n` : ""}
 ERRORS (${input.errors.length})
 ${errorLines}
 ${notShown.length ? `\n(The files for these errors are too large to show: ${[...new Set(notShown.map((e) => e.file))].join(", ")}. Return a complete corrected file only if you are certain of it.)\n` : ""}

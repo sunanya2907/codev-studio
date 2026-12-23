@@ -208,7 +208,8 @@ Sections:
 ## 5. Fixes to apply first  (prioritised checklist)
 ## 6. Deployment checklist for Vercel  (env vars such as DATABASE_URL and SESSION_SECRET, prisma db push, build command, post-deploy smoke tests)
 
-Be specific and honest: only report what is actually in the code, and say so if something is fine. Do not invent files.${QA_QUALITY}${tracking ? QA_TRACKING_ADDENDUM : ""}${healthcare ? QA_HEALTH_ADDENDUM : ""}
+Be specific and honest: only report what is actually in the code, and say so if something is fine. Do not invent files.
+You only READ the code; you did not run, build or test anything. Never write ticked checkboxes ("- [x]"), check-mark emojis, or words like "verified", "tested", "passed" or "production ready" about checks; the real results of the automatic check are added above your report by code. Write findings as plain bullets.${QA_QUALITY}${tracking ? QA_TRACKING_ADDENDUM : ""}${healthcare ? QA_HEALTH_ADDENDUM : ""}
 
 SRS:
 ${srs}

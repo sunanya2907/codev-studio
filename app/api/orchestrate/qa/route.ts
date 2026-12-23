@@ -9,7 +9,8 @@ import { qaPrompt } from "@/lib/agents";
 import { runStaticChecks } from "@/lib/checks";
 import { isHealthcareIdea } from "@/lib/healthcare";
 import { isTrackingIdea } from "@/lib/tracking";
-import { carriedWarnings, isQaPending } from "@/lib/qa-review";
+import { carriedWarnings, checkedSection, isQaPending, stripClaims } from "@/lib/qa-review";
+import { parseVerification } from "@/lib/docs";
 
 // Its own function call = its own time budget (separate from the build that wrote the code).
 export const maxDuration = 300;
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
 
     const row = await db.generationHistory.findFirst({
       where: { id: historyId, userId }, // ownership check
-      select: { id: true, prompt: true, spec: true, frontend: true, backend: true, database: true, qa: true, status: true },
+      select: { id: true, prompt: true, spec: true, frontend: true, backend: true, database: true, qa: true, status: true, verification: true },
     });
     if (!row) return NextResponse.json({ error: "Build not found." }, { status: 404 });
     if (row.status !== "DONE") return NextResponse.json({ error: "This build is not finished." }, { status: 409 });
@@ -75,7 +76,8 @@ export async function POST(req: Request) {
     }
 
     const checks = runStaticChecks(row.spec, row.frontend, row.backend, row.database);
-    const qa = `${text}${carriedWarnings(row.qa)}${checks.markdown}`;
+    // honest first: what the automatic check of this build really did (written by code), then the review without ticked claims
+    const qa = `${checkedSection(parseVerification(row.verification))}\n${stripClaims(text)}${carriedWarnings(row.qa)}${checks.markdown}`;
 
     // Only write if nobody finished the review in the meantime.
     await db.generationHistory.updateMany({ where: { id: row.id, userId, qa: row.qa }, data: { qa } });
