@@ -66,6 +66,13 @@ const STORAGE_SHIM = `(function () {
   }
 })();`;
 
+/**
+ * Pages read process.env.NEXT_PUBLIC_* (Next.js writes the values in when it builds the site). The preview runs the code in the
+ * browser, where there is no "process": without this every such page crashed with "process is not defined". Unset values are
+ * undefined, as on a real site without them.
+ */
+export const PROCESS_SHIM = 'if(!window.process){window.process={env:{NODE_ENV:"production"},browser:true}}';
+
 /** JSON that is safe to embed inside an inline <script> block. */
 function toScriptJson(value: unknown): string {
   return JSON.stringify(value)
@@ -532,6 +539,7 @@ export function buildPreviewHtml(frontendCode: string): string {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content="${csp}" />
     <script>${STORAGE_SHIM}</script>
+    <script>${PROCESS_SHIM}</script>
     <script src="${TAILWIND_URL}"></script>
     <script>tailwind.config = { theme: { extend: ${toScriptJson(TAILWIND_THEME_EXTEND)} } };</script>
     <style>

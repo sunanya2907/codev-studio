@@ -20,23 +20,47 @@ export function Select({ className = "", children, ...rest }: SelectHTMLAttribut
   );
 }
 
-type FieldProps = { label: string; hint?: string; error?: string | null; required?: boolean; className?: string; children: ReactElement };
+type FieldProps = { label: string; hint?: string; error?: string | null; required?: boolean; className?: string; children?: ReactNode };
+
+const CONTROLS = new Set<unknown>(["input", "textarea", "select", Input, Textarea, Select]);
+
+/**
+ * The input inside the field gets the label's id and the hint / error descriptions. Usually it is the only child; a field may also
+ * hold more (a help line under the input, a show-password button in a wrapper): then the first input, text area or select, also
+ * inside a wrapper, is the one, and everything else is shown as it is.
+ */
+function wire(children: ReactNode, props: Record<string, unknown>, done: { yes: boolean }): ReactNode {
+  return Children.map(children, (child) => {
+    if (done.yes || !isValidElement(child)) return child;
+    const el = child as ReactElement<Record<string, unknown>>;
+    if (CONTROLS.has(el.type)) {
+      done.yes = true;
+      return cloneElement(el, { ...props, required: props.required ?? el.props.required });
+    }
+    const inner = el.props.children as ReactNode;
+    return inner === undefined || inner === null ? el : cloneElement(el, undefined, wire(inner, props, done));
+  });
+}
 
 export default function Field({ label, hint, error, required, className = "", children }: FieldProps) {
   const id = useId();
   const hintId = hint ? id + "-hint" : undefined;
   const errorId = error ? id + "-error" : undefined;
-  const only = Children.only(children);
-  const props = (only.props ?? {}) as Record<string, unknown>;
-  const inputId = (props.id as string) || id;
-  const control = isValidElement(only)
-    ? cloneElement(only as ReactElement<Record<string, unknown>>, {
-        id: inputId,
-        "aria-invalid": error ? true : undefined,
-        "aria-describedby": [errorId, hintId].filter(Boolean).join(" ") || undefined,
-        required: required ?? props.required,
-      })
-    : only;
+  // a single control keeps its own id; otherwise the first control found
+  const first = Children.toArray(children).find(isValidElement) as ReactElement<Record<string, unknown>> | undefined;
+  const ownId = first && CONTROLS.has(first.type) ? (first.props.id as string) : undefined;
+  const inputId = ownId || id;
+  const done = { yes: false };
+  const wired = wire(children, { id: inputId, "aria-invalid": error ? true : undefined, "aria-describedby": [errorId, hintId].filter(Boolean).join(" ") || undefined, required }, done);
+  // no input, text area or select found (a custom control): it gets the id itself, as before
+  let given = false;
+  const control = done.yes
+    ? wired
+    : Children.map(children, (c) => {
+        if (given || !isValidElement(c)) return c;
+        given = true;
+        return cloneElement(c as ReactElement<Record<string, unknown>>, { id: inputId, "aria-invalid": error ? true : undefined, "aria-describedby": [errorId, hintId].filter(Boolean).join(" ") || undefined });
+      });
   return (
     <div className={"space-y-1.5 " + className}>
       <label htmlFor={inputId} className="block text-sm font-medium text-foreground">

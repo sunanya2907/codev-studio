@@ -1409,10 +1409,20 @@ export type DpdpConsent = {
   details: string;
   /** save this with the user id and the time: it shows what the customer agreed to, also after the text has changed */
   record: string;
+  /** the same as record (what POST /api/consents saves as its text) */
+  text: string;
 };
 
-/** The request for consent to ONE purpose: which data, what for, how to withdraw and whom to ask. */
-export function dpdpConsent(info: DpdpInfo, purpose: DpdpPurpose): DpdpConsent {
+/**
+ * The request for consent to ONE purpose: which data, what for, how to withdraw and whom to ask. The purpose is one of info.purposes,
+ * or its words ("deliver your orders"): then the purpose with those words is used.
+ */
+export function dpdpConsent(info: DpdpInfo, which: DpdpPurpose | string): DpdpConsent {
+  const wanted = typeof which === "string" ? which.trim().toLowerCase() : "";
+  const purpose: DpdpPurpose =
+    typeof which !== "string"
+      ? which
+      : info.purposes.find((p) => text(p.purpose).toLowerCase() === wanted) ?? { purpose: which, data: ["the details I give"] };
   const site = text(info.siteName) || "this website";
   const business = text(info.business.name) || site;
   const items = itemsOf(purpose);
@@ -1424,7 +1434,8 @@ export function dpdpConsent(info: DpdpInfo, purpose: DpdpPurpose): DpdpConsent {
     "You can withdraw this at any time, as easily as you give it" + (text(info.withdrawUrl) ? ": " + text(info.withdrawUrl) : "") + "." +
     (ask ? " Questions: " + ask + "." : "") +
     " More in the privacy notice.";
-  return { label, details, record: label + " " + details + " (privacy notice of " + toIST(info.updated, "date") + ")" };
+  const record = label + " " + details + " (privacy notice of " + toIST(info.updated, "date") + ")";
+  return { label, details, record, text: record };
 }
 `;
 
