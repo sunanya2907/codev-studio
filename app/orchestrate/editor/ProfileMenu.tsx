@@ -5,6 +5,7 @@ import { signOut } from "next-auth/react";
 import { Crown, FileText, LogOut, Palette, Settings, ShieldCheck, Sparkles } from "lucide-react";
 import type { Tier } from "./useBilling";
 import ThemeChooser from "@/components/ThemeChooser";
+import ThemeToggle from "@/components/ThemeToggle";
 import { useStudioTheme } from "@/components/useStudioTheme";
 import { studioThemeOption } from "@/lib/studio-theme-options";
 
@@ -96,6 +97,8 @@ export default function ProfileMenu({
           <div className="my-1.5 border-t border-slate-800" />
 
           <ThemeItem />
+          {/* light / dark: only here (no top bar has the button any more) */}
+          <ThemeToggle />
 
           <div className="my-1.5 border-t border-slate-800" />
 

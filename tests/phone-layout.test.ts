@@ -9,11 +9,10 @@ const read = (p: string) => fs.readFileSync(path.join(__dirname, "..", p), "utf8
 describe("the builder on a phone", () => {
   const editor = read("app/orchestrate/EditorClient.tsx");
 
-  it("one top bar: menu, Build_Core and the theme button; the screens' own bars hide theirs on phones", () => {
+  it("one top bar: menu and Build_Core; light / dark is in the profile menu, so no bar carries it", () => {
     expect(editor).toContain('<div className={`${sidebarOpen ? "flex" : "flex lg:hidden"} items-center gap-1.5`}>');
-    expect(editor).toMatch(/<div className="lg:hidden">\s*<ThemeToggle \/>\s*<\/div>/);
-    expect(editor).toContain('<header className="hidden lg:flex h-16'); // the first screen's extra bar
-    expect(editor.match(/<span className="hidden lg:inline-flex">\s*<ThemeToggle \/>/g)).toHaveLength(2); // building and result bars
+    expect(editor).not.toContain("ThemeToggle");
+    expect(editor).not.toContain('<header className="hidden lg:flex h-16'); // the first screen has no extra bar at all now
   });
 
   it("the result screen: the two tabs share the width, the actions sit in one row that never wraps", () => {
@@ -42,5 +41,20 @@ describe("the home page on a phone", () => {
     expect(landing).not.toMatch(/className="hidden rounded-full[^"]*md:block">Sign in/);
     for (const id of ["agents", "how", "pricing"]) expect(landing).toContain(`<section id="${id}" className="scroll-mt-20 relative z-10 mx-auto max-w-6xl px-6 py-12 sm:py-20">`);
     expect(landing).toContain('<nav aria-label="Legal and pricing" className="mt-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">');
+  });
+});
+
+describe("light / dark lives in the profile menu", () => {
+  it("the menu shows a 'Dark mode' switch under Theme; the home page and the builder bars have no button", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { vi } = await import("vitest");
+    vi.doMock("next-auth/react", () => ({ signOut: vi.fn() }));
+    const { default: ProfileMenu } = await import("@/app/orchestrate/editor/ProfileMenu");
+    const html = renderToStaticMarkup(createElement(ProfileMenu, { pos: { left: 0, bottom: 0 }, label: "a@b.c", tier: "PRO", tokenBalance: 3, maxTokens: 50, isAdmin: false, onClose: () => {}, onProfile: () => {}, onPricing: () => {} }));
+    expect(html).toContain('role="menuitemcheckbox"');
+    expect(html).toContain("Dark mode");
+    expect(html.indexOf("Theme")).toBeLessThan(html.indexOf("Dark mode"));
+    expect(read("components/Landing.tsx")).not.toContain("ThemeToggle");
   });
 });

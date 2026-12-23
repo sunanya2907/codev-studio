@@ -20,7 +20,6 @@ import {
   Sparkles,
 } from "lucide-react";
 import { PLAN_DETAILS } from "@/lib/plan-details";
-import ThemeToggle from "@/components/ThemeToggle";
 import { TIER_TOKENS } from "@/lib/plans";
 
 // Auth.js reports failures as short codes. Turn them into something a person can act on.
@@ -221,8 +220,6 @@ export default function Landing({ builds }: { builds: number | null }) {
           <a href="#agents" className="hidden hover:text-white transition md:block">Agents</a>
           <a href="#how" className="hidden hover:text-white transition md:block">How it works</a>
           <a href="#pricing" className="hidden hover:text-white transition md:block">Pricing</a>
-          {/* light / dark (components/ThemeToggle.tsx): on phones too, where the links above are hidden */}
-          <ThemeToggle />
           {/* on phones too: the one way to the sign-in card without scrolling the whole page */}
           <a href="#start" className="rounded-full border border-slate-700 px-4 py-1.5 text-sm hover:border-brand-400 hover:text-white transition md:px-5 md:py-2 md:text-[15px]">Sign in</a>
         </nav>

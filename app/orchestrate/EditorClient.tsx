@@ -43,7 +43,6 @@ import FlowView from "@/components/FlowView";
 import AttachButton, { AttachChips } from "@/components/AttachButton";
 import GithubPush from "@/components/GithubPush";
 import DeployDialog from "@/components/DeployDialog";
-import ThemeToggle from "@/components/ThemeToggle";
 import { toPayload, type Attached } from "@/lib/attachments-client";
 import PlanningChat from "./editor/PlanningChat";
 import NotifyButton from "./editor/NotifyButton";
@@ -898,10 +897,6 @@ export default function EditorClient({
                   </span>
               </div>
             </div>
-            {/* phones: the theme button lives in this one top bar (the screens below hide theirs) */}
-            <div className="lg:hidden">
-              <ThemeToggle />
-            </div>
           </div>
 
           <nav className="p-3 space-y-1.5">
@@ -1026,9 +1021,6 @@ export default function EditorClient({
       {/* 2. FIRST SCREEN: only the centred chat box */}
       {view === "start" && (
         <main className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col bg-canvas lg:overflow-hidden">
-          <header className="hidden lg:flex h-16 px-3 sm:px-6 items-center justify-end border-b border-slate-800/80 bg-panel/60 backdrop-blur">
-            <ThemeToggle />
-          </header>
           <div className={`flex-1 min-h-0 overflow-y-auto flex ${plan ? "items-start" : "items-center"}`}>
             {plan ? (
               <PlanningChat
@@ -1077,9 +1069,6 @@ export default function EditorClient({
             <h2 className="min-w-0 truncate text-sm font-semibold text-white">{buildKind === "app" ? "Building your app" : "Building your website"}</h2>
             <div className="flex items-center gap-2">
               {notifyButton}
-              <span className="hidden lg:inline-flex">
-                <ThemeToggle />
-              </span>
             </div>
           </header>
           <div className="flex-1 min-h-0 p-3 sm:p-6 flex flex-col">
@@ -1143,9 +1132,6 @@ export default function EditorClient({
                 Documents
               </a>
             )}
-            <span className="hidden lg:inline-flex">
-              <ThemeToggle />
-            </span>
             <button
               onClick={() => void handleExportZip("postgresql")}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 border border-brand-500/30 text-brand-300 text-xs font-bold transition"

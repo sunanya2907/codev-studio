@@ -71,10 +71,14 @@ describe("studio theme specs (lib/studio-theme-specs.ts)", () => {
     expect(chooser).toContain('role="radio"');
     expect(chooser).toContain("aria-checked");
     const landing = read("components/Landing.tsx");
-    expect(landing).toContain("<ThemeToggle />");
     expect(landing).not.toContain("StudioThemePicker"); // the theme lives in the profile now
-    expect(read("app/orchestrate/EditorClient.tsx")).toContain("<ThemeToggle />");
+    // light / dark too: only in the profile menu, under Theme; no top bar has the button any more
+    expect(landing).not.toContain("ThemeToggle");
+    expect(read("app/orchestrate/EditorClient.tsx")).not.toContain("ThemeToggle");
+    expect(menu).toMatch(/<ThemeItem \/>\s*\{\/\*[^*]*\*\/\}\s*<ThemeToggle \/>/);
     const toggle = read("components/ThemeToggle.tsx");
+    expect(toggle).toContain('role="menuitemcheckbox"');
+    expect(toggle).toContain("aria-checked={dark}");
     expect(toggle).toContain("Switch to light mode");
     expect(toggle).toContain("Switch to dark mode");
   });
