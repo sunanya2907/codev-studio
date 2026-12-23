@@ -88,6 +88,20 @@ browser runs these itself after the build is saved). Each stage shows Waiting, W
   extra Cloud Storage requests per check, well under $0.001 a build). An older Cloud Run image works as before, and its steps appear
   when each check round ends: rebuild the image with the two commands in `sandbox/README.md` to see them live.
 
+### Cut-off answers, small Fixer requests and scope
+
+- **A cut-off file is never kept.** When an AI answer stops at the output limit (`GEMINI_MAX_OUTPUT_TOKENS`, see AI providers), its
+  last file is unfinished. `lib/build/truncation.ts` keeps the complete files, drops the cut one and asks for the rest in a follow-up
+  request (frontend parts up to 3 follow-ups, backend 2, the free preview 1). The quality repair, the Fixer and the page completion
+  drop a cut-off file the same way. Worker log: `FRONTEND PART CUT`, `ANSWER CUT`, `FIXER ANSWER CUT` (which file was dropped).
+- **The Fixer works at the root, in small requests** (`planFixes` in `lib/build/fixer.ts`): errors that come from one shared file (a
+  missing or broken component, helper or types file) are fixed first, in one request for that file; the other errors follow by
+  file, at most 3 files and 4 requests per repair round (the rest waits for the next round). A later request never overwrites a file
+  an earlier request of the same round fixed. Worker log: `FIXER PLAN`, `FIXER SKIPPED`.
+- **Build what was asked.** The contract agent gets `SCOPE_RULE` (`lib/agents.ts`): what the idea asks for, the essentials and what its
+  industry template requires, no optional extras nobody asked for. Worker log: `BUILD SCOPE` (the industry, and where each
+  integration block came from).
+
 ## Security gate (Phase 2a)
 
 The sandbox does not only compile the site: it **attacks it while it is running** (`sandbox/probes.mjs`, real requests, not a code scan).

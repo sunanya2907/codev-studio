@@ -24,6 +24,7 @@ import { industryContractIssues, industryPages, pickIndustry, withIndustryBlocks
 import { applyIndiaFiles, applyIndiaSchema, isIndiaIdea } from "@/lib/india-pack";
 import { AiNotConfiguredError, AiUnavailableError } from "@/lib/ai/types";
 import type { CallAI } from "@/lib/build/ai-call";
+import { askWithCutInfo, dropCutFile, writeFilesInParts } from "@/lib/build/truncation";
 import { contractPrompt, srsPrompt, frontendPrompt, FRONTEND_PARTS, backendPrompt, databasePrompt } from "@/lib/agents";
 import { applyAppMode, type BuildKind } from "@/lib/app-mode";
 
@@ -35,6 +36,11 @@ export type AgentKey = (typeof AGENT_KEYS)[number];
 
 /** Tries per frontend part (first try + retries) before a paid build fails. */
 export const FRONTEND_PART_ATTEMPTS = 3;
+/**
+ * Follow-up requests when an answer is cut off at the output limit (lib/build/truncation.ts): the complete files are kept, the
+ * cut one is dropped and asked for again. A cut-off file is never kept: half-written pages are what made paid builds fail.
+ */
+export const CONTINUATIONS = { frontendPart: 3, backend: 2, compactFrontend: 1 } as const;
 const PART_LABEL = ["home, login and shared pages", "user area and feature pages", "admin pages"];
 
 export type PipelineInput = {
@@ -95,16 +101,31 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   const event = (agent: AgentKey, status: "start" | "retry" | "done") => emit({ type: "agent", agent, status });
 
   // One agent: run, check the answer, ask once more if it is broken.
+  // The first answer of an agent. Agents that write files continue after a cut-off answer; the others only log it.
+  const firstAnswer = async (key: AgentKey, basePrompt: string, thinkingBudget = THINK[key]): Promise<string> => {
+    const max = key === "backend" ? CONTINUATIONS.backend : key === "frontend" ? CONTINUATIONS.compactFrontend : -1;
+    if (max < 0) {
+      const { text, truncated } = await askWithCutInfo(callAI, basePrompt, { thinkingBudget, agent: key });
+      if (truncated) log.log("ANSWER CUT", JSON.stringify({ buildId, agent: key, kept: "whole answer (not files)" }));
+      return text;
+    }
+    const r = await writeFilesInParts(callAI, basePrompt, { thinkingBudget, agent: key }, {
+      maxContinuations: max,
+      canContinue: () => timeLeft() > 90_000,
+      onCut: (c) => log.log("ANSWER CUT", JSON.stringify({ buildId, agent: key, round: c.round, keptFiles: c.kept, dropped: c.dropped })),
+    });
+    if (r.incomplete) warnings.push(`Agent ${AGENT_KEYS.indexOf(key) + 1}: the answer was longer than the AI's output limit even after ${r.continuations} follow-up request(s); the files that were cut off were left out (never kept half-written).`);
+    return r.text;
+  };
+
   const runAgent = async (key: AgentKey, basePrompt: string, clean: (t: string) => string, validate: (t: string) => string[], emitStart = true): Promise<string> => {
     if (emitStart) event(key, "start");
     const t0 = now();
-    let text = clean(await callAI(basePrompt, { thinkingBudget: THINK[key], agent: key }));
+    let text = clean(await firstAnswer(key, basePrompt));
     let issues = validate(text);
     if (issues.length) {
       event(key, "retry");
-      const second = clean(
-        await callAI(`${basePrompt}\n\nYOUR PREVIOUS ANSWER HAD THESE PROBLEMS. Fix all of them and return the COMPLETE corrected answer in the required format:\n- ${issues.join("\n- ")}`, { thinkingBudget: 1024, agent: key })
-      );
+      const second = clean(await firstAnswer(key, `${basePrompt}\n\nYOUR PREVIOUS ANSWER HAD THESE PROBLEMS. Fix all of them and return the COMPLETE corrected answer in the required format:\n- ${issues.join("\n- ")}`, 1024));
       const issues2 = validate(second);
       if (issues2.length <= issues.length) {
         text = second;
@@ -154,6 +175,10 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
   const extras = { blocks, theme, industry, india, app };
   const pagesOfIndustry = industryPages(industry, contract);
   if (blocks.length) log.log("BUILD BLOCKS", JSON.stringify({ buildId, blocks: blockIds(blocks) }));
+  // why the site has the size it has: the industry template and where each block came from (the idea, the industry, a shop)
+  const fromIdea = new Set(blockIds(blocksFor({ idea: prompt })));
+  const fromIndustry = new Set(industry?.blocks ?? []);
+  log.log("BUILD SCOPE", JSON.stringify({ buildId, industry: industry?.id ?? null, industryPages: pagesOfIndustry.length, blocks: blockIds(blocks).map((id) => ({ id, why: fromIdea.has(id) ? "the idea" : fromIndustry.has(id) ? `the ${industry?.title ?? "industry"} template` : "it is a shop (online payments)" })) }));
 
   // Full size (paid): three engineers write different pages at the same time. Every part is REQUIRED: a failed part is retried,
   // and when it still fails the whole build fails (refund) rather than silently delivering a smaller site.
@@ -161,9 +186,16 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     event("frontend", "start");
     const t0 = now();
     const onePart = async (i: number): Promise<GenFile[]> => {
-      const text = await callAI(frontendPrompt(contract, tracking, healthcare, false, i, extras), { thinkingBudget: THINK.frontend, agent: "frontend" });
-      if (!/^=== FILE: /m.test(text)) throw new Error(`Frontend part ${i + 1} had no files.`);
-      return parseFiles(text, "app/page.tsx");
+      // A part that is longer than one AI answer is written in several requests: the complete files are kept, a cut-off file is
+      // dropped and written again in the follow-up (lib/build/truncation.ts). Never a half-written page.
+      const r = await writeFilesInParts(callAI, frontendPrompt(contract, tracking, healthcare, false, i, extras), { thinkingBudget: THINK.frontend, agent: "frontend" }, {
+        maxContinuations: CONTINUATIONS.frontendPart,
+        canContinue: () => timeLeft() > 90_000,
+        onCut: (c) => log.log("FRONTEND PART CUT", JSON.stringify({ buildId, part: i + 1, round: c.round, keptFiles: c.kept, dropped: c.dropped })),
+      });
+      if (!/^=== FILE: /m.test(r.text)) throw new Error(`Frontend part ${i + 1} had no files.`);
+      if (r.incomplete) warnings.push(`Agent 2: part ${i + 1} (${PART_LABEL[i] ?? "more pages"}) was still longer than the AI's output limit after ${r.continuations} follow-up request(s); its last cut-off file was left out and the page completion adds what is missing.`);
+      return parseFiles(r.text, "app/page.tsx");
     };
     const done = new Map<number, GenFile[]>();
     let pending = Array.from({ length: FRONTEND_PARTS }, (_, i) => i);
@@ -315,7 +347,10 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
           return;
         }
         try {
-          const answer = await callAI(repairPrompt(k, blob, found[k], contractSections(contract) || contract), { thinkingBudget: 2048, agent: "repair" });
+          const reply = await askWithCutInfo(callAI, repairPrompt(k, blob, found[k], contractSections(contract) || contract), { thinkingBudget: 2048, agent: "repair" });
+          // a cut-off repair answer: keep only its complete files (a half-written file would replace a working one)
+          const answer = reply.truncated ? dropCutFile(reply.text).text : reply.text;
+          if (reply.truncated) log.log("ANSWER CUT", JSON.stringify({ buildId, agent: "repair", part: k, dropped: dropCutFile(reply.text).dropped }));
           let fixed = mergeRepair(blob, answer, defaultPath);
           fixed = provided(k, fixed);
           const before = inspect(frontend, backend)[k].length;

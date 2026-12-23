@@ -74,6 +74,10 @@ ${ADMIN_CONTENT_RULES}
 - Usability and security are part of "finished": login/register pages can always be left (Back and Close buttons), every modal closes, every button and link works, the cart (for shops) is correct, and every route is protected, validated and rate limited where needed.
 `;
 
+// Build what was asked: every page costs AI output, and pages nobody asked for made answers so long that they were cut off.
+export const SCOPE_RULE = `
+SCOPE: build what the idea asks for, plus only what such a site needs to work: sign-in, the customer's own area, admin pages for what the owner manages, privacy and terms, and the parts the INDUSTRY TEMPLATE below requires (if there is one). Do NOT add optional extras the idea does not ask for and its industry template does not require, such as wishlists, coupons or discount codes, a blog, a newsletter, loyalty points, referral programs, live chat, several languages or social login. A smaller site that works completely is better than a bigger one that does not.`;
+
 // Step 1 of Agent 1 (about 15 to 20 seconds): ONLY the three binding sections. Agents 2, 3 and 4 start from this
 // immediately, while the full SRS (srsPrompt) is written at the same time.
 export const contractPrompt = (idea: string, tracking = false, healthcare = false, x: PromptExtras = {}) => `You are Agent 1, a senior business analyst. For this web app idea:
@@ -84,7 +88,7 @@ write ONLY the binding contract of its Software Requirements Specification, as M
 ## 6. API Contract  (BINDING CONTRACT. A table per resource: method | path | auth required | request JSON | success JSON | error cases. Paths under /api/..., consistent names that match section 5.)
 ## 7. Pages & UI Flows  (BINDING CONTRACT. For every page: route | purpose | main components | API endpoints it calls. List EVERY page in the PAGE ORDER given below (home "/" first, then /login, /register, /forgot-password, /reset-password, /admin/login, /dashboard, /profile, /settings, every feature page, admin pages, support pages). The User entity always has email (unique), passwordHash, name, role (USER/ADMIN) and a PasswordReset entity (token, userId, expiresAt). Section 5 also always has the SiteSetting entity (key unique, value). Section 6 also always includes GET /api/settings, PUT /api/admin/settings and POST /api/upload. Section 7 also always lists /admin/content. Section 6 always includes /api/auth/register, /api/auth/login, /api/auth/admin-login, /api/auth/logout, /api/auth/me, /api/auth/forgot-password, /api/auth/reset-password, /api/profile and admin endpoints.)
 
-Rules: be specific and realistic for THIS idea, no placeholders, no filler, no other sections. Think carefully and cover every screen and data field. Keep it under about 1,800 words. Return only the Markdown.${COMPLETE_SITE}${isCommerceText(idea) ? COMMERCE_CONTRACT : ""}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}${industryRules("contract", x.industry ?? null)}${blockRules("contract", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}${x.app ? APP_RULES_CONTRACT : ""}`;
+Rules: be specific and realistic for THIS idea, no placeholders, no filler, no other sections. Think carefully and cover every screen and data field. Keep it under about 1,800 words. Return only the Markdown.${SCOPE_RULE}${COMPLETE_SITE}${isCommerceText(idea) ? COMMERCE_CONTRACT : ""}${tracking ? SRS_TRACKING_ADDENDUM : ""}${healthcare ? SRS_HEALTH_ADDENDUM(tracking) : ""}${industryRules("contract", x.industry ?? null)}${blockRules("contract", x.blocks ?? [])}${x.india ? INDIA_RULES : ""}${x.app ? APP_RULES_CONTRACT : ""}`;
 
 export const srsPrompt = (idea: string, tracking = false, healthcare = false, contract = "", x: PromptExtras = {}) => `You are Agent 1, a senior business analyst. Write a complete Software Requirements Specification (SRS) in Markdown, in the style of IEEE 830, for this web app idea:
 "${idea}"

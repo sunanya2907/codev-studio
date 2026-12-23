@@ -3,7 +3,10 @@
 import type { AiResult, GenerateOptions } from "@/lib/ai/types";
 
 export type GenerateFn = (prompt: string, opts: GenerateOptions) => Promise<AiResult>;
-export type CallAI = (prompt: string, extra?: Partial<GenerateOptions>) => Promise<string>;
+/** What the caller may learn about an answer besides its text (lib/build/truncation.ts uses it to spot cut-off answers). */
+export type CallInfo = { truncated: boolean; chars: number; provider: string };
+export type CallExtra = Partial<GenerateOptions> & { onResult?: (info: CallInfo) => void };
+export type CallAI = (prompt: string, extra?: CallExtra) => Promise<string>;
 
 export class JobAbortedError extends Error {
   constructor() {
@@ -22,11 +25,12 @@ export function makeCallAI(deps: {
 }): { callAI: CallAI; providersUsed: string[] } {
   const providersUsed: string[] = [];
 
-  const callAI: CallAI = async (prompt, extra = {}) => {
+  const callAI: CallAI = async (prompt, { onResult, ...extra } = {}) => {
     if (deps.shouldAbort?.()) throw new JobAbortedError();
     // Provider failover and per-agent model choice happen inside lib/ai (AI_ROUTING); the agent name picks the chain.
     const result = await deps.generate(prompt, { deadline: deps.deadline, meta: { userId: deps.userId, purpose: deps.purpose }, ...extra });
     if (!providersUsed.includes(result.provider)) providersUsed.push(result.provider);
+    onResult?.({ truncated: !!result.truncated, chars: result.text.length, provider: result.provider });
     let text = result.text.trim();
 
     // Models often wrap the whole answer in ONE ```lang fence. Remove only that outer wrapper.

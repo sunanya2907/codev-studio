@@ -8,6 +8,7 @@ import { AiUnavailableError, generateText } from "@/lib/ai";
 import { completePagesPrompt } from "@/lib/agents";
 import { contractSections } from "@/lib/contract";
 import { parseFiles } from "@/lib/files";
+import { dropCutFile } from "@/lib/build/truncation";
 import { validateFrontend } from "@/lib/validate";
 import { applyQualityFrontend, isCommerceText, mergeCompletion, missingPages, type MissingPage } from "@/lib/quality";
 import { applyBlockFiles, blocksFor } from "@/lib/blocks";
@@ -79,7 +80,14 @@ export async function POST(req: Request) {
             thinkingBudget: 1024,
             maxOutputTokens: 24000,
             meta: { userId, purpose: "complete-pages" },
-          }).then((r) => ({ b, text: strip(r.text.trim()) }))
+          }).then((r) => {
+            // a cut-off answer: keep only its complete pages; the cut one stays "missing" and the next round asks for it again
+            const text = strip(r.text.trim());
+            if (!r.truncated) return { b, text };
+            const cut = dropCutFile(text);
+            console.log("ANSWER CUT", JSON.stringify({ agent: "complete-pages", dropped: cut.dropped }));
+            return { b, text: cut.text };
+          })
         )
       );
       let merged = frontend;
