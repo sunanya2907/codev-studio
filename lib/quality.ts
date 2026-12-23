@@ -698,11 +698,55 @@ function wrapAuthPage(content: string): string {
   return `${out.trimEnd()}\n\nexport default function AuthPageWithShell() {\n  return (\n    <AuthShell>\n      <${inner} />\n    </AuthShell>\n  );\n}\n`;
 }
 
+const PAGE_RE = /(^|\/)app\/(.+\/)?page\.(tsx|jsx)$/;
+
+/**
+ * Next.js 15 refuses to BUILD a page that calls useSearchParams() outside a <Suspense> boundary ("useSearchParams() should be
+ * wrapped in a suspense boundary at page ..."). Every site has /reset-password (it reads the link's token that way), and the AI
+ * often puts <Suspense> INSIDE the component that calls the hook, which does not count. So the platform wraps such a page itself:
+ * the page function stays as it is (no longer the default export) and a new default export renders it inside <Suspense>. A second
+ * <Suspense> around a correct one is harmless. Safe to run more than once (the wrapper's name ends in WithSuspense).
+ */
+export function wrapSearchParamsPage(content: string): string {
+  if (!/\buseSearchParams\s*\(/.test(content) || /WithSuspense\b/.test(content)) return content;
+  let out = content;
+  let name: string;
+  let hasProps: boolean;
+  const fn = out.match(/export\s+default\s+(async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(\s*(\)?)/);
+  const named = out.match(/^export\s+default\s+([A-Za-z0-9_$]+)\s*;?\s*$/m);
+  if (fn) {
+    if (fn[1]) return content; // an async page is reported by the checks (pages must be client components)
+    name = fn[2];
+    hasProps = !fn[3];
+    out = out.replace(/export\s+default\s+function\s+/, "function ");
+  } else if (named) {
+    name = named[1];
+    // "function Page() {...}" or "const Page = () => ..." takes no props; anything else passes them through
+    const esc = name.replace(/\$/g, "\\$");
+    const noProps = new RegExp(`(function\\s+${esc}\\s*\\(\\s*\\)|(const|let|var)\\s+${esc}\\s*(:[^=]+)?=\\s*(async\\s*)?(function\\s*)?\\(\\s*\\))`);
+    const declared = new RegExp(`(function\\s+${esc}\\s*\\(|(const|let|var)\\s+${esc}\\b)`);
+    if (!declared.test(out)) return content; // imported from elsewhere: leave it to the Fixer
+    hasProps = !noProps.test(out);
+    out = out.replace(named[0], "");
+  } else return content; // an unusual shape: the Fixer has rule 5 for it
+  if (!/\bimport\s*\{[^}]*\bSuspense\b[^}]*\}\s*from\s*["']react["']/.test(out)) {
+    const importLine = `import { Suspense } from "react";`;
+    const directive = out.match(/^\s*(["'])use client\1;?[ \t]*\r?\n/);
+    out = directive ? `${directive[0]}${importLine}\n${out.slice(directive[0].length)}` : `${importLine}\n${out}`;
+  }
+  const wrapper = hasProps
+    ? `export default function ${name}WithSuspense(props: Parameters<typeof ${name}>[0]) {\n  return (\n    <Suspense fallback={null}>\n      <${name} {...props} />\n    </Suspense>\n  );\n}\n`
+    : `export default function ${name}WithSuspense() {\n  return (\n    <Suspense fallback={null}>\n      <${name} />\n    </Suspense>\n  );\n}\n`;
+  return `${out.trimEnd()}\n\n${wrapper}`;
+}
+
 /** Adds the provided frontend files and wraps the auth pages. Safe to run more than once. */
 export function applyQualityFrontend(frontend: string, commerce: boolean): string {
   const files = parseFiles(frontend, "app/page.tsx");
   if (!files.length) return frontend;
-  const next: GenFile[] = files.map((f) => (AUTH_PAGE_RE.test(f.path) ? { ...f, content: wrapAuthPage(f.content) } : f));
+  const next: GenFile[] = files
+    .map((f) => (AUTH_PAGE_RE.test(f.path) ? { ...f, content: wrapAuthPage(f.content) } : f))
+    .map((f) => (PAGE_RE.test(f.path) ? { ...f, content: wrapSearchParamsPage(f.content) } : f));
   const uses = (re: RegExp) => next.some((f) => re.test(f.content));
   const hasAuthPages = next.some((f) => AUTH_PAGE_RE.test(f.path));
   // The provided files always win over an AI-written file with the same name (the AI is told not to write them).

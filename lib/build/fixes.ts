@@ -2,6 +2,7 @@
 // The Fixer is an AI: it can return anything, so every file is checked before it is accepted.
 import { parseFiles, serializeFiles, type GenFile } from "@/lib/files";
 import { fixerProtectedPaths, safeProjectPath } from "@/lib/project";
+import { wrapSearchParamsPage } from "@/lib/quality";
 
 export type Parts = { frontend: string; backend: string; database: string };
 
@@ -42,7 +43,9 @@ export function applyFixes(parts: Parts, answer: string, appName = "My App"): Fi
       rejected.push({ path, reason: "this file is owned by the platform and cannot be changed" });
       continue;
     }
-    const content = f.content.replace(/^\s*```[a-zA-Z0-9_-]*\s*\n/, "").replace(/\n```\s*$/, ""); // models like to fence the file
+    let content = f.content.replace(/^\s*```[a-zA-Z0-9_-]*\s*\n/, "").replace(/\n```\s*$/, ""); // models like to fence the file
+    // a page with useSearchParams() goes inside <Suspense> (Next.js refuses to build it otherwise; lib/quality.ts)
+    if (/(^|\/)app\/(.+\/)?page\.(tsx|jsx)$/.test(path)) content = wrapSearchParamsPage(content);
     if (!content.trim()) {
       rejected.push({ path, reason: "empty file" });
       continue;

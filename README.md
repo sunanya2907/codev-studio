@@ -642,6 +642,13 @@ There is no Advanced Build any more. Every build (website 5 tokens, app 8) works
    The answer goes to `POST /api/orchestrate/jobs/<id>/answer`; it is kept as an event row under the key `<jobId>:answers` (no new
    table): the first answer counts, the person's or the default after the wait.
 
+**Pages that read the address bar go inside `<Suspense>`.** Next.js 15 refuses to build a page that calls `useSearchParams()`
+outside a `<Suspense>` boundary, and every site has `/reset-password`, which reads the link's token that way. The AI often put the
+`<Suspense>` inside the component that calls the hook, which does not count: the Sunrise Bakery build of 23 December got stuck on it
+with one problem left. The platform now wraps such pages itself (`wrapSearchParamsPage` in `lib/quality.ts`), after the agents and
+after every Fixer answer (`lib/build/fixes.ts`). Checked with a real Next.js 15.5.29 build: failed before, builds after. Tests:
+`tests/suspense-wrap.test.ts`.
+
 **No online payment means none.** An idea that says "pay on delivery", "cash on delivery", "no online payment" and similar
 (`NO_ONLINE_PAYMENT` in `lib/blocks/catalog.ts`) gets no Razorpay / Stripe block, not from its words, not as a shop and not from the
 shop template, and Agent 1 gets `NO_ONLINE_PAYMENT_RULE` (orders are PENDING, paid on delivery or pickup, no gateway). Code that
