@@ -107,6 +107,23 @@ describe("studio colours", () => {
     expect(hits).toEqual([]);
   });
 
+  it("writes the text of a white button in the page colour, so it reads in light themes too", () => {
+    // "white" is the theme's text colour and "black" its overlay colour, which a light theme sets to the text colour itself:
+    // bg-white text-black is then the same colour twice. The page colour (text-canvas) reads on it in every theme.
+    const hits: string[] = [];
+    for (const f of uiFiles) {
+      for (const m of fs.readFileSync(f, "utf8").matchAll(/(["'`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
+        const body = m[2];
+        if (/(^|\s)bg-white(?![/\w-])/.test(body) && /(^|\s)text-black(?![/\w-])/.test(body)) hits.push(`${rel(f)}: ${body.slice(0, 80)}`);
+      }
+    }
+    expect(hits).toEqual([]);
+    for (const id of STUDIO_THEME_IDS) {
+      const t = STUDIO_THEMES[id];
+      expect(contrast(t.surface.canvas, t.ink), `${id}: page colour on a white button`).toBeGreaterThanOrEqual(7);
+    }
+  });
+
   it("gives every gradient button the button's own text colour, on fills that text reads on (brand-300 is for text, not fills)", () => {
     const hits: string[] = [];
     for (const f of uiFiles) {

@@ -59,7 +59,7 @@ export default function TesterAdmin() {
         <label className="text-xs">Access days<input className={input} type="number" min={1} max={90} value={f.accessDays} onChange={num("accessDays")} /></label>
         <label className="text-xs">Max people<input className={input} type="number" min={1} max={1000} value={f.maxUses} onChange={num("maxUses")} /></label>
         <label className="text-xs">Link valid (days)<input className={input} type="number" min={1} max={90} value={f.linkValidDays} onChange={num("linkValidDays")} /></label>
-        <div className="flex items-end"><button disabled={busy} onClick={() => post(f)} className="w-full rounded-lg bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-50">Create link</button></div>
+        <div className="flex items-end"><button disabled={busy} onClick={() => post(f)} className="w-full rounded-lg bg-white px-4 py-2 text-sm font-medium text-canvas disabled:opacity-50">Create link</button></div>
       </div>
 
       {link && (

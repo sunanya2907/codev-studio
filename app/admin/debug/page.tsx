@@ -86,7 +86,7 @@ export default function DebugDashboard() {
         <button
           disabled={busy}
           onClick={() => act({ action: "run" })}
-          className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-black disabled:opacity-50"
+          className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-canvas disabled:opacity-50"
         >
           {busy ? "Working..." : "Run agent now"}
         </button>
@@ -99,7 +99,7 @@ export default function DebugDashboard() {
           <button
             key={f}
             onClick={() => setFilter(f)}
-            className={`rounded-full border px-3 py-1 text-xs ${filter === f ? "border-white bg-white text-black" : "border-slate-700 text-slate-300"}`}
+            className={`rounded-full border px-3 py-1 text-xs ${filter === f ? "border-white bg-white text-canvas" : "border-slate-700 text-slate-300"}`}
           >
             {f === "ALL" ? "All" : f.charAt(0) + f.slice(1).toLowerCase()} {f !== "ALL" && counts[f] ? `(${counts[f]})` : ""}
           </button>
