@@ -63,12 +63,19 @@ describe.skipIf(!enabled)("verify and repair with the real compiler", () => {
     expect(parseFiles(o.parts.frontend, "x").find((f) => f.path === "app/page.tsx")!.content).toContain("const count: number = 3");
   }, 290_000);
 
-  it("a failure that ONLY `next build` sees (useSearchParams without Suspense) is repaired", async () => {
-    const fixed = `"use client";\nimport { Suspense } from "react";\nimport { useSearchParams } from "next/navigation";\nfunction Q() { const q = useSearchParams().get("q"); return <p>{q}</p>; }\nexport default function Home() { return <main className="p-6"><Suspense fallback={null}><Q /></Suspense></main>; }`;
-    const r = run("build-suspense", file("app/page.tsx", fixed));
+  it("a page with useSearchParams() but no <Suspense> (which `next build` refuses) is wrapped by the platform and passes the first real build, without the AI", async () => {
+    // The sample project goes through applyQualityFrontend like every build, and lib/quality.ts (wrapSearchParamsPage) wraps the
+    // page there. Before that wrap, this exact page failed `next build` and needed a repair round.
+    const r = run("build-suspense", () => {
+      throw new Error("the AI must not be called");
+    });
     const o = await r.promise;
-    expect(r.prompts[0]).toMatch(/\[build\] useSearchParams\(\) should be wrapped in a suspense boundary/);
     expect(o).toMatchObject({ status: "passed", ok: true });
+    expect(o.rounds).toHaveLength(1);
+    expect(r.prompts).toHaveLength(0);
+    const page = parseFiles(o.parts.frontend, "x").find((f) => f.path === "app/page.tsx")!.content;
+    expect(page).toContain("export default function HomeWithSuspense()");
+    expect(page).toContain("<Suspense fallback={null}>");
   }, 290_000);
 
   it("a page that CRASHES AT RUNTIME (builds fine, returns 500) is found by opening it, and repaired", async () => {
