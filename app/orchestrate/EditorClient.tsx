@@ -73,7 +73,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 
-import { AGENTS, agentsFor, LOCKED_TEXT, readJson, type HistoryItem } from "./editor/agents";
+import { AGENTS, agentsFor, isDraftItem, LOCKED_TEXT, readJson, type HistoryItem } from "./editor/agents";
 
 export default function EditorClient({
   userName = "Developer",
@@ -337,8 +337,11 @@ export default function EditorClient({
     }
   };
 
+  // The opened build is an unfinished DRAFT (it did not pass its checks): its message, or null for a normal build
+  const [draftNote, setDraftNote] = useState<string | null>(null);
   const openHistoryItem = (item: HistoryItem) => {
     setPrompt(item.prompt);
+    setDraftNote(isDraftItem(item) ? item.error || "" : null);
     setCurrentHistoryId(item.id);
     setBuffers((prev) => ({
       ...prev,
@@ -364,6 +367,7 @@ export default function EditorClient({
     setCustomInstruction("");
     setBuffers(initialBuffers.current);
     setCurrentHistoryId(null);
+    setDraftNote(null);
     setProgress(newProgress(nowMs()));
     setActiveAgentIndex(0);
     setActiveTab("editor");
@@ -831,6 +835,7 @@ export default function EditorClient({
   };
 
   const openGithub = () => {
+    if (draftNote !== null) return; // an unfinished draft is not pushed anywhere
     if (tier === "FREE") {
       setShowPricingModal(true);
       return;
@@ -840,6 +845,7 @@ export default function EditorClient({
 
   // Export ZIP (Locked on Free Plan)
   const handleExportZip = async (engine: DbEngine = exportEngine) => {
+    if (draftNote !== null) return; // an unfinished draft is not exported (every way to export comes here)
     if (tier === "FREE") {
       setShowPricingModal(true);
       return;
@@ -1083,6 +1089,40 @@ export default function EditorClient({
       {/* 3. RIGHT MAIN WORKSPACE: TOP TABS + SINGLE AGENT STAGE / UNLOCK + BOTTOM BAR */}
       {view === "result" && (
       <main className="w-full min-w-0 min-h-[100dvh] lg:min-h-0 lg:flex-1 flex flex-col justify-between bg-canvas lg:overflow-hidden">
+        {draftNote !== null && (
+          // an unfinished draft: what it is, where to read what still fails, and a way to build it again (export and changes are off)
+          <div role="status" data-testid="draft-banner" className="px-3 sm:px-6 py-3 border-b border-amber-500/30 bg-amber-500/10 flex flex-wrap items-center gap-2 text-xs text-amber-100">
+            <p className="flex-1 min-w-[14rem]">
+              <strong>Unfinished draft.</strong> This build did not pass its checks, so it was not delivered and your tokens were returned. Export and changes are off for drafts.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("editor");
+                setActiveAgentIndex(Math.max(0, AGENTS.findIndex((a) => a.key === "qa")));
+              }}
+              className="h-9 px-3 rounded-xl border border-amber-500/40 font-semibold hover:bg-amber-500/15 transition"
+            >
+              See what still fails
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                // back to the chat box with the same idea (the "[app] " mark of the saved prompt becomes the App switch)
+                const app = /^\[app\]\s*/.test(prompt);
+                setPrompt(prompt.replace(/^\[app\]\s*/, ""));
+                if (app) setBuildKind("app");
+                setCurrentHistoryId(null);
+                setDraftNote(null);
+                setBuffers(initialBuffers.current);
+                setActiveAgentIndex(0);
+              }}
+              className="h-9 px-3 rounded-xl bg-brand-400 text-brand-950 font-semibold hover:bg-brand-500 transition"
+            >
+              Build again
+            </button>
+          </div>
+        )}
         <header className="min-h-16 px-3 sm:px-6 py-2 gap-2 flex-wrap border-b border-slate-800/80 flex items-center justify-between bg-panel/60 backdrop-blur">
           <div className="w-full sm:w-auto flex items-center gap-2 bg-canvas p-1 rounded-xl border border-slate-800">
             <button
@@ -1134,7 +1174,9 @@ export default function EditorClient({
             )}
             <button
               onClick={() => void handleExportZip("postgresql")}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 border border-brand-500/30 text-brand-300 text-xs font-bold transition"
+              disabled={draftNote !== null}
+              title={draftNote !== null ? "An unfinished draft cannot be exported: build it again" : undefined}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-500/15 hover:bg-brand-500/25 border border-brand-500/30 text-brand-300 text-xs font-bold transition disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Download className="w-3.5 h-3.5" />
               Export ZIP
@@ -1338,12 +1380,12 @@ export default function EditorClient({
             )}
             <AttachChips files={customFiles} onRemove={(i) => setCustomFiles((p) => p.filter((_, j) => j !== i))} />
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3">
-            <AttachButton files={customFiles} onChange={setCustomFiles} disabled={isCurrentAgentLocked || isGenerating} />
+            <AttachButton files={customFiles} onChange={setCustomFiles} disabled={isCurrentAgentLocked || isGenerating || draftNote !== null} />
             <input
               type="text"
               value={customInstruction}
               onChange={(e) => setCustomInstruction(e.target.value)}
-              disabled={isCurrentAgentLocked || isGenerating}
+              disabled={isCurrentAgentLocked || isGenerating || draftNote !== null}
               placeholder={
                 isCurrentAgentLocked
                   ? `Code is locked on the Free Plan — upgrade for ${STANDARD_PRICE_LABEL} to edit...`
@@ -1354,7 +1396,7 @@ export default function EditorClient({
 
             <button
               onClick={handleCustomizeAgent}
-              disabled={isGenerating}
+              disabled={isGenerating || draftNote !== null}
               className="flex-1 sm:flex-none justify-center px-5 py-2.5 rounded-xl font-semibold text-xs text-white bg-hover border border-slate-700 hover:bg-raised transition flex items-center gap-2 shrink-0"
             >
               <Send className="w-3.5 h-3.5" />

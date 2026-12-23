@@ -16,6 +16,13 @@ export interface HistoryItem {
   jobId?: string; // a BUILDING build's job: its stored events rebuild the progress panel
 }
 
+/**
+ * A build that did not pass its checks but whose code was kept (lib/build/worker-deps.ts saveDraft): it opens as a DRAFT, with its
+ * QA report saying what still fails. A build that failed before any code was written has nothing to open.
+ */
+export const isDraftItem = (item: Pick<HistoryItem, "status" | "frontend">): boolean =>
+  item.status === "FAILED" && typeof item.frontend === "string" && item.frontend.trim().length > 0;
+
 // What a free user sees instead of code. The real code never reaches the editor box.
 export const LOCKED_TEXT = "// Locked on Free Plan.\n// Your Live Preview works. Upgrade to view, copy, edit and export the code.";
 

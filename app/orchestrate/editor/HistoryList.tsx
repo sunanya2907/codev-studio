@@ -1,7 +1,10 @@
 "use client";
-import type { HistoryItem } from "./agents";
+import { isDraftItem, type HistoryItem } from "./agents";
 
-/** The saved builds in the sidebar. A build that is still running cannot be opened; a failed one says why. */
+/**
+ * The saved builds in the sidebar. A build that is still running cannot be opened. A failed build whose code was kept opens as a
+ * draft (its QA tab says what still fails); one that failed before any code was written only says why.
+ */
 export default function HistoryList({
   items,
   currentId,
@@ -23,7 +26,7 @@ export default function HistoryList({
             key={item.id}
             onClick={() => {
               if (item.status === "BUILDING") return;
-              if (item.status === "FAILED") {
+              if (item.status === "FAILED" && !isDraftItem(item)) {
                 alert(item.error || "This build failed. Your token was returned.");
                 return;
               }
@@ -42,7 +45,7 @@ export default function HistoryList({
                 <span className="px-1.5 py-0.5 rounded-full bg-brand-500/20 text-brand-300 font-bold animate-pulse">Building…</span>
               )}
               {item.status === "FAILED" && (
-                <span className="px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold">Failed · token returned</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold">{isDraftItem(item) ? "Draft · not finished" : "Failed · token returned"}</span>
               )}
             </span>
           </div>
