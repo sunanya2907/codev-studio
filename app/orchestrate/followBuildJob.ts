@@ -25,8 +25,8 @@ export type FollowResult =
 
 export type FollowOptions = {
   onEvent?: (event: JobEvent) => void;
-  /** Called after every successful poll: status and the place in the queue (null when not waiting). */
-  onPoll?: (info: { status: string; position: number | null }) => void;
+  /** Called after every successful poll: status, the place in the queue (null when not waiting) and ms since the worker's last heartbeat. */
+  onPoll?: (info: { status: string; position: number | null; beatAgoMs: number | null }) => void;
   fetchFn?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   /** Pause between polls while the build runs / while it waits in the queue. */
@@ -40,7 +40,7 @@ export type FollowOptions = {
   signal?: AbortSignal;
 };
 
-type PollBody = { status?: string; position?: number | null; events?: JobEvent[]; last?: number; final?: boolean };
+type PollBody = { status?: string; position?: number | null; events?: JobEvent[]; last?: number; final?: boolean; beatAgoMs?: number | null };
 
 export async function followBuildJob(jobId: string, opts: FollowOptions = {}): Promise<FollowResult> {
   const doFetch = opts.fetchFn ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
@@ -86,7 +86,7 @@ export async function followBuildJob(jobId: string, opts: FollowOptions = {}): P
       else if (ev.type === "error") errorText = typeof ev.error === "string" ? ev.error : "The build failed.";
     }
     if (typeof body.last === "number") after = Math.max(after, body.last);
-    opts.onPoll?.({ status: body.status ?? "", position: body.position ?? null });
+    opts.onPoll?.({ status: body.status ?? "", position: body.position ?? null, beatAgoMs: typeof body.beatAgoMs === "number" ? body.beatAgoMs : null });
 
     if (doneEvent) return { kind: "done", done: doneEvent };
     if (errorText) return { kind: "error", error: errorText };

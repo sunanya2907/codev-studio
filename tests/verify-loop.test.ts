@@ -85,6 +85,44 @@ describe("verifyAndRepair", () => {
     expect(o.message).toMatch(/after 1 repair/);
   });
 
+  it("passes every step of a running check on as a 'check' event, and tells which files the Fixer changed", async () => {
+    // a sandbox that reports its steps while it runs (sandbox/runner.mjs does, through the local or Cloud Run sandbox)
+    const sandbox: Sandbox = {
+      name: "live",
+      requiresDatabase: false,
+      async verify(input: VerifyInput) {
+        const r = brokenIfHome(input.files);
+        input.onStep?.({ name: "install", status: "working" });
+        input.onStep?.({ name: "install", status: "ok", ms: 1200 });
+        input.onStep?.({ name: "typecheck", status: "working" });
+        input.onStep?.({ name: "typecheck", status: r.ok ? "ok" : "failed", ms: 800 });
+        return r;
+      },
+    };
+    const { d, events } = deps(sandbox, async () => fixedHome);
+    const o = await verifyAndRepair({ spec: "x", parts: brokenParts() }, d);
+    expect(o.ok).toBe(true);
+    expect(events.map((e) => (e.type === "check" ? `check:${e.round}:${e.step}:${e.status}` : `${e.type}:${e.status}`))).toEqual([
+      "verify:start",
+      "check:0:install:working",
+      "check:0:install:ok",
+      "check:0:typecheck:working",
+      "check:0:typecheck:failed",
+      "verify:failed",
+      "verify:fixing",
+      "verify:start",
+      "check:1:install:working",
+      "check:1:install:ok",
+      "check:1:typecheck:working",
+      "check:1:typecheck:ok",
+      "verify:passed",
+    ]);
+    expect(events.find((e) => e.type === "check" && e.step === "install" && e.status === "ok")).toMatchObject({ ms: 1200 });
+    expect(events.filter((e) => e.type === "verify" && e.status === "start")[1]).toMatchObject({ round: 1, fixed: ["app/page.tsx"], changed: 1 });
+    // each step's time is in the round's result too, for a sandbox that cannot report while it runs
+    expect(events.find((e) => e.type === "verify" && e.status === "failed")!.steps).toEqual(TYPE_ERROR.steps.map((s) => ({ name: s.name, status: s.status, ms: s.ms })));
+  });
+
   it("gives up after the repair rounds, uses a stronger model from the third repair, and is NOT ok", async () => {
     const s = fakeSandbox(() => TYPE_ERROR);
     const agents: string[] = [];

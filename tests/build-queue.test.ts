@@ -138,6 +138,23 @@ describe("events and polling", () => {
     expect(p3.events[0]).toMatchObject({ type: "done" });
   });
 
+  it("tells how long ago each event was written and when the worker last sent its heartbeat", async () => {
+    const j = await add("u1", "h1");
+    const claimed = (await q.claimNext("w1"))!; // the claim is the first heartbeat
+    const emit = await q.emitter(j.id);
+    await emit({ type: "agent", agent: "spec", status: "start" });
+    tick(5000);
+    await emit({ type: "agent", agent: "spec", status: "done" });
+    tick(2000);
+    const p = (await q.poll("u1", j.id, 0))!;
+    expect(p.events.map((e) => e.ago)).toEqual([7000, 2000]);
+    expect(p.beatAgoMs).toBe(7000);
+    await q.heartbeat(claimed.id, "w1");
+    expect((await q.poll("u1", j.id, 2))!.beatAgoMs).toBe(0);
+    const waiting = await add("u2", "h2"); // a job in the queue has no heartbeat to tell
+    expect((await q.poll("u2", waiting.id, 0))!.beatAgoMs).toBeNull();
+  });
+
   it("never shows a job to another user", async () => {
     const j = await add("u1");
     expect(await q.poll("u2", j.id, 0)).toBeNull();

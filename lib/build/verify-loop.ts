@@ -9,7 +9,7 @@ import { journeyMarkdown, journeySummary, type JourneySummary } from "@/lib/buil
 import { browserMarkdown, browserSummary, cappedShots, type BrowserSummary } from "@/lib/build/browser";
 import { securitySummary, type SecuritySummary } from "@/lib/build/security/gate";
 import { blockingSecrets, scanSecrets, secretsToErrors, type SecretFinding } from "@/lib/build/security/secrets";
-import { SandboxError, type BrowserShot, type BuildError, type RunnerReport, type Sandbox, type VerifyReport } from "@/lib/build/verify-types";
+import { SandboxError, type BrowserShot, type BuildError, type RunnerReport, type Sandbox, type StepUpdate, type VerifyReport } from "@/lib/build/verify-types";
 import { assembleProject } from "@/lib/project";
 import { a11yErrors, a11yFindings, auditMarkdown, siteAudit, type SiteAudit } from "@/lib/build/audit";
 import type { GenFile } from "@/lib/files";
@@ -104,8 +104,12 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
 
     const project = assembleProject({ spec: input.spec, qa: "", flow: "", ...parts }, { appName: input.appName });
     const paths = project.files.map((f) => f.path);
-    deps.emit({ type: "verify", status: "start", round });
+    // a check after a repair says what the Fixer changed (its own event would come after "fixing", which callers count on)
+    const changed = round > 0 ? (rounds[round - 1]?.fixed ?? []) : null;
+    deps.emit({ type: "verify", status: "start", round, ...(changed ? { fixed: changed.slice(0, 12), changed: changed.length } : {}) });
     const t0 = now();
+    // every step while the check runs, for the progress panel (a sandbox that cannot tell has them in its report)
+    const onStep = (s: StepUpdate) => deps.emit({ type: "check", round, step: s.name, status: s.status, ...(typeof s.ms === "number" ? { ms: s.ms } : {}) });
 
     // ---- cheap first: a hardcoded key is repaired before any sandbox time is spent on a project that must change anyway ----
     lastSecrets = scanSecrets(project.files);
@@ -125,7 +129,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     let sandboxError: SandboxError | Error | null = null;
     for (let attempt = 0; attempt < 2 && !raw; attempt++) {
       try {
-        raw = await deps.sandbox.verify({ files: project.files, round, deadline: deps.deadline, ...(deps.browserEnforce === false ? { browserEnforce: false } : {}) });
+        raw = await deps.sandbox.verify({ files: project.files, round, deadline: deps.deadline, onStep, ...(deps.browserEnforce === false ? { browserEnforce: false } : {}) });
       } catch (e) {
         sandboxError = e as Error;
         log.error("SANDBOX FAILED:", round, attempt, (e as Error).message);
@@ -139,7 +143,7 @@ export async function verifyAndRepair(input: { spec: string; parts: Parts; appNa
     last = { ...raw, errors };
     const record: RoundRecord = { round, ok: raw.ok, errors: errors.length, ms: now() - t0, steps: raw.steps.map((s) => ({ name: s.name, status: s.status })), fixed: [] };
     rounds.push(record);
-    deps.emit({ type: "verify", status: raw.ok ? "passed" : "failed", round, errors: errors.length, steps: record.steps, detail: raw.ok ? undefined : describeErrors(errors, 4) });
+    deps.emit({ type: "verify", status: raw.ok ? "passed" : "failed", round, errors: errors.length, steps: raw.steps.map((s) => ({ name: s.name, status: s.status, ms: s.ms })), detail: raw.ok ? undefined : describeErrors(errors, 4) });
 
     if (raw.ok) {
       if (raw.degraded && deps.sandbox.requiresDatabase) return finish("infrastructure", "The check ran without a database, so the database steps (schema push, seed) were not proven.");

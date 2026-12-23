@@ -51,6 +51,17 @@ export async function GET(request: Request) {
     // the list never carries the screenshots of failed builds (up to 400 KB each); the single item (?id=) does
     if (!oneId) for (const r of history) r.verification = withoutShots(r.verification);
 
+    // a build that is still running gets its job: a page opened later follows it and rebuilds its progress from the job's events
+    const building = history.filter((r: any) => r.status === "BUILDING").map((r: any) => r.id);
+    if (building.length) {
+      try {
+        const jobs = await db.buildJob.findMany({ where: { historyId: { in: building }, userId }, orderBy: { createdAt: "desc" }, select: { id: true, historyId: true } });
+        for (const r of history) r.jobId = jobs.find((j) => j.historyId === r.id)?.id ?? r.jobId;
+      } catch {
+        /* the list works without it: the page then follows the build through the history alone */
+      }
+    }
+
     return NextResponse.json({ history });
   } catch (error: unknown) {
     void reportError(error, { source: "server", route: "/api/history" }); // shown on /admin/debug

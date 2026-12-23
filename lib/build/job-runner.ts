@@ -16,6 +16,7 @@ import type { BrowserShot } from "@/lib/build/verify-types";
 import { failureReport, type VerifyOutcome } from "@/lib/build/verify-loop";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { parseBuildKind, type BuildKind } from "@/lib/app-mode";
+import { stageLogger } from "@/lib/build/stage-log";
 
 /** Put in front of the QA report of a paid build that was delivered WITHOUT being compiled and run (verification switched off). */
 export const UNVERIFIED_NOTICE =
@@ -112,9 +113,12 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
   const payload = parsePayload(job.payload);
 
   // ---- events: written one after the other, so a poller can never see event 3 before event 2 ----
+  // (and one STAGE line in this worker's log per stage change, so the terminal shows the same progress as the browser)
   const write = await queue.emitter(job.id);
+  const stage = stageLogger(job.historyId, log, now);
   let chain: Promise<void> = Promise.resolve();
   const emit = (event: Record<string, unknown>) => {
+    stage(event);
     chain = chain.then(() => write(event)).catch((e) => log.error("EVENT WRITE FAILED:", job.id, e instanceof Error ? e.message : e));
   };
   const flush = () => chain;
@@ -139,8 +143,9 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
       return "FAILED";
     }
 
-    emit({ type: "started", attempt: job.attempts });
-    const deadline = now() + (deps.buildMaxMs ?? 40 * 60_000);
+    const limitMs = deps.buildMaxMs ?? 40 * 60_000;
+    emit({ type: "started", attempt: job.attempts, limitMs }); // the panel shows the limit ("max 40 min")
+    const deadline = now() + limitMs;
     const { callAI, providersUsed } = makeCallAI({ generate: deps.generate, deadline, userId: job.userId, purpose: "build", shouldAbort: () => lost });
 
     try {

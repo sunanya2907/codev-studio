@@ -56,7 +56,7 @@ export const prismaQueueStore: QueueStore = {
     return (await db.buildEvent.aggregate({ where: { jobId }, _max: { seq: true } }))._max.seq ?? 0;
   },
   async eventsAfter(jobId, after, limit) {
-    return db.buildEvent.findMany({ where: { jobId, seq: { gt: after } }, orderBy: { seq: "asc" }, take: limit, select: { seq: true, data: true } });
+    return db.buildEvent.findMany({ where: { jobId, seq: { gt: after } }, orderBy: { seq: "asc" }, take: limit, select: { seq: true, data: true, createdAt: true } });
   },
   async queuedBefore(createdAt) {
     return db.buildJob.count({ where: { status: "QUEUED", createdAt: { lt: createdAt } } });

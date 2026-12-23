@@ -15,6 +15,24 @@ describe("local sandbox", () => {
     expect(report).toMatchObject({ ok: true, files: 2, steps: [{ name: "echo", output: "app/page.tsx,package.json" }] });
   });
 
+  it("passes the runner's step lines on while it runs (for the progress panel) and ignores anything else", async () => {
+    const seen: unknown[] = [];
+    const report = await sb("steps.mjs").verify({ files, round: 0, onStep: (s) => seen.push(s) });
+    expect(seen).toEqual([
+      { name: "install", status: "working" },
+      { name: "install", status: "ok", ms: 12 },
+      { name: "build", status: "working" },
+      { name: "build", status: "failed", ms: 34 },
+    ]);
+    expect(report).toMatchObject({ ok: false, steps: [{ name: "install" }, { name: "build" }] });
+  });
+
+  it("a progress listener that fails does not change the check", async () => {
+    const report = await sb("steps.mjs").verify({ files, round: 0, onStep: () => { throw new Error("the browser went away"); } });
+    expect(report.ok).toBe(false);
+    await expect(sb("crash.mjs").verify({ files, round: 0, onStep: () => {} })).rejects.toThrow(/no report \(exit 1\)[\s\S]*boom/);
+  });
+
   it("kills a runner that does not finish, and says so", async () => {
     const t0 = Date.now();
     await expect(sb("hang.mjs", { timeoutMs: 500 }).verify({ files, round: 0 })).rejects.toThrow(/did not finish within/);

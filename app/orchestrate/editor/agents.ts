@@ -13,6 +13,7 @@ export interface HistoryItem {
   createdAt: string;
   status?: string; // BUILDING | DONE | FAILED
   error?: string | null;
+  jobId?: string; // a BUILDING build's job: its stored events rebuild the progress panel
 }
 
 // What a free user sees instead of code. The real code never reaches the editor box.

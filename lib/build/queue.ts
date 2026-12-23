@@ -24,7 +24,7 @@ export type JobRow = {
   createdAt: Date;
 };
 
-export type EventRow = { seq: number; data: string };
+export type EventRow = { seq: number; data: string; createdAt?: Date };
 
 export interface QueueStore {
   insertJob(data: { userId: string; historyId: string; kind: string; payload: unknown; maxAttempts: number }): Promise<JobRow>;
@@ -63,10 +63,13 @@ export type JobPoll = {
   status: JobStatus;
   /** 1 = next in line. null when the job is not waiting. */
   position: number | null;
-  events: ({ seq: number } & Record<string, unknown>)[];
+  /** `ago`: how long ago (ms) the event was written, so the browser can place it on its own clock (a page opened later too). */
+  events: ({ seq: number; ago?: number } & Record<string, unknown>)[];
   last: number;
   /** The job is over and every event has been returned: stop polling. */
   final: boolean;
+  /** ms since the worker running the job last sent its heartbeat (null when the job is not running). */
+  beatAgoMs: number | null;
 };
 
 export const MAX_EVENTS_PER_POLL = 200;
@@ -130,6 +133,7 @@ export function createQueue(store: QueueStore, opts: QueueOptions = {}) {
       // so "over" + "events read afterwards" can never miss the last event.
       const over = job.status === "DONE" || job.status === "FAILED";
       const rows = await store.eventsAfter(jobId, Math.max(0, Math.floor(after) || 0), MAX_EVENTS_PER_POLL);
+      const t = now().getTime();
       const events = rows.map((r) => {
         let parsed: Record<string, unknown> = {};
         try {
@@ -137,7 +141,7 @@ export function createQueue(store: QueueStore, opts: QueueOptions = {}) {
         } catch {
           parsed = { type: "unknown" };
         }
-        return { ...parsed, seq: r.seq };
+        return { ...parsed, seq: r.seq, ...(r.createdAt ? { ago: Math.max(0, t - new Date(r.createdAt).getTime()) } : {}) };
       });
       const last = rows.length ? rows[rows.length - 1].seq : Math.max(0, Math.floor(after) || 0);
       return {
@@ -147,6 +151,7 @@ export function createQueue(store: QueueStore, opts: QueueOptions = {}) {
         events,
         last,
         final: over && rows.length < MAX_EVENTS_PER_POLL,
+        beatAgoMs: job.status === "RUNNING" && job.heartbeatAt ? Math.max(0, t - new Date(job.heartbeatAt).getTime()) : null,
       };
     },
 

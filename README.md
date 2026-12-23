@@ -63,6 +63,31 @@ up to 5 repair rounds, with a stronger model from round 3 when `AI_ROUTING` defi
 - `npm run sandbox:check` verifies your sandbox setup end to end with a complete sample shop (database, user journeys, browser) and
   says how many browser checks passed or were skipped, and why. Free builds are not verified (preview only).
 
+### Live build progress
+
+The editor's progress panel (`components/BuildProgress.tsx`, logic in `lib/build-progress.ts`) shows every stage from the moment
+Build is pressed until the build is completely finished or stops: Agent 1 SRS, Agent 4 Database, Agent 3 Backend, Agent 2 Frontend,
+**Checking your site** (installing packages, database, type check, compiling, starting the site, user journeys, browser tests and
+security tests, each with its own status and time), **Repairs** (only when a check finds problems: the number of problems of each
+round and how many files the Fixer changed), then the missing pages, the QA & security report and the pseudocode & flowchart (the
+browser runs these itself after the build is saved). Each stage shows Waiting, Working (with its seconds), Done or Failed.
+
+- One line always says what is happening right now, for example "Agent 5 is fixing 25 problems (round 2)...". The bar moves within
+  each stage's share while it works and reaches 100% only when everything is finished. A short activity list shows the latest
+  events with their times, and the panel shows the elapsed time next to the build's limit (`BUILD_MAX_MINUTES`, 40 by default).
+- After 60 seconds without news the panel says the step is still running. After 3 minutes without a heartbeat from the worker it
+  says the build server is not answering (the job is then retried automatically, or the tokens are returned).
+- A page opened in the middle of a build, or another device, rebuilds the same panel from the build's stored events: every event
+  of a job poll carries `ago` (how long ago it was written) and the poll carries `beatAgoMs` (time since the worker's heartbeat).
+- The worker prints one `STAGE` line per stage change (`lib/build/stage-log.ts`), so the terminal shows the same progress:
+  `STAGE {"buildId":"…","stage":"check:compile","step":"build","status":"done","round":1,"seconds":118}`. Stages: `build`,
+  `agent:<spec|frontend|backend|database>`, `check` (one round, with its `problems`), `check:<group>` (the groups are in
+  `lib/build/check-steps.ts`) and `repair`.
+- The sandbox reports each step while it runs. The local sandbox prints `[runner] STEP {...}` lines; on Cloud Run the runner writes a
+  small progress file next to the job's files (`RUNNER_PROGRESS_URI`, set by the worker and deleted with the job's other files; a few
+  extra Cloud Storage requests per check, well under $0.001 a build). An older Cloud Run image works as before, and its steps appear
+  when each check round ends: rebuild the image with the two commands in `sandbox/README.md` to see them live.
+
 ## Security gate (Phase 2a)
 
 The sandbox does not only compile the site: it **attacks it while it is running** (`sandbox/probes.mjs`, real requests, not a code scan).

@@ -91,6 +91,17 @@ export type BuildError = {
 
 export type VerifyReport = RunnerReport & { errors: BuildError[] };
 
+/** One step of a check that is running, as the sandbox tells it (for the progress panel): it started, or how it ended. */
+export type StepUpdate = { name: string; status: "working" | StepStatus; ms?: number };
+
+/** A step update read from the runner's output or progress file; null when it is not one. Never throws. */
+export function toStepUpdate(v: unknown): StepUpdate | null {
+  const s = v as { name?: unknown; status?: unknown; ms?: unknown } | null;
+  if (!s || typeof s !== "object" || typeof s.name !== "string" || !/^[a-z0-9:_-]{1,40}$/i.test(s.name)) return null;
+  if (s.status !== "working" && s.status !== "ok" && s.status !== "failed" && s.status !== "skipped") return null;
+  return { name: s.name, status: s.status, ...(typeof s.ms === "number" && Number.isFinite(s.ms) && s.ms >= 0 ? { ms: Math.round(s.ms) } : {}) };
+}
+
 export type VerifyInput = {
   files: GenFile[];
   /** 0 for the first check, 1.. after repairs. */
@@ -100,6 +111,8 @@ export type VerifyInput = {
   /** false = browser failures are only reported (BROWSER_ENFORCE=0). Default true. */
   browserEnforce?: boolean;
   signal?: AbortSignal;
+  /** Told about every step while the check runs, when the sandbox can (the report still has them all). Must not throw. */
+  onStep?: (step: StepUpdate) => void;
 };
 
 export interface Sandbox {

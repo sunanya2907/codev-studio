@@ -34,7 +34,8 @@ import {
   VOICE_TOKEN_LABEL,
   TOKEN_PRICE_LABEL,
 } from "@/lib/plans";
-import BuildProgress, { IDLE_STATUSES, type AgentStatuses } from "@/components/BuildProgress";
+import BuildProgress from "@/components/BuildProgress";
+import { applyProgress, newProgress, type ProgressEvent } from "@/lib/build-progress";
 import VoiceBuilder, { type ApplyResult } from "@/components/VoiceBuilder";
 import FlowView from "@/components/FlowView";
 import AttachButton, { AttachChips } from "@/components/AttachButton";
@@ -223,9 +224,9 @@ export default function EditorClient({
   const [customFiles, setCustomFiles] = useState<Attached[]>([]); // images / files next to Customize (any agent)
   const [isGenerating, setIsGenerating] = useState(false);
   const [isBuilding, setIsBuilding] = useState(false); // full build only (shows the progress screen)
-  const [agentStatus, setAgentStatus] = useState<AgentStatuses>(IDLE_STATUSES);
-  const [buildStartedAt, setBuildStartedAt] = useState(() => Date.now());
-  const [buildLive, setBuildLive] = useState(true); // false when we reopened the page mid-build
+  // the progress panel: the build's events (worker) and this page's own follow-up requests all go through track()
+  const [progress, setProgress] = useState(() => newProgress(nowMs()));
+  const track = (ev: ProgressEvent) => setProgress((p) => applyProgress(p, ev, nowMs()));
   const watching = React.useRef(false);
   const [copied, setCopied] = useState(false);
 
@@ -261,7 +262,7 @@ export default function EditorClient({
   const runQaReview = async (id: string) => {
     if (qaRunning.current) return;
     qaRunning.current = true;
-    setAgentStatus((p) => ({ ...p, qa: "working" }));
+    track({ type: "followup", step: "qa", status: "start" });
     const unavailable =
       "# QA review unavailable\nThe AI reviewer could not run this time. Your app code is complete. Use Customize QA to ask for the review again.";
     try {
@@ -272,14 +273,15 @@ export default function EditorClient({
       });
       const d = await res.json().catch(() => null);
       const text = res.ok && typeof d?.qa === "string" ? d.qa : unavailable;
+      track({ type: "followup", step: "qa", status: text === unavailable ? "failed" : "done" });
       // only show it if this build is still the one open on screen
       if (currentHistoryIdRef.current === id || currentHistoryIdRef.current === null) {
         setBuffers((prev) => ({ ...prev, qa: text }));
       }
     } catch {
+      track({ type: "followup", step: "qa", status: "failed" });
       if (currentHistoryIdRef.current === id) setBuffers((prev) => ({ ...prev, qa: unavailable }));
     } finally {
-      setAgentStatus((p) => ({ ...p, qa: "done" }));
       qaRunning.current = false;
       fetchHistory();
     }
@@ -289,6 +291,7 @@ export default function EditorClient({
   const [pagesNotice, setPagesNotice] = useState("");
   const runCompletePages = async (id: string) => {
     setPagesNotice("Adding the remaining pages of your website...");
+    track({ type: "followup", step: "pages", status: "start" });
     try {
       const res = await fetch("/api/orchestrate/complete", {
         method: "POST",
@@ -301,15 +304,18 @@ export default function EditorClient({
           setBuffers((prev) => ({ ...prev, frontend: d.frontend }));
         }
         const left: string[] = Array.isArray(d.missing) ? d.missing : [];
+        track({ type: "followup", step: "pages", status: "done", added: Number(d.added) || 0 });
         setPagesNotice(
           left.length
             ? `Added ${d.added || 0} page(s). ${left.length} still missing: ${left.slice(0, 5).join(", ")}. Use Customize UI to add them.`
             : `All pages are ready${d.added ? ` (${d.added} added)` : ""}.`
         );
       } else {
+        track({ type: "followup", step: "pages", status: "failed" });
         setPagesNotice("Some pages could not be added this time. Use Customize UI to add them.");
       }
     } catch {
+      track({ type: "followup", step: "pages", status: "failed" });
       setPagesNotice("Some pages could not be added this time. Use Customize UI to add them.");
     }
   };
@@ -319,7 +325,7 @@ export default function EditorClient({
   const runFlowReview = async (id: string, regenerate = false) => {
     if (flowRunning.current) return;
     flowRunning.current = true;
-    setAgentStatus((p) => ({ ...p, flow: "working" }));
+    track({ type: "followup", step: "flow", status: "start" });
     const unavailable =
       "# Pseudocode & Flowcharts unavailable\nThe pseudocode and flowchart could not be created this time. Your app code is complete. Use Customize Flow to ask for it again.";
     try {
@@ -329,15 +335,16 @@ export default function EditorClient({
         body: JSON.stringify({ historyId: id, regenerate }),
       });
       const d = await res.json().catch(() => null);
-      if (res.status === 403) return; // free plan: stays locked
+      if (res.status === 403) return track({ type: "followup", step: "flow", status: "skipped" }); // free plan: stays locked
       const text = res.ok && typeof d?.flow === "string" ? d.flow : unavailable;
+      track({ type: "followup", step: "flow", status: text === unavailable ? "failed" : "done" });
       if (currentHistoryIdRef.current === id || currentHistoryIdRef.current === null) {
         setBuffers((prev) => ({ ...prev, flow: text }));
       }
     } catch {
+      track({ type: "followup", step: "flow", status: "failed" });
       if (currentHistoryIdRef.current === id) setBuffers((prev) => ({ ...prev, flow: unavailable }));
     } finally {
-      setAgentStatus((p) => ({ ...p, flow: "done" }));
       flowRunning.current = false;
       fetchHistory();
     }
@@ -370,7 +377,7 @@ export default function EditorClient({
     setCustomInstruction("");
     setBuffers(initialBuffers.current);
     setCurrentHistoryId(null);
-    setAgentStatus(IDLE_STATUSES);
+    setProgress(newProgress(nowMs()));
     setActiveAgentIndex(0);
     setActiveTab("editor");
     setBuildQuestions(null);
@@ -416,21 +423,21 @@ export default function EditorClient({
           if (restoreLatest && finished) openHistoryItem(finished);
           // A build is still running on the server (tab was closed or refreshed): follow it.
           const running = data.history.find((h: HistoryItem) => h.status === "BUILDING");
-          if ((restoreLatest || resumeRunning) && running) watchRunningBuild(new Date(running.createdAt).getTime());
+          if ((restoreLatest || resumeRunning) && running) watchRunningBuild(new Date(running.createdAt).getTime(), running.jobId);
         }
       }
     } catch (e) {}
   };
 
-  // Follows a build that is running on the server without a live connection to it.
-  const watchRunningBuild = async (startedAt: number) => {
+  // Follows a build that is running on the server: through its job's stored events (the same panel as a live build), then the history.
+  const watchRunningBuild = async (startedAt: number | null, jobId?: string) => {
     if (watching.current) return;
     watching.current = true;
-    setBuildStartedAt(startedAt);
-    setBuildLive(false);
+    if (startedAt !== null) setProgress(newProgress(startedAt)); // null: keep the panel of the build this page started
     setIsBuilding(true);
     setIsGenerating(true);
     try {
+      if (jobId) await followBuildJob(jobId, { onEvent: track, onPoll: (p) => track({ type: "poll", ...p }) });
       for (let i = 0; i < 600; i++) { // 40 minutes: a full build in the worker can take much longer than the old 8
         await new Promise((r) => setTimeout(r, 4000));
         const res = await fetch("/api/history?light=1", { cache: "no-store" }).catch(() => null);
@@ -555,9 +562,7 @@ export default function EditorClient({
 
     setIsGenerating(true);
     setIsBuilding(true);
-    setAgentStatus(IDLE_STATUSES);
-    setBuildStartedAt(nowMs());
-    setBuildLive(true);
+    setProgress(newProgress(nowMs()));
 
     try {
       const res = await fetch("/api/orchestrate", {
@@ -572,21 +577,12 @@ export default function EditorClient({
         // progress by polling; the finished project is then loaded from the history (the events carry no code).
         const queued = await readJson(res);
         if (typeof queued.tokenBalance === "number") setTokenBalance(queued.tokenBalance); // the token is reserved right away
-        const followed = await followBuildJob(queued.jobId, {
-          onEvent: (ev) => {
-            if (ev.type === "agent") {
-              setAgentStatus((prev) => ({
-                ...prev,
-                [ev.agent as string]: ev.status === "start" ? "working" : ev.status === "retry" ? "retry" : "done",
-              }));
-            }
-          },
-        });
+        const followed = await followBuildJob(queued.jobId, { onEvent: track, onPoll: (p) => track({ type: "poll", ...p }) });
         if (followed.kind === "error") throw new Error(followed.error);
         const item = followed.kind === "done" ? await fetchBuildItem(followed.done.historyId) : null;
         if (followed.kind !== "done" || !item) {
-          // We lost the connection, not the build: follow it from the history instead.
-          watchRunningBuild(nowMs());
+          // We lost the connection, not the build: follow it again (the panel keeps what it showed), then the history.
+          watchRunningBuild(null, queued.jobId);
           return;
         }
         data = { ...item, ...followed.done };
@@ -1298,9 +1294,7 @@ export default function EditorClient({
               </div>
             </div>
 
-            {isBuilding && (
-              <BuildProgress free={tier === "FREE"} statuses={agentStatus} startedAt={buildStartedAt} live={buildLive} />
-            )}
+            {isBuilding && <BuildProgress free={tier === "FREE"} progress={progress} />}
 
             {activeTab === "editor" ? (
               <div className="flex-1 relative flex flex-col min-h-0">
@@ -1318,10 +1312,10 @@ export default function EditorClient({
                     {currentHistoryId && (
                       <button
                         onClick={() => void runFlowReview(currentHistoryId, true)}
-                        disabled={agentStatus.flow === "working"}
+                        disabled={progress.stages.flow.status === "working"}
                         className="ml-auto px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-50 transition"
                       >
-                        {agentStatus.flow === "working" ? "Redrawing…" : "Redraw"}
+                        {progress.stages.flow.status === "working" ? "Redrawing…" : "Redraw"}
                       </button>
                     )}
                   </div>

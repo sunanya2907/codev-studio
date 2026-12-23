@@ -5,7 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SandboxError, type RunnerReport, type Sandbox, type VerifyInput } from "@/lib/build/verify-types";
+import { SandboxError, toStepUpdate, type RunnerReport, type Sandbox, type VerifyInput } from "@/lib/build/verify-types";
 
 export type LocalSandboxOptions = {
   runnerPath?: string;
@@ -57,8 +57,25 @@ export function createLocalSandbox(opts: LocalSandboxOptions = {}): Sandbox {
           const child = spawn(process.execPath, [runner, "--in", inFile, "--out", outFile], { env: childEnv, stdio: ["ignore", "pipe", "pipe"], detached: !isWin });
           child.stdout.resume(); // the runner reports through the file; its progress goes to stderr
           let stderr = "";
+          let partial = ""; // the start of a line that has not ended yet
           let timedOut = false;
-          child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
+          // "[runner] STEP {...}" lines go to the progress panel while the check runs; everything else is kept for error messages
+          const take = (line: string) => {
+            const step = /^\[runner\] STEP (\{.*\})\s*$/.exec(line);
+            if (!step) return void (stderr = (stderr + line + "\n").slice(-4000));
+            try {
+              const update = toStepUpdate(JSON.parse(step[1]));
+              if (update) input.onStep?.(update);
+            } catch {
+              /* a damaged line, or a listener that failed: the check goes on */
+            }
+          };
+          child.stderr.setEncoding("utf8"); // whole characters, even when a chunk ends in the middle of one
+          child.stderr.on("data", (d: string) => {
+            const lines = (partial + d).split("\n");
+            partial = (lines.pop() ?? "").slice(-20_000);
+            for (const l of lines) take(l.replace(/\r$/, ""));
+          });
           const kill = () => {
             try {
               if (isWin) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
@@ -70,8 +87,8 @@ export function createLocalSandbox(opts: LocalSandboxOptions = {}): Sandbox {
           const timer = setTimeout(() => ((timedOut = true), kill()), timeoutMs);
           const onAbort = () => kill();
           input.signal?.addEventListener("abort", onAbort, { once: true });
-          child.on("error", (e) => (clearTimeout(timer), resolve({ code: 127, timedOut, stderr: stderr + e.message })));
-          child.on("close", (code) => (clearTimeout(timer), input.signal?.removeEventListener("abort", onAbort), resolve({ code, timedOut, stderr })));
+          child.on("error", (e) => (clearTimeout(timer), resolve({ code: 127, timedOut, stderr: stderr + partial + e.message })));
+          child.on("close", (code) => (clearTimeout(timer), input.signal?.removeEventListener("abort", onAbort), resolve({ code, timedOut, stderr: stderr + partial })));
         });
 
         if (result.timedOut) throw new SandboxError(`The check did not finish within ${Math.round(timeoutMs / 1000)} seconds.`, true);

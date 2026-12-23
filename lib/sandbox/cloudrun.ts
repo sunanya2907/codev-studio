@@ -5,14 +5,17 @@
 //   2. run the job with the file locations as environment overrides   (POST .../jobs/<job>:run)
 //   3. poll the execution until it has a completion time             (GET  .../executions/<id>)
 //   4. download the report the runner wrote                          (GET  storage .../o/<report>?alt=media)
-//   5. delete both files
+//   5. delete the files
+//
+// With a progress listener (the verify loop always has one), the runner also writes the status of its steps to a small
+// progress file while it runs, and step 3 reads it after every poll: the progress panel then shows every step live.
 //
 // The container gets no secrets: it reads and writes only through short names it was given, with its own service account.
 import { gzipSync } from "node:zlib";
 import { randomBytes } from "node:crypto";
 import { isRunnerReport } from "@/lib/sandbox/local";
 import type { GcpAuth } from "@/lib/sandbox/gcp";
-import { SandboxError, type RunnerReport, type Sandbox, type VerifyInput } from "@/lib/build/verify-types";
+import { SandboxError, toStepUpdate, type RunnerReport, type Sandbox, type VerifyInput } from "@/lib/build/verify-types";
 
 export type CloudRunConfig = {
   project: string;
@@ -77,9 +80,28 @@ export function createCloudRunSandbox(cfg: CloudRunConfig, deps: CloudRunDeps): 
       const id = newId();
       const inObj = `${prefix}${id}/project.json.gz`;
       const outObj = `${prefix}${id}/report.json`;
+      const progressObj = `${prefix}${id}/progress.json`;
+      const live = typeof input.onStep === "function";
       const remainingSec = input.deadline ? Math.floor((input.deadline - now()) / 1000) : Infinity;
       const timeoutSec = Math.max(120, Math.min(cfg.timeoutSec ?? 1200, remainingSec));
       let execName = "";
+      const told = new Map<string, string>(); // step -> the status the listener already has
+      /** Passes the steps the runner reported since the last look on. One try: progress never fails or slows a check. */
+      const readProgress = async () => {
+        try {
+          const res = await doFetch(`https://storage.googleapis.com/storage/v1/b/${cfg.bucket}/o/${enc(progressObj)}?alt=media`, { method: "GET", headers: { Authorization: `Bearer ${await deps.auth.getToken()}` } });
+          if (!res.ok) return; // 404: the runner has not written it yet (or it is an older image that never does)
+          const body = (await res.json().catch(() => null)) as { steps?: unknown } | null;
+          for (const raw of Array.isArray(body?.steps) ? body.steps : []) {
+            const step = toStepUpdate(raw);
+            if (!step || told.get(step.name) === step.status) continue;
+            told.set(step.name, step.status);
+            input.onStep?.(step);
+          }
+        } catch {
+          /* progress is a courtesy */
+        }
+      };
 
       try {
         // 1. upload
@@ -101,6 +123,7 @@ export function createCloudRunSandbox(cfg: CloudRunConfig, deps: CloudRunDeps): 
                       { name: "RUNNER_IN_URI", value: `gs://${cfg.bucket}/${inObj}` },
                       { name: "RUNNER_OUT_URI", value: `gs://${cfg.bucket}/${outObj}` },
                       { name: "RUNNER_TIMEOUT_MS", value: String(Math.max(60, timeoutSec - 45) * 1000) },
+                      ...(live ? [{ name: "RUNNER_PROGRESS_URI", value: `gs://${cfg.bucket}/${progressObj}` }] : []),
                     ],
                   },
                 ],
@@ -130,6 +153,7 @@ export function createCloudRunSandbox(cfg: CloudRunConfig, deps: CloudRunDeps): 
           exec = (await (await call("poll execution", "GET", `https://run.googleapis.com/v2/${execName}`)).json().catch(() => ({}))) as Execution;
           if (exec.completionTime) break;
           if (now() > giveUpAt) throw new SandboxError(`The check did not finish within ${timeoutSec} seconds.`, true);
+          if (live) await readProgress();
           await sleep(pollMs);
         }
 
@@ -146,7 +170,7 @@ export function createCloudRunSandbox(cfg: CloudRunConfig, deps: CloudRunDeps): 
         if (execName) await call("cancel", "POST", `https://run.googleapis.com/v2/${execName}:cancel`, { headers: { "Content-Type": "application/json" }, body: "{}" }, [400, 404, 409]).catch(() => undefined); // best effort: do not keep paying for an abandoned check
         throw e;
       } finally {
-        await Promise.all([deleteObject(inObj), deleteObject(outObj)]);
+        await Promise.all([deleteObject(inObj), deleteObject(outObj), ...(live ? [deleteObject(progressObj)] : [])]);
       }
     },
   };

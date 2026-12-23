@@ -198,7 +198,7 @@ export async function runBuildPipeline(input: PipelineInput, deps: PipelineDeps)
     if (issues.some((x) => /^No |far too short/.test(x))) throw new Error(`Agent 2 could not produce a usable result (${issues[0]}). Please try again.`);
     issues.forEach((x) => warnings.push(`Agent 2: ${x}`));
     log.log("BUILD TIMING", JSON.stringify({ buildId, agent: "frontend", seconds: Math.round((now() - t0) / 1000), files: byPath.size }));
-    event("frontend", "done");
+    emit({ type: "agent", agent: "frontend", status: "done", files: byPath.size }); // the progress panel shows how many files Agent 2 wrote
     return merged;
   };
   // Free builds only: the compact frontend (home, login, register, admin login, dashboard) for the Live Preview.

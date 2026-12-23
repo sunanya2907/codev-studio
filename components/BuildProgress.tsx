@@ -1,169 +1,146 @@
 "use client";
 
+// The build progress panel: every stage from the moment Build is pressed until the build is completely finished (or stops).
+// What it shows comes from lib/build-progress.ts (the build's events turned into stages, a "now" line and a bar that never
+// stands still); this file only draws it, and moves the clock once a second.
 import React, { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, Clock, Database, GitBranch, Layers, Layout, Loader2, Server, ShieldCheck } from "lucide-react";
+import { Activity, AlertTriangle, Check, Clock, Database, FilePlus, GitBranch, Layers, Layout, ListChecks, Loader2, Minus, Server, ShieldCheck, Wrench, X } from "lucide-react";
+import { duration, progressView, type BuildProgressState, type StageKey, type StageStatus } from "@/lib/build-progress";
 
-export type AgentKey = "spec" | "frontend" | "backend" | "database" | "qa" | "flow";
-export type AgentState = "waiting" | "working" | "retry" | "done";
-export type AgentStatuses = Record<AgentKey, AgentState>;
-export const IDLE_STATUSES: AgentStatuses = {
-  spec: "waiting",
-  frontend: "waiting",
-  backend: "waiting",
-  database: "waiting",
-  qa: "waiting",
-  flow: "waiting",
+const ICONS: Record<StageKey, React.ElementType> = { spec: Layers, database: Database, backend: Server, frontend: Layout, check: ListChecks, repair: Wrench, pages: FilePlus, qa: ShieldCheck, flow: GitBranch };
+
+const ROW: Record<StageStatus, string> = {
+  done: "border-emerald-500/30 bg-emerald-500/10",
+  working: "border-brand-500/60 bg-brand-500/10",
+  failed: "border-red-500/40 bg-red-500/10",
+  waiting: "border-slate-800 bg-slate-900/50 opacity-60",
+  skipped: "border-slate-800 bg-slate-900/50 opacity-50",
+};
+const TILE: Record<StageStatus, string> = {
+  done: "bg-emerald-500/20 text-emerald-300",
+  working: "bg-brand-500/20 text-brand-200",
+  failed: "bg-red-500/20 text-red-300",
+  waiting: "bg-slate-800 text-slate-500",
+  skipped: "bg-slate-800 text-slate-500",
+};
+const SUB: Record<StageStatus, string> = {
+  done: "text-emerald-300",
+  working: "text-brand-200 font-bold",
+  failed: "text-red-300 font-bold",
+  waiting: "text-slate-500",
+  skipped: "text-slate-600",
 };
 
-type Step = {
-  key: AgentKey;
-  name: string;
-  working: string;
-  icon: React.ElementType;
-  weight: number; // share of the progress bar
-  typical: number; // typical seconds, used only to move the bar smoothly while an agent works
-  start: number; // fractions of the estimate, used only when we cannot see live events
-  end: number;
-};
+const secs = (s: number | null) => (s === null ? "" : duration(s * 1000));
+function badge(status: StageStatus, seconds: number | null) {
+  if (status === "working") return `Working${seconds === null ? "" : ` · ${secs(seconds)}`}`;
+  if (status === "done") return `Done${seconds ? ` · ${secs(seconds)}` : ""}`;
+  return status === "failed" ? "Failed" : status === "skipped" ? "Skipped" : "Waiting";
+}
+function SubIcon({ status }: { status: StageStatus }) {
+  if (status === "done") return <Check className="w-3 h-3 shrink-0" />;
+  if (status === "working") return <Loader2 className="w-3 h-3 shrink-0 animate-spin" />;
+  if (status === "failed") return <X className="w-3 h-3 shrink-0" />;
+  return <Minus className="w-3 h-3 shrink-0" />;
+}
 
-const PAID: Step[] = [
-  { key: "spec", name: "Agent 1 · SRS", working: "Fixing the data model, API and pages, then writing the full requirements", icon: Layers, weight: 0.18, typical: 70, start: 0, end: 0.6 },
-  { key: "frontend", name: "Agent 2 · Frontend", working: "Building the multi-page interface", icon: Layout, weight: 0.2, typical: 60, start: 0.12, end: 0.72 },
-  { key: "backend", name: "Agent 3 · Backend", working: "Writing the API routes and validation", icon: Server, weight: 0.2, typical: 55, start: 0.12, end: 0.72 },
-  { key: "database", name: "Agent 4 · Database", working: "Designing the database schema", icon: Database, weight: 0.1, typical: 25, start: 0.12, end: 0.72 },
-  { key: "qa", name: "Agent 5 · QA & Security", working: "Reviewing the real code, then running code checks", icon: ShieldCheck, weight: 0.16, typical: 40, start: 0.72, end: 1 },
-  { key: "flow", name: "Pseudocode & Flowchart", working: "Drawing the flowcharts and writing the pseudocode", icon: GitBranch, weight: 0.16, typical: 40, start: 0.72, end: 1 },
-];
-const FREE: Step[] = [
-  { key: "spec", name: "Agent 1 · SRS", working: "Fixing the data model, API and pages", icon: Layers, weight: 0.25, typical: 20, start: 0, end: 0.2 },
-  { key: "frontend", name: "Agent 2 · Frontend", working: "Building your app for the Live Preview", icon: Layout, weight: 0.75, typical: 60, start: 0.2, end: 1 },
-];
-
-const PAID_ESTIMATE = 150;
-const FREE_ESTIMATE = 80;
-
-export default function BuildProgress({
-  free,
-  statuses,
-  startedAt,
-  live,
-}: {
-  free: boolean;
-  statuses: AgentStatuses;
-  startedAt: number;
-  /** true: statuses come from the server. false: we only know when it started (page reopened). */
-  live: boolean;
-}) {
-  const steps = free ? FREE : PAID;
-  const estimate = free ? FREE_ESTIMATE : PAID_ESTIMATE;
+export default function BuildProgress({ free, progress }: { free: boolean; progress: BuildProgressState }) {
   const [now, setNow] = useState(() => Date.now());
-  const agentStart = useRef<Partial<Record<AgentKey, number>>>({});
-
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 250);
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
 
-  const elapsed = Math.max(0, (now - startedAt) / 1000);
-  const f = elapsed / estimate;
+  // an event can arrive between two ticks: never show a moment before the newest news
+  const view = progressView(progress, Math.max(now, progress.lastEventAt), { free });
+  const workingKey = view.rows.find((r) => r.status === "working")?.key ?? "";
 
-  // state of each agent: real (live events) or inferred from elapsed time (reopened page)
-  const stateOf = (s: Step): AgentState => {
-    if (live) return statuses[s.key];
-    if (f >= s.end && s.end < 1) return "done";
-    if (f >= s.start) return "working";
-    return "waiting";
-  };
-
-  // remember when each agent started working, so its share of the bar can move smoothly
-  steps.forEach((s) => {
-    if (stateOf(s) !== "waiting" && agentStart.current[s.key] === undefined) agentStart.current[s.key] = now;
-  });
-
-  let percent = 0;
-  for (const s of steps) {
-    const st = stateOf(s);
-    if (st === "done") percent += s.weight;
-    else if (st === "working" || st === "retry") {
-      const t = (now - (agentStart.current[s.key] ?? now)) / 1000;
-      percent += s.weight * Math.min(0.92, t / s.typical);
-    }
-  }
-  const shown = Math.min(97, Math.round(percent * 100));
-  const mmss = `${Math.floor(elapsed / 60)}:${String(Math.floor(elapsed % 60)).padStart(2, "0")}`;
-  const slow = elapsed > estimate;
-  const working = steps.filter((s) => ["working", "retry"].includes(stateOf(s)));
+  // the row that is working is always visible, also on a small screen where the panel scrolls
+  useEffect(() => {
+    if (workingKey) box.current?.querySelector('[data-working="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [workingKey]);
 
   return (
-    <div role="status" aria-live="polite" className="absolute inset-0 z-20 bg-canvas/95 backdrop-blur-sm flex items-center justify-center p-6 overflow-y-auto">
-      <div className="w-full max-w-lg">
+    <div ref={box} className="absolute inset-0 z-20 bg-canvas/95 backdrop-blur-sm flex p-4 sm:p-6 overflow-y-auto">
+      <div className="w-full max-w-lg m-auto">
+        {/* screen readers hear a new stage, not every second */}
+        <p role="status" aria-live="polite" className="sr-only">{view.announce}</p>
         <div className="flex items-center gap-3 mb-1">
-          <Loader2 className="w-5 h-5 text-brand-300 animate-spin" />
-          <h3 className="text-lg font-semibold text-white">Your agents are building your app</h3>
+          {view.failed ? <AlertTriangle className="w-5 h-5 text-red-300" /> : view.finished ? <Check className="w-5 h-5 text-emerald-300" /> : <Loader2 className="w-5 h-5 text-brand-300 animate-spin" />}
+          <h3 className="text-lg font-semibold text-white">{view.title}</h3>
         </div>
-        <p className="text-xs text-slate-400 mb-5">
-          {working.length > 0
-            ? `${working.map((s) => s.name.split(" · ")[0]).join(", ")} ${working.length > 1 ? "are" : "is"} working right now.`
-            : "Getting started…"}{" "}
-          {slow
-            ? "This one is taking longer than usual. Big ideas can need a few minutes."
-            : `Usually takes about ${free ? "1 to 1.5" : "2 to 3"} minutes.`}{" "}
-          You can close this tab; the build keeps running and appears in History.
-        </p>
+        <p className={`text-sm mb-2 ${view.failed ? "text-red-200" : "text-slate-200"}`}>{view.now}</p>
+        {view.notice && <p className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 mb-2">{view.notice}</p>}
+        <p className="text-[11px] text-slate-500 mb-4">You can close this tab; the build keeps running and appears in History.</p>
 
         <div className="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden mb-2">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-300 transition-[width] duration-500 ease-out relative overflow-hidden text-brand-950"
-            style={{ width: `${Math.max(4, shown)}%` }}
+            className="h-full rounded-full bg-gradient-to-r from-brand-500 to-brand-300 transition-[width] duration-1000 ease-linear relative overflow-hidden text-brand-950"
+            style={{ width: `${Math.max(4, view.percent)}%` }}
           >
-            <span className="absolute inset-0 bc-shimmer" />
+            {!view.finished && !view.failed && <span className="absolute inset-0 bc-shimmer" />}
           </div>
         </div>
-        <div className="flex items-center justify-between text-[11px] text-slate-400 mb-5">
-          <span>{shown}%</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-400 mb-4">
+          <span>
+            {view.percent}% · {view.lastUpdate}
+          </span>
           <span className="flex items-center gap-1.5">
-            <Clock className="w-3 h-3" /> {mmss} elapsed
+            <Clock className="w-3 h-3" /> {view.elapsed} elapsed · {view.limit}
           </span>
         </div>
 
-        <ul className="space-y-2">
-          {steps.map((s) => {
-            const st = stateOf(s);
-            const Icon = s.icon;
-            const isDone = st === "done";
-            const isWorking = st === "working" || st === "retry";
-            const secs = isWorking ? Math.round((now - (agentStart.current[s.key] ?? now)) / 1000) : 0;
+        <ul className="space-y-1.5">
+          {view.rows.map((r) => {
+            const Icon = ICONS[r.key];
+            const working = r.status === "working";
             return (
-              <li
-                key={s.key}
-                className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-all duration-500 ${
-                  isDone
-                    ? "border-emerald-500/30 bg-emerald-500/10"
-                    : isWorking
-                    ? "border-brand-500/60 bg-brand-500/10"
-                    : "border-slate-800 bg-slate-900/50 opacity-60"
-                }`}
-              >
-                <span
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    isDone ? "bg-emerald-500/20 text-emerald-300" : isWorking ? "bg-brand-500/20 text-brand-200" : "bg-slate-800 text-slate-500"
-                  }`}
-                >
-                  {isDone ? <Check className="w-4 h-4" /> : st === "retry" ? <AlertTriangle className="w-4 h-4 text-amber-300" /> : <Icon className={`w-4 h-4 ${isWorking ? "animate-pulse" : ""}`} />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs font-bold text-white">{s.name}</span>
-                  <span className="block text-[11px] text-slate-400 truncate">
-                    {st === "retry" ? "Double-checking its own answer and fixing a problem…" : isDone ? "Finished" : s.working}
+              <li key={r.key} data-working={working ? "true" : undefined} className={`rounded-xl border px-3.5 py-2 transition-all duration-500 ${ROW[r.status]}`}>
+                <div className="flex items-center gap-3">
+                  <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${TILE[r.status]}`}>
+                    {r.status === "done" ? <Check className="w-4 h-4" /> : r.status === "failed" ? <X className="w-4 h-4" /> : <Icon className={`w-4 h-4 ${working ? "animate-pulse" : ""}`} />}
                   </span>
-                </span>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
-                  {isDone ? "Done" : isWorking ? `Working · ${secs}s` : "Waiting"}
-                </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-bold text-white">{r.name}</span>
+                    <span className="block text-[11px] text-slate-400 truncate">{r.detail}</span>
+                  </span>
+                  <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
+                    {working && <Loader2 className="w-3 h-3 animate-spin text-brand-300" />}
+                    {badge(r.status, r.seconds)}
+                  </span>
+                </div>
+                {r.sub && (
+                  <ul className="mt-2 ml-11 grid grid-cols-2 gap-x-3 gap-y-1">
+                    {r.sub.map((x) => (
+                      <li key={x.key} className={`flex items-center gap-1.5 text-[11px] min-w-0 ${SUB[x.status]}`}>
+                        <SubIcon status={x.status} />
+                        <span className="truncate">{x.label}</span>
+                        {x.seconds !== null && x.status !== "skipped" && <span className="ml-auto text-slate-500 font-normal tabular-nums">{secs(x.seconds)}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             );
           })}
         </ul>
+
+        {view.activity.length > 0 && (
+          <div className="mt-4">
+            <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+              <Activity className="w-3 h-3" /> Activity
+            </p>
+            <ol className="space-y-0.5">
+              {view.activity.map((a, i) => (
+                <li key={a.key} className={`flex gap-2 text-[11px] ${i === 0 ? "text-slate-200" : "text-slate-400"}`}>
+                  <span className="text-slate-500 tabular-nums shrink-0">{a.time}</span>
+                  <span className="min-w-0">{a.text}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
 
         {free && (
           <p className="text-[11px] text-slate-500 mt-4">

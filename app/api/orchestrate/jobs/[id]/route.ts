@@ -8,8 +8,9 @@ export const dynamic = "force-dynamic"; // per-user progress: never cached
 /**
  * Progress of one build job. The browser polls this every second or two:
  *   GET /api/orchestrate/jobs/<jobId>?after=<last seq it has seen>
- * -> { status, position, events: [{ seq, type, ... }], last, final }
+ * -> { status, position, beatAgoMs, events: [{ seq, type, ago, ... }], last, final }
  * `position` is the place in the queue while the job waits; `final` says the job is over and every event was returned.
+ * `ago` (ms since an event was written) and `beatAgoMs` (ms since the worker's heartbeat) let a page opened later show real times.
  * Only the owner of the job can read it.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {

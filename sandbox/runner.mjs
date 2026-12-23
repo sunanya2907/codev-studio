@@ -108,11 +108,15 @@ async function waitForPort(port, timeoutMs) {
 }
 
 // ---------------------------------------------------------------- input / output (disk or Google Cloud Storage)
+let token = null; // { value, until }: kept until a minute before it expires (the progress file is written many times)
 async function gcsToken() {
+  if (token && Date.now() < token.until) return token.value;
   // Inside Cloud Run the service account's token comes from the metadata server.
   const r = await fetch("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", { headers: { "Metadata-Flavor": "Google" } });
   if (!r.ok) throw new Error(`metadata token: HTTP ${r.status}`);
-  return (await r.json()).access_token;
+  const j = await r.json();
+  token = { value: j.access_token, until: Date.now() + Math.max(0, (Number(j.expires_in) || 300) - 60) * 1000 };
+  return token.value;
 }
 const parseGs = (uri) => {
   const m = /^gs:\/\/([^/]+)\/(.+)$/.exec(uri);
@@ -137,20 +141,90 @@ async function readInput() {
   return JSON.parse(buf.toString("utf8"));
 }
 
+async function uploadGs(uri, body) {
+  const { bucket, object } = parseGs(uri);
+  const r = await fetch(`https://storage.googleapis.com/upload/storage/v1/b/${bucket}/o?uploadType=media&name=${encodeURIComponent(object)}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await gcsToken()}`, "Content-Type": "application/json" },
+    body,
+  });
+  if (!r.ok) throw new Error(`upload ${uri}: HTTP ${r.status}`);
+}
+
 async function writeOutput(report) {
   const body = JSON.stringify(report);
   const uri = process.env.RUNNER_OUT_URI;
-  if (uri) {
-    const { bucket, object } = parseGs(uri);
-    const r = await fetch(`https://storage.googleapis.com/upload/storage/v1/b/${bucket}/o?uploadType=media&name=${encodeURIComponent(object)}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${await gcsToken()}`, "Content-Type": "application/json" },
-      body,
-    });
-    if (!r.ok) throw new Error(`upload ${uri}: HTTP ${r.status}`);
-  } else {
-    fs.writeFileSync(arg("out") || "report.json", body);
-  }
+  if (uri) await uploadGs(uri, body);
+  else fs.writeFileSync(arg("out") || "report.json", body);
+}
+
+// ---------------------------------------------------------------- live progress
+/**
+ * Tells the studio which step runs while the check goes on, for its progress panel: one
+ * `[runner] STEP {"name":"build","status":"working"}` line on stderr per change (the local sandbox reads them, Cloud Run keeps
+ * them in the container log) and, with `upload` (RUNNER_PROGRESS_URI on Cloud Run), the latest status of every step as a small
+ * JSON file that the studio reads while it waits. It never throws and never changes the check: the report is what counts.
+ *
+ * @param {{ write?: (line: string) => void, upload?: ((body: string) => Promise<unknown>) | null, minGapMs?: number, now?: () => number }} [opts]
+ * @returns {{ step: (name: string, status: string, ms?: number) => void, steps: () => { name: string, status: string, ms?: number }[], flush: () => Promise<void> }}
+ */
+export function progressReporter({ write = (line) => console.error(line), upload = null, minGapMs = 1500, now = Date.now } = {}) {
+  const latest = new Map(); // name -> { name, status, ms? }, in the order the steps started
+  const startedAt = new Map();
+  let timer = null;
+  let inFlight = null;
+  let again = false;
+  let last = 0;
+  const send = () => {
+    timer = null;
+    if (!upload) return Promise.resolve();
+    if (inFlight) {
+      again = true;
+      return inFlight;
+    }
+    last = now();
+    const body = JSON.stringify({ steps: [...latest.values()] });
+    inFlight = Promise.resolve()
+      .then(() => upload(body))
+      .catch(() => {}) // a progress file that could not be written changes nothing
+      .finally(() => {
+        inFlight = null;
+        if (again) {
+          again = false;
+          schedule();
+        }
+      })
+      .then(() => undefined);
+    return inFlight;
+  };
+  const schedule = () => {
+    if (!upload || timer) return;
+    timer = setTimeout(send, Math.max(0, minGapMs - (now() - last)));
+    timer.unref?.();
+  };
+  return {
+    step(name, status, ms) {
+      if (latest.get(name)?.status === status) return; // the same news twice
+      if (status === "working") startedAt.set(name, now());
+      // a step that measured no time of its own (the security probes) gets the time since it started
+      const took = status === "working" ? undefined : typeof ms === "number" && ms > 0 ? ms : startedAt.has(name) ? now() - startedAt.get(name) : ms;
+      const entry = { name, status, ...(typeof took === "number" ? { ms: Math.round(took) } : {}) };
+      latest.set(name, entry);
+      try {
+        write(`[runner] STEP ${JSON.stringify(entry)}`);
+      } catch {
+        /* stderr closed: nothing to tell */
+      }
+      schedule();
+    },
+    steps: () => [...latest.values()].map((s) => ({ ...s })),
+    /** Sends what is waiting now (for tests; the runner itself never waits for its progress file). */
+    flush() {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      return upload ? send() : Promise.resolve();
+    },
+  };
 }
 
 function writeProject(dir, project) {
@@ -325,14 +399,18 @@ async function verify(project) {
   // BROWSER_ENFORCE=0 in the studio arrives here as checks.browserEnforce === false: failures are reported, never a failed check
   const browserEnforced = project.checks?.browserEnforce !== false;
 
+  // every step as it starts and ends: stderr (local sandbox, container log) and, on Cloud Run, the progress file
+  const progressUri = process.env.RUNNER_PROGRESS_URI;
+  const progress = progressReporter({ upload: progressUri ? (body) => uploadGs(progressUri, body) : null });
   const record = (name, st, ms, output, extra = {}) => {
-    console.error(`[runner] ${name}: ${st} (${ms} ms)`); // visible in the container log (Cloud Run) while the build runs
+    progress.step(name, st, ms);
     status.set(name, st);
     steps.push({ name, status: st, ms, output: tail(output || ""), ...extra });
   };
   const needs = (...names) => names.every((n) => status.get(n) === "ok");
   const skip = (name, reason) => record(name, "skipped", 0, "", { reason });
   const exec = async (name, cmd, args, opts = {}) => {
+    progress.step(name, "working");
     const r = await run(cmd, args, { cwd: dir, env: opts.env || envWithDb, timeoutMs: Math.min(opts.timeoutMs || 300_000, left()) });
     const ok = r.code === 0 && !r.timedOut && (!opts.also || opts.also(r.output));
     record(name, ok ? "ok" : "failed", r.ms, r.output + (r.timedOut ? `\n[timed out after ${Math.round((opts.timeoutMs || 300_000) / 1000)}s]` : ""), r.timedOut ? { timedOut: true } : {});
@@ -346,6 +424,7 @@ async function verify(project) {
     // 1b. known vulnerabilities in the (pinned) dependencies. Never fails the check: the studio applies its allowlist and the deploy gate.
     if (needs("install")) {
       const t = Date.now();
+      progress.step("audit", "working");
       const r = await run("npm", ["audit", "--omit=dev", "--json"], { cwd: dir, env: baseEnv, timeoutMs: Math.min(90_000, left()) });
       try {
         audit = summarizeAudit(JSON.parse(r.output.slice(r.output.indexOf("{"))));
@@ -372,6 +451,7 @@ async function verify(project) {
 
     // 3. the temporary database
     if (needs("prisma-generate")) {
+      progress.step("db-push", "working"); // starting the temporary database is part of this step (it can take a while)
       try {
         db = await startTempPostgres(root, baseEnv);
       } catch (e) {
@@ -398,6 +478,7 @@ async function verify(project) {
       const port = await freePort();
       const started = Date.now();
       let log = "";
+      progress.step("smoke", "working");
       const server = spawn("npx", ["--no-install", "next", "start", "-p", String(port), "-H", "127.0.0.1"], { cwd: dir, env: { ...envWithDb, PORT: String(port), NODE_ENV: "production" }, shell: IS_WIN, detached: !IS_WIN, stdio: ["ignore", "pipe", "pipe"] });
       server.stdout.on("data", (d) => (log = (log + d).slice(-20_000)));
       server.stderr.on("data", (d) => (log = (log + d).slice(-20_000)));
@@ -429,12 +510,15 @@ async function verify(project) {
               if (crashed || missing) bad.push(`GET ${route} -> ${st === 0 ? "no response (" + body.slice(0, 120) + ")" : st}${missing ? " (page exists in the project but is not served)" : ""}`);
             }
           }
+          // the pages are opened: say so now (the step's report is written after the tests below, with the server's log)
+          progress.step("smoke", bad.length ? "failed" : "ok", Date.now() - started);
           // real user journeys and logged-in attacks (sandbox/journeys.mjs): only with the real database, before the brute-force
           // probe (its rate limiting would otherwise make journeys skip)
           let attacks = [];
           // checks.journeys === false: only the small compile-test samples (scripts/sample-project.ts), which are not complete sites
           if (db && needs("seed") && project.checks?.journeys !== false) {
             const t = Date.now();
+            progress.step("journeys", "working");
             try {
               ({ journeys, attacks } = await runJourneys({ base: `http://127.0.0.1:${port}`, files: project.files, admin: { email: envWithDb.ADMIN_EMAIL, password: adminPassword }, sql: psqlRunner(db.url, baseEnv) }));
             } catch (e) {
@@ -446,6 +530,7 @@ async function verify(project) {
           // a real browser using the site like a person (sandbox/browser.mjs). Before the probes, for the same reason as the journeys.
           if (db && needs("seed") && project.checks?.journeys !== false && project.checks?.browser !== false) {
             const t = Date.now();
+            progress.step("browser", "working");
             try {
               // keep a minute for the probes and the report: the browser must never cost the whole check
               browser = await runBrowser({ base: `http://127.0.0.1:${port}`, files: project.files, sql: psqlRunner(db.url, baseEnv), budgetMs: Math.max(0, Math.min(90_000, deadline - Date.now() - 60_000)) });
@@ -462,6 +547,7 @@ async function verify(project) {
             }
           } else skip("browser", !db ? "no database" : project.checks?.journeys === false || project.checks?.browser === false ? "turned off for this project (a compile-test sample, not a complete site)" : "seed failed");
           // real attacks against the running site (sandbox/probes.mjs)
+          progress.step("security", "working");
           try {
             probes = [...attacks, ...(await runSecurityProbes({ base: `http://127.0.0.1:${port}`, files: project.files }))];
           } catch (e) {

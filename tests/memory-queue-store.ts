@@ -68,7 +68,7 @@ export class MemoryQueueStore implements QueueStore {
     return Math.max(0, ...(this.events.get(jobId) ?? []).map((e) => e.seq));
   }
   async eventsAfter(jobId: string, after: number, limit: number): Promise<EventRow[]> {
-    return (this.events.get(jobId) ?? []).filter((e) => e.seq > after).sort((a, b) => a.seq - b.seq).slice(0, limit).map(({ seq, data }) => ({ seq, data }));
+    return (this.events.get(jobId) ?? []).filter((e) => e.seq > after).sort((a, b) => a.seq - b.seq).slice(0, limit).map(({ seq, data, createdAt }) => ({ seq, data, createdAt }));
   }
   async queuedBefore(createdAt: Date) {
     return [...this.jobs.values()].filter((j) => j.status === "QUEUED" && j.createdAt < createdAt).length;

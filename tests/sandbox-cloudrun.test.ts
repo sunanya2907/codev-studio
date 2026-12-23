@@ -13,7 +13,7 @@ const REPORT: RunnerReport = { version: 1, ok: true, degraded: false, durationMs
 const CFG = { project: "my-proj", region: "asia-south1", job: "verify-job", bucket: "my-bucket", timeoutSec: 600, pollMs: 1 };
 const files = [{ path: "app/page.tsx", content: "hello" }, { path: "package.json", content: "{}" }];
 
-type Opts = { pollsBeforeDone?: number; report?: unknown | null; failedCount?: number; failures?: { match: RegExp; status: number; times: number }[]; opMetadataName?: boolean };
+type Opts = { pollsBeforeDone?: number; report?: unknown | null; failedCount?: number; failures?: { match: RegExp; status: number; times: number }[]; opMetadataName?: boolean; /** what the runner has written to its progress file by poll 1, 2, 3 ... */ progress?: unknown[] };
 function fakeGoogle(o: Opts = {}) {
   const log: { method: string; url: string; auth?: string; body?: unknown }[] = [];
   const objects = new Map<string, Buffer>();
@@ -21,6 +21,7 @@ function fakeGoogle(o: Opts = {}) {
   let polls = 0;
   const exec = "projects/my-proj/locations/asia-south1/jobs/verify-job/executions/exec-1";
   let outObject = "";
+  let progressObject = "";
   const respond = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
   const f = (async (url: string, init: RequestInit = {}) => {
@@ -40,11 +41,14 @@ function fakeGoogle(o: Opts = {}) {
     if (method === "POST" && url.endsWith("/jobs/verify-job:run")) {
       const env = body.overrides.containerOverrides[0].env as { name: string; value: string }[];
       outObject = env.find((e) => e.name === "RUNNER_OUT_URI")!.value.replace("gs://my-bucket/", "");
+      progressObject = env.find((e) => e.name === "RUNNER_PROGRESS_URI")?.value.replace("gs://my-bucket/", "") ?? "";
       return respond(o.opMetadataName === false ? { name: "projects/my-proj/locations/asia-south1/operations/op-1" } : { name: "projects/my-proj/locations/asia-south1/operations/op-1", metadata: { "@type": "type.googleapis.com/google.cloud.run.v2.Execution", name: exec } });
     }
     if (method === "GET" && url.includes("/operations/op-1")) return respond({ done: true, response: { "@type": "type.googleapis.com/google.cloud.run.v2.Execution", name: exec } });
     if (method === "GET" && url.endsWith(exec)) {
       polls++;
+      const written = o.progress?.[Math.min(polls, o.progress.length) - 1];
+      if (progressObject && written !== undefined) objects.set(progressObject, Buffer.from(JSON.stringify(written))); // the running container updates its progress file
       if (polls <= (o.pollsBeforeDone ?? 2)) return respond({ name: exec, runningCount: 1 });
       if (o.report !== null) objects.set(outObject, Buffer.from(JSON.stringify(o.report ?? REPORT))); // the container wrote its report before it finished
       return respond({ name: exec, completionTime: "2026-12-12T10:00:00Z", succeededCount: o.failedCount ? 0 : 1, failedCount: o.failedCount ?? 0, logUri: "https://console.cloud.google.com/logs/x" });
@@ -159,6 +163,41 @@ describe("Cloud Run sandbox", () => {
     await make(g).verify({ files, round: 0, deadline: Date.now() + 200_000 });
     const body = g.log.find((l) => l.url.endsWith(":run"))!.body as { overrides: { timeout: string } };
     expect(Number.parseInt(body.overrides.timeout)).toBeLessThanOrEqual(200);
+  });
+
+  it("with a progress listener: reads the runner's progress file while it waits, passes new steps on, and removes the file", async () => {
+    const g = fakeGoogle({
+      pollsBeforeDone: 3,
+      progress: [
+        { steps: [{ name: "install", status: "working" }] },
+        { steps: [{ name: "install", status: "ok", ms: 50_000 }, { name: "typecheck", status: "working" }] },
+        { steps: [{ name: "install", status: "ok", ms: 50_000 }, { name: "typecheck", status: "ok", ms: 9000 }, { name: "build", status: "working" }, { name: "evil", status: "rm -rf" }] },
+      ],
+    });
+    const seen: unknown[] = [];
+    expect(await make(g).verify({ files, round: 0, onStep: (s) => seen.push(s) })).toEqual(REPORT);
+    expect(seen).toEqual([
+      { name: "install", status: "working" },
+      { name: "install", status: "ok", ms: 50_000 },
+      { name: "typecheck", status: "working" },
+      { name: "typecheck", status: "ok", ms: 9000 },
+      { name: "build", status: "working" },
+    ]);
+    const run = g.log.find((l) => l.url.endsWith(":run"))!.body as { overrides: { containerOverrides: { env: { name: string; value: string }[] }[] } };
+    const env = Object.fromEntries(run.overrides.containerOverrides[0].env.map((e) => [e.name, e.value]));
+    expect(env.RUNNER_PROGRESS_URI).toBe("gs://my-bucket/verify/id1/progress.json");
+    expect(g.log.filter((l) => l.method === "DELETE").length).toBe(3); // input, report and progress file
+    expect(g.objects.size).toBe(0);
+  });
+
+  it("a progress file that cannot be read never changes the check", async () => {
+    const g = fakeGoogle({ progress: [{ steps: [{ name: "install", status: "working" }] }], failures: [{ match: /^GET .*progress\.json/, status: 500, times: 100 }] });
+    const seen: unknown[] = [];
+    expect(await make(g).verify({ files, round: 0, onStep: (s) => seen.push(s) })).toEqual(REPORT);
+    expect(seen).toEqual([]);
+    expect(g.log.filter((l) => l.url.includes("progress.json") && l.method === "GET").length).toBe(2); // one try per poll, no retries
+    const listenerFails = fakeGoogle({ progress: [{ steps: [{ name: "install", status: "working" }] }] });
+    expect(await make(listenerFails).verify({ files, round: 0, onStep: () => { throw new Error("listener failed"); } })).toEqual(REPORT);
   });
 
   it("requires a database in the sandbox and names its region", () => {
