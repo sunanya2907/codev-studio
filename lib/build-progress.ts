@@ -3,7 +3,7 @@
 // tests/build-progress.test.ts drives them with scripted builds, and a page opened later rebuilds the same panel from the
 // stored events, because every event says how long ago it was written (lib/build/queue.ts).
 //
-//   from the worker (job-runner, pipeline, verify loop)   started, agent, check, verify, done, error   (numbered: seq)
+//   from the worker (job-runner, pipeline, verify loop)   started, agent, early, check, verify, done, error   (numbered: seq)
 //   from the browser itself (EditorClient)                followup (pages, qa, flow), poll            (not numbered)
 import { CHECK_GROUPS, OTHER_CHECKS, checkGroupOf, type CheckGroup } from "@/lib/build/check-steps";
 
@@ -21,6 +21,8 @@ type FollowUp = "pages" | "qa" | "flow";
 type StepStatus = "working" | "ok" | "failed" | "skipped";
 type Stage = { status: StageStatus; startedAt?: number; endedAt?: number; retry?: boolean };
 type Step = { status: StepStatus; startedAt: number; endedAt?: number; ms?: number };
+/** The quick type check before the full check (lib/build/early-check.ts). problems: of the code that is kept; part: being repaired. */
+type Early = { status: "working" | "fixing" | "done" | "skipped" | "failed"; startedAt: number; endedAt?: number; problems: number | null; part: string | null; partProblems: number | null };
 
 export type BuildProgressState = {
   startedAt: number;
@@ -36,6 +38,8 @@ export type BuildProgressState = {
   noted: string[];
   problems: number | null;
   fixing: { round: number; problems: number } | null;
+  /** The quick type check before the full check, on a server that runs one. */
+  early: Early | null;
   repairs: number;
   cycleStartedAt?: number;
   filesChanged: number;
@@ -143,6 +147,7 @@ export function newProgress(startedAt: number): BuildProgressState {
     noted: [],
     problems: null,
     fixing: null,
+    early: null,
     repairs: 0,
     filesChanged: 0,
     frontendFiles: null,
@@ -204,7 +209,7 @@ export function applyProgress(state: BuildProgressState, ev: ProgressEvent, rece
       if (attempt > state.attempt) {
         // the first build server stopped: another one builds it again from the beginning
         for (const k of STAGE_KEYS) s.stages[k] = { status: "waiting" };
-        Object.assign(s, { round: 0, roundOpen: false, roundsEnded: 0, steps: {}, noted: [], problems: null, fixing: null, repairs: 0, cycleStartedAt: undefined, filesChanged: 0, frontendFiles: null, checkClock: undefined, tailClock: undefined });
+        Object.assign(s, { round: 0, roundOpen: false, roundsEnded: 0, steps: {}, noted: [], problems: null, fixing: null, early: null, repairs: 0, cycleStartedAt: undefined, filesChanged: 0, frontendFiles: null, checkClock: undefined, tailClock: undefined });
         note(`The build restarted on another server (attempt ${attempt})`);
       } else note("Build started");
       s.attempt = Math.max(attempt, state.attempt);
@@ -288,6 +293,36 @@ export function applyProgress(state: BuildProgressState, ev: ProgressEvent, rece
       }
       break;
     }
+    case "early": {
+      // the quick type check before the full check: each part with errors is repaired at once (lib/build/early-check.ts)
+      const count = (x: unknown) => (typeof x === "number" && x >= 0 ? x : null);
+      const part = typeof ev.part === "string" && ["database", "backend", "frontend"].includes(ev.part) ? ev.part : null;
+      const e: Early = s.early ?? { status: "working", startedAt: at, problems: null, part: null, partProblems: null };
+      if (ev.status === "start") {
+        s.early = { status: "working", startedAt: at, problems: null, part: null, partProblems: null };
+        if (s.checkClock === undefined) s.checkClock = at;
+        set("check", { status: "working", startedAt: s.stages.check.startedAt ?? at, endedAt: undefined });
+        note("Quick type check started");
+      } else if (ev.status === "result") {
+        const kept = ev.kept !== false;
+        const n = count(ev.errors) ?? 0;
+        s.early = { ...e, status: "working", part: null, partProblems: null, problems: kept ? n : e.problems };
+        if (!part) note(n ? `Quick type check: ${plural(n, "problem")}` : "Quick type check passed: no problems");
+        else note(kept ? `${part[0].toUpperCase()}${part.slice(1)} repaired: ${plural(n, "problem")} left` : `The ${part} repair did not help: the code from before it is kept`);
+      } else if (ev.status === "fixing") {
+        s.early = { ...e, status: "fixing", part, partProblems: count(ev.errors) };
+        note(`Fixing ${plural(count(ev.errors) ?? 0, "problem")} in the ${part ?? "code"}`);
+      } else if (ev.status === "done") {
+        const before = count(ev.before);
+        const after = count(ev.after);
+        s.early = { ...e, status: "done", endedAt: at, part: null, partProblems: null, problems: after ?? e.problems };
+        if (before && after !== null) note(after < before ? `Quick type check done: ${plural(before - after, "problem")} fixed${after ? `, ${after} left for the full check` : ""}` : "Quick type check done: the full check repairs the rest");
+      } else if (ev.status === "skipped") {
+        s.early = { ...e, status: "skipped", endedAt: at };
+        note("Quick type check skipped: the full check does it");
+      }
+      break;
+    }
     case "done": {
       s.saved = true;
       for (const a of AGENTS) if (s.stages[a].status === "working") set(a, { status: "done", endedAt: at });
@@ -304,6 +339,7 @@ export function applyProgress(state: BuildProgressState, ev: ProgressEvent, rece
     case "error": {
       s.error = typeof ev.error === "string" && ev.error.trim() ? ev.error.trim() : "The build failed.";
       for (const k of STAGE_KEYS) if (s.stages[k].status === "working") set(k, { status: "failed", endedAt: at });
+      if (s.early && (s.early.status === "working" || s.early.status === "fixing")) s.early = { ...s.early, status: "failed", endedAt: at };
       Object.assign(s, { roundOpen: false, fixing: null, endedAt: at });
       note("The build stopped");
       break;
@@ -367,6 +403,13 @@ export function progressView(s: BuildProgressState, now: number, opts: { free: b
     const groups = [...CHECK_GROUPS.filter((g) => g.weight > 0 || ownSteps(g).length), ...(others.length ? [{ ...OTHER_CHECKS, steps: others }] : [])];
     return groups.map((g, i) => ({ key: g.key, label: g.label, ...groupState(g, groups.slice(i + 1)) }));
   };
+  // the quick type check before the full check, as the first line under "Checking your site"
+  const earlySub = (): SubStepView[] => {
+    const e = s.early;
+    if (!e) return [];
+    const status: StageStatus = e.status === "working" || e.status === "fixing" ? "working" : e.status;
+    return [{ key: "early", label: "Quick type check", status, seconds: status === "skipped" ? null : secsFrom(e.startedAt, status === "working" ? undefined : e.endedAt) }];
+  };
 
   // ---- the rows
   const checkDetail = () => {
@@ -375,6 +418,11 @@ export function progressView(s: BuildProgressState, now: number, opts: { free: b
     if (st === "skipped") return "Switched off on this server";
     if (st === "failed") return s.problems ? `Stopped with ${plural(s.problems, "problem")} left` : "Stopped";
     if (st === "waiting") return WORKING.check;
+    if (s.round === 0 && s.early) {
+      if (s.early.status === "fixing") return `Quick type check · fixing ${plural(s.early.partProblems ?? 0, "problem")} in the ${s.early.part ?? "code"}`;
+      if (s.early.status === "working") return s.early.problems ? `Quick type check found ${plural(s.early.problems, "problem")}` : "Quick type check of the new code";
+      return "Starting the full check";
+    }
     if (s.roundOpen) return `${s.round > 1 ? `Round ${s.round} · ` : ""}${current()?.label ?? (s.round > 1 ? "starting" : "Starting the check")}`;
     return s.problems !== null ? `Round ${s.round} found ${plural(s.problems, "problem")}; it runs again after the repair` : "Checking your site";
   };
@@ -406,7 +454,7 @@ export function progressView(s: BuildProgressState, now: number, opts: { free: b
   const rows: RowView[] = (free ? (["spec", "frontend", "pages", "qa", "flow"] as StageKey[]) : STAGE_KEYS).filter(shownRow).map((k) => {
     const st = s.stages[k];
     const row: RowView = { key: k, name: ROW_NAME[k], detail: detailOf(k), status: st.status, seconds: st.status === "working" ? secsFrom(st.startedAt) : st.status === "done" || st.status === "failed" ? secsFrom(st.startedAt, st.endedAt) : null };
-    if (k === "check" && s.round > 0) row.sub = subSteps();
+    if (k === "check" && (s.round > 0 || s.early)) row.sub = [...earlySub(), ...(s.round > 0 ? subSteps() : [])];
     return row;
   });
 
@@ -462,6 +510,9 @@ export function progressView(s: BuildProgressState, now: number, opts: { free: b
     if (finished) return s.checksPassed ? "All checks passed. Your site is ready." : "Your site is ready.";
     if (queued) return s.poll!.position ? `Waiting for a free build server: you are number ${s.poll!.position} in the queue.` : "Waiting for a free build server...";
     if (working("repair") && s.fixing) return `Agent 5 is fixing ${plural(s.fixing.problems, "problem")} (round ${s.fixing.round})...`;
+    const early = s.round === 0 && (s.early?.status === "working" || s.early?.status === "fixing") ? s.early : null;
+    if (early) return early.status === "fixing" ? `Agent 5 is fixing ${plural(early.partProblems ?? 0, "problem")} in the ${early.part ?? "code"} before the full check...` : "Quick type check of the new code, before the full check...";
+    if (working("check") && s.round === 0) return "Starting the full check...";
     if (working("check")) {
       if (s.roundOpen) return groupNow();
       if (s.problems) return `Check round ${s.round} found ${plural(s.problems, "problem")}. Preparing the repairs...`;
@@ -481,7 +532,9 @@ export function progressView(s: BuildProgressState, now: number, opts: { free: b
   };
   const stallWhat = (): string => {
     if (working("repair") && s.fixing) return `the repairs (round ${s.fixing.round})`;
-    if (working("check")) return s.roundOpen ? (current()?.short ?? "the check") : "the repairs";
+    if (s.round === 0 && s.early?.status === "fixing") return `the repairs of the ${s.early.part ?? "code"}`;
+    if (s.round === 0 && s.early?.status === "working") return "the quick type check";
+    if (working("check")) return s.roundOpen ? (current()?.short ?? "the check") : s.round === 0 ? "the check" : "the repairs";
     const follow = FOLLOW_UPS.find(working);
     if (follow) return FOLLOW_SHORT[follow];
     if (workingAgents.length === 1) return `Agent ${AGENT_NO[workingAgents[0]]} (${AGENT_NAME[workingAgents[0]]})`;

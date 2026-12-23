@@ -13,6 +13,7 @@ import { failAbandonedJob, runJob, type RunnerDeps } from "@/lib/build/job-runne
 import { queue } from "@/lib/build/queue-store";
 import { createWorker } from "@/lib/build/worker";
 import { verifyAndRepair } from "@/lib/build/verify-loop";
+import { checkPartsEarly, earlyCheckFromEnv } from "@/lib/build/early-check";
 import { sandboxFromEnv } from "@/lib/sandbox";
 import { failAbandonedVersionJob, runVersionJob, VERSION_JOB_KIND, type VersionJobDeps } from "@/lib/build/version-job";
 import { versionStore } from "@/lib/versions-db";
@@ -32,6 +33,8 @@ export const recordSandboxRun = async (r: SandboxRunRecord): Promise<void> => {
 export function runnerDeps(workerId: string): RunnerDeps {
   const selected = sandboxFromEnv();
   const sandbox = selected.sandbox ? meterSandbox(selected.sandbox, selected.mode, recordSandboxRun) : null;
+  // the quick type check before the full check: only before a real check, and only with its package cache (npm run early-check:prepare)
+  const early = sandbox ? earlyCheckFromEnv() : null;
   return {
     queue,
     workerId,
@@ -52,6 +55,8 @@ export function runnerDeps(workerId: string): RunnerDeps {
     verify: sandbox
       ? (i) => verifyAndRepair({ spec: i.spec, parts: i.parts }, { sandbox, callAI: i.callAI, emit: i.emit, deadline: i.deadline, maxRepairs: Number(process.env.VERIFY_MAX_REPAIRS) || undefined, browserEnforce: browserEnforced() })
       : null,
+    // ... and right before it, the quick type check with repairs part by part (lib/build/early-check.ts); null = not on this server
+    earlyCheck: early ? async (i) => (await checkPartsEarly({ spec: i.spec, parts: i.parts }, { check: early, callAI: i.callAI, emit: i.emit, deadline: i.deadline })).parts : null,
     // The code of a build that could not be verified stays visible as a draft (the row is closed and refunded right after)
     saveDraft: async (historyId, userId, d) => {
       await db.generationHistory.updateMany({ where: { id: historyId, userId, status: "BUILDING" }, data: { spec: d.spec, frontend: d.frontend, backend: d.backend, database: d.database, qa: d.qa, verification: d.verification ? JSON.stringify(d.verification) : null } });

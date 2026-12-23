@@ -111,6 +111,40 @@ browser runs these itself after the build is saved). Each stage shows Waiting, W
   industry template requires, no optional extras nobody asked for. Worker log: `BUILD SCOPE` (the industry, and where each
   integration block came from).
 
+### Early type check (before the full check)
+
+Right after the agents, before the sandbox's first check, the worker type-checks the new code itself (`lib/build/early-check.ts`), the
+way the sandbox's `typecheck` step does it: the schema guard, `prisma generate --no-engine` into a work folder, then `tsc --noEmit`
+with the project's own settings, against the exact package versions a generated site installs. Each part with errors is repaired at
+once with small Fixer requests, in the order database, backend, frontend, and checked again after each part: a repair is kept only when
+the check got further or found fewer errors, otherwise the code from before it goes on. A wrong import or Prisma field then costs
+seconds and one small request instead of a sandbox round of several minutes, so the full check should find few errors or none. (The
+agents themselves are unchanged: the check runs once they are all done.)
+
+- **Set it up once per machine:** `npm run early-check:prepare` installs the generated sites' packages (`PINNED_VERSIONS`, about
+  300 MB) into the package cache and checks a test project with one deliberate error. Run it again when the pinned versions change,
+  and restart `npm run worker` afterwards. Without the cache the worker logs `EARLY CHECK OFF: <why>` and the sandbox's first round
+  does the type check, as before.
+- **It never breaks a build.** No cache, a crash, a timeout, an unusual schema, the AI being unavailable or less than 12 minutes left:
+  the build goes on with the best code proven so far. Free builds and servers without a sandbox (`VERIFY_SANDBOX=off`) skip it.
+- **Safe in the worker.** The code is AI-written and the worker holds the studio's keys, so the schema passes the sandbox's guard and a
+  stricter one before Prisma reads it (a Prisma generator runs a command), the tools get only a safe environment (never
+  `DATABASE_URL` or the AI keys), nothing is written outside the work folder or into `node_modules`, and `tsc` only reads the code.
+- **Memory:** one check at a time per worker; a typical check used about 300 MB and 10 seconds (a project of 40 pages and routes). `tsc` may use up to `EARLY_CHECK_MEMORY_MB`. On a
+  worker with little memory (a 512 MB instance, for example) leave it off: set `EARLY_CHECK=off`, or do not prepare the cache there.
+- **Hosts that keep only the project folder** (Render and similar): set `EARLY_CHECK_DIR=.early-check` and add
+  `npm run early-check:prepare` to the worker's build command.
+- **Cost:** the early repairs are ordinary Fixer calls, so `/admin/costs` counts them with the repairs (`build/fixer`).
+- **What you see:** the progress panel shows "Quick type check" as the first step of "Checking your site" ("Agent 5 is fixing 3
+  problems in the backend before the full check..."). Worker log: `EARLY CHECK` (before and after), `EARLY FIX` (each part's
+  repair, kept or not), and the `STAGE` lines `early`, `early:check` and `early:repair`.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `EARLY_CHECK` | on once the cache is prepared | `off` switches the early type check off. |
+| `EARLY_CHECK_DIR` | `~/.build-core/early-check` | Where the package cache and the work folders are. |
+| `EARLY_CHECK_MEMORY_MB` | `1536` | Most memory `tsc` may use for one check. |
+
 ## Security gate (Phase 2a)
 
 The sandbox does not only compile the site: it **attacks it while it is running** (`sandbox/probes.mjs`, real requests, not a code scan).

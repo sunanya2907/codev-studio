@@ -2,8 +2,8 @@
 //
 //   STAGE {"buildId":"h1","stage":"check:compile","step":"build","status":"done","round":1,"seconds":118}
 //
-// Stages: build, agent:<spec|frontend|backend|database>, check (one round), check:<group> (lib/build/check-steps.ts) and
-// repair. Status: working, done, failed, skipped (agents also: retry). It is made from the same events the browser gets, so
+// Stages: build, agent:<spec|frontend|backend|database>, early (the quick type check before the full check, with early:check and
+// early:repair, see lib/build/early-check.ts), check (one round), check:<group> (lib/build/check-steps.ts) and repair. Status: working, done, failed, skipped (agents also: retry). It is made from the same events the browser gets, so
 // it shows what the user sees. A log line never breaks a build.
 import { checkGroupOf } from "@/lib/build/check-steps";
 
@@ -38,6 +38,15 @@ export function stageLogger(buildId: string, log: Pick<Console, "log">, now: () 
       else if (ev.type === "agent" && typeof ev.agent === "string") {
         const st = ev.status === "start" ? "working" : ev.status === "done" ? "done" : ev.status === "retry" ? "retry" : null;
         if (st) line(`agent:${ev.agent}`, st);
+      } else if (ev.type === "early") {
+        const n = typeof ev.round === "number" ? ev.round : 0;
+        const ms = typeof ev.ms === "number" ? ev.ms : undefined;
+        if (ev.status === "start") line("early", "working");
+        else if (ev.status === "result" && n === 0) line("early:check", "done", { problems: ev.errors }, ms);
+        else if (ev.status === "fixing") line("early:repair", "working", { round: n, part: ev.part, problems: ev.errors });
+        else if (ev.status === "result") line("early:repair", "done", { round: n, part: ev.part, problems: ev.errors, kept: ev.kept });
+        else if (ev.status === "done") line("early", "done", { before: ev.before, after: ev.after, changed: ev.changed }, ms);
+        else if (ev.status === "skipped") line("early", "skipped", { reason: String(ev.reason ?? "").slice(0, 160) });
       } else if (ev.type === "check") step(ev.step, ev.status, round, ev.ms);
       else if (ev.type === "verify") {
         if (ev.status === "start") {

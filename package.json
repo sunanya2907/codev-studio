@@ -18,6 +18,7 @@
     "test:build": "cross-env SMOKE_BUILD=1 vitest run tests/scaffold-build.test.ts tests/blocks-build.test.ts",
     "worker": "node --conditions=react-server --import tsx worker/index.ts",
     "worker:check": "node --conditions=react-server --import tsx worker/index.ts --check",
+    "early-check:prepare": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/early-check-prepare.ts",
     "benchmark:local": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/benchmark.ts --suite standard --local",
     "sandbox:check": "node --env-file-if-exists=.env --conditions=react-server --import tsx scripts/sandbox-check.ts",
     "test:verify": "cross-env SMOKE_BUILD=1 vitest run tests/verify-e2e.test.ts",

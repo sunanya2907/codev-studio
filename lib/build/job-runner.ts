@@ -86,6 +86,11 @@ export type RunnerDeps = {
    * with a visible NOT VERIFIED notice. Free builds are never verified (they are a compact live preview, not a full project).
    */
   verify?: ((input: VerifyInput) => Promise<VerifyOutcome>) | null;
+  /**
+   * The early type check (lib/build/early-check.ts), right before `verify`: the new code is type-checked in seconds and each part
+   * with errors is repaired at once with small requests. Returns the parts to check. null/undefined = off on this server.
+   */
+  earlyCheck?: ((input: VerifyInput) => Promise<Parts>) | null;
   /** Keeps the code of a build that failed verification as a draft (the row is still BUILDING; failBuild closes it right after). */
   saveDraft?: (historyId: string, userId: string, draft: { spec: string; frontend: string; backend: string; database: string; qa: string; verification?: VerificationRecord | null }) => Promise<void>;
   /** Stores the proof screenshots of a record that passed (lib/proof.ts); returns their names. Optional: no bucket = no screenshots. */
@@ -162,7 +167,18 @@ export async function runJob(job: JobRow, deps: RunnerDeps): Promise<RunOutcome>
       const checkedAt = () => new Date().toISOString();
       if (payload.tier !== "FREE") {
         if (deps.verify) {
-          const outcome = await deps.verify({ buildId: job.historyId, spec: result.spec, parts: { frontend: result.frontend, backend: result.backend, database: result.database }, deadline, emit, callAI });
+          // the quick type check first, while the problems are few and cheap to fix (it never fails a build by itself)
+          let parts: Parts = { frontend: result.frontend, backend: result.backend, database: result.database };
+          if (deps.earlyCheck) {
+            try {
+              parts = await deps.earlyCheck({ buildId: job.historyId, spec: result.spec, parts, deadline, emit, callAI });
+            } catch (e) {
+              if (lost || e instanceof JobAbortedError) throw e;
+              log.error("EARLY CHECK FAILED:", job.id, e instanceof Error ? e.message : e);
+            }
+            if (lost) return "LOST";
+          }
+          const outcome = await deps.verify({ buildId: job.historyId, spec: result.spec, parts, deadline, emit, callAI });
           if (lost) return "LOST";
           if (!outcome.ok) {
             const message = verifyFailureMessage(outcome);
