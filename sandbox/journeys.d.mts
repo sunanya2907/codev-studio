@@ -41,6 +41,16 @@ export function runJourneys(opts: {
 }): Promise<{ journeys: Check[]; attacks: Check[] }>;
 export function journeyVerdict(list: Pick<Check, "id" | "status" | "severity">[]): { failing: Check[]; warnings: Check[]; passed: number; skipped: number };
 export function valueFor(key: string, hint: string | undefined, ctx: Record<string, unknown>): unknown;
+/** The value sent when the tester knows nothing better for a field. */
+export const PLACEHOLDER: string;
+/** Allowed values written in a contract hint ("PICKUP DELIVERY"), or null. */
+export function hintChoices(hint: string | undefined): string[] | null;
+/** Field name (lower case) -> the values its Prisma enum allows. */
+export function enumChoices(schema: unknown): Record<string, string[]>;
+/** Key paths where the tester's PLACEHOLDER was sent. */
+export function placeholderPaths(v: unknown, path?: string[]): string[][];
+/** The body again with an allowed value where a site refused the tester's PLACEHOLDER with Zod's enum message, or null. */
+export function enumRetryBody(responseText: string, body: unknown): Record<string, unknown> | null;
 export function fieldOf(model: SchemaModel | null, names: string[]): SchemaField | null;
 export function ident(s: string): string;
 export function lit(v: unknown): string;

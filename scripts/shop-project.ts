@@ -367,7 +367,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCurrentUser, unauthorized } from "@/lib/session";
 export const dynamic = "force-dynamic";
-const Shipping = z.object({ name: z.string().min(1).max(100), phone: z.string().min(6).max(20), line1: z.string().min(1).max(200), city: z.string().min(1).max(100), state: z.string().min(1).max(100), pincode: z.string().min(4).max(10) }).strict();
+const Shipping = z.object({ name: z.string().min(1).max(100), phone: z.string().min(6).max(20), line1: z.string().min(1).max(200), city: z.string().min(1).max(100), state: z.string().min(1).max(100), pincode: z.string().min(4).max(10)${v === "shop-other-design" ? `, fulfillmentType: z.enum(["PICKUP", "DELIVERY"])` : ""} }).strict();
 const Body = z.object({ items: z.array(${itemSchema}).min(1).max(100), shipping: Shipping${v === "shop-price" ? ", total: z.number().optional()" : ""} })${v === "shop-price" ? ".passthrough()" : ".strict()"};
 class Rejected extends Error {}
 export async function GET(req: Request) {
@@ -394,7 +394,7 @@ export async function POST(req: Request) {
       ${v === "shop-oversell" ? "" : `for (const l of lines) await tx.product.update({ where: { id: l.productId }, data: { stock: { decrement: l.qty } } });`}
       const total = ${v === "shop-price" ? "(parsed.data as { total?: number }).total ?? " : ""}lines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
       return tx.order.create({
-        data: { userId: user.id, total, shipName: shipping.name, shipPhone: shipping.phone, shipLine1: shipping.line1, shipCity: shipping.city, shipState: shipping.state, shipPincode: shipping.pincode, items: { create: lines } },
+        data: { userId: user.id, total, shipName: shipping.name, shipPhone: shipping.phone, shipLine1: shipping.line1, shipCity: shipping.city, shipState: shipping.state, shipPincode: shipping.pincode,${v === "shop-other-design" ? " fulfillmentType: shipping.fulfillmentType," : ""} items: { create: lines } },
         include: { items: true },
       });
     });
@@ -514,13 +514,31 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   );
 }
 
+/**
+ * "shop-other-design" asks for pickup or delivery, like a real bakery did: the contract only says `fulfillmentType: string`, the
+ * order API accepts only "PICKUP" | "DELIVERY" (z.enum) and stores it in a Prisma enum. The journey tester must take an allowed
+ * value from the schema (sandbox/journeys.mjs enumChoices), not send a made-up one and blame the site.
+ */
+function withFulfillment(spec: string): string {
+  const from = "pincode: string } } | { order }";
+  if (spec.split(from).length !== 2) throw new Error("SPEC: the POST /api/orders row changed");
+  return spec.replace(from, "pincode: string, fulfillmentType: string } } | { order }");
+}
+function withFulfillmentSchema(schema: string): string {
+  const from = "  shipPincode String\n";
+  if (schema.split(from).length !== 2) throw new Error("SHOP_SCHEMA: Order.shipPincode changed");
+  return `${schema.replace(from, `${from}  fulfillmentType FulfillmentType @default(PICKUP)\n`)}\nenum FulfillmentType {\n  PICKUP\n  DELIVERY\n}\n`;
+}
+
 export function shopProject(variant: ShopVariant = "shop") {
   const frontend = applyQualityFrontend(
     Object.entries(shopPages(variant)).map(([path, body]) => file(path, body)).join(""),
     true,
   );
   const backend = applyQualityBackend(backendFiles(variant));
-  const project = assembleProject({ spec: SPEC, qa: "qa", flow: "", frontend, backend, database: SHOP_SCHEMA });
+  const project = variant === "shop-other-design"
+    ? assembleProject({ spec: withFulfillment(SPEC), qa: "qa", flow: "", frontend, backend, database: withFulfillmentSchema(SHOP_SCHEMA) })
+    : assembleProject({ spec: SPEC, qa: "qa", flow: "", frontend, backend, database: SHOP_SCHEMA });
   // the platform writes lib/cart.ts itself; this is what a later "fix" of it could look like
   if (variant === "shop-cart-memory") project.files = project.files.map((f) => (f.path === "lib/cart.ts" ? { ...f, content: MEMORY_CART } : f));
   return project;

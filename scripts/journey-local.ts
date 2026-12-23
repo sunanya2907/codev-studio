@@ -31,7 +31,7 @@ type Model = { name: string; dbName: string; fields: Field[]; idFields: string[]
 
 const IS_WIN = process.platform === "win32";
 const ROOT = path.resolve(process.env.JOURNEY_WORKDIR || path.join(os.tmpdir(), "bc-journeys"));
-const BASE = path.join(ROOT, "base");
+const BASE0 = path.join(ROOT, "base");
 const ADMIN_URL = process.env.JOURNEY_DATABASE_URL || "";
 const STUB = path.join(ROOT, "stub-engine");
 
@@ -123,8 +123,15 @@ function execSql(url: string, statements: string) {
 }
 
 // ---------------------------------------------------------------- prepare: one shared install for every variant
-export function prepare() {
-  const files = shopProject("shop").files.filter((f) => f.path === "package.json" || f.path === "prisma/schema.prisma");
+/**
+ * The shared install of a variant's packages and Prisma client. Variants with the reference schema share BASE; a variant with its
+ * own schema ("shop-other-design" has a Prisma enum) gets its own folder, because the Prisma client is generated from the schema.
+ */
+export function prepare(variant: ShopVariant = "shop") {
+  const files = shopProject(variant).files.filter((f) => f.path === "package.json" || f.path === "prisma/schema.prisma");
+  const reference = shopProject("shop").files.find((f) => f.path === "prisma/schema.prisma")!.content;
+  const schema0 = files.find((f) => f.path === "prisma/schema.prisma")!.content;
+  const BASE = schema0 === reference ? BASE0 : path.join(ROOT, "base-" + createHash("sha256").update(schema0).digest("hex").slice(0, 10));
   const stamp = createHash("sha256").update(JSON.stringify(files) + LOADER + process.version).digest("hex");
   const stampFile = path.join(BASE, ".bc-prepared");
   if (fs.existsSync(stampFile) && fs.readFileSync(stampFile, "utf8") === stamp) return BASE; // same packages and schema as last time
@@ -167,7 +174,7 @@ export async function buildVariant(variant: ShopVariant, files = shopProject(var
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   fs.mkdirSync(dir, { recursive: true });
   write(dir, files);
-  fs.symlinkSync(path.join(BASE, "node_modules"), path.join(dir, "node_modules"), "junction"); // a junction needs no admin rights on Windows
+  fs.symlinkSync(path.join(prepare(variant), "node_modules"), path.join(dir, "node_modules"), "junction"); // a junction needs no admin rights on Windows
   fs.writeFileSync(path.join(dir, "lib/db.ts"), LOCAL_DB);
   const t = Date.now();
   sh("npx", ["--no-install", "next", "build"], dir, siteEnv("postgresql://u:p@127.0.0.1:1/none"), 600_000);
@@ -194,7 +201,7 @@ export async function runVariant(variant: ShopVariant, opts: { keepDb?: boolean;
 
   // seed: the admin account, exactly like the scaffold's seed (bcrypt, role ADMIN)
   const adminPassword = "Verify-" + randomBytes(6).toString("hex");
-  const bcrypt = (await import(pathToFileURL(path.join(BASE, "node_modules/bcryptjs/index.js")).href)).default as { hash: (p: string, r: number) => Promise<string> };
+  const bcrypt = (await import(pathToFileURL(path.join(prepare(variant), "node_modules/bcryptjs/index.js")).href)).default as { hash: (p: string, r: number) => Promise<string> };
   const hash = await bcrypt.hash(adminPassword, 12);
   const sql = psqlRunner(url, process.env);
   await sql(`INSERT INTO "User" (id, email, name, "passwordHash", role, "updatedAt") VALUES ('admin0001', 'admin@example.com', 'Admin', '${hash}', 'ADMIN', now()) RETURNING id`);

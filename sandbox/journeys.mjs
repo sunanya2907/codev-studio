@@ -226,11 +226,46 @@ export function contractShape(spec, method, path) {
 /** A GSTIN with a correct check character (state 29 = Karnataka, the state of the address below). */
 const GSTIN_FOR_JOURNEYS = "29ABCPE1234F1Z7";
 
+/** The value the tester sends when it knows nothing better for a field (a site may rightly refuse it). */
+export const PLACEHOLDER = "Journey test value";
+
+const TYPE_WORDS = new Set(["ID", "UUID", "CUID", "ISO", "URL", "URI", "JSON", "INR", "USD", "UTC", "HTML", "PDF", "OTP", "UPI", "GST", "GSTIN", "PAN", "SKU", "API"]);
+
+/** Allowed values written in a contract hint, e.g. `"PICKUP" | "DELIVERY"` (read as "PICKUP DELIVERY"); null when it is not a list. */
+export function hintChoices(hint) {
+  const words = String(hint || "").split(/[\s|,/]+/).filter(Boolean);
+  if (words.length < 2 || !words.every((w) => /^[A-Z][A-Z0-9_]*$/.test(w) && !TYPE_WORDS.has(w))) return null;
+  return words;
+}
+
+/**
+ * Field name (lower case) -> the enum values the project's schema allows, e.g. fulfillmentType -> ["PICKUP", "DELIVERY"]. A field
+ * typed with an enum, and also the enum's own name (a body field is often named after its enum).
+ */
+export function enumChoices(schema) {
+  const out = {};
+  for (const model of Object.values(schema?.models || {}))
+    for (const f of model.fields) {
+      const values = schema.enums?.[f.type];
+      if (values?.length && !out[f.name.toLowerCase()]) out[f.name.toLowerCase()] = values;
+    }
+  for (const [name, values] of Object.entries(schema?.enums || {})) {
+    const k = name.toLowerCase();
+    if (values.length && !out[k]) out[k] = values;
+  }
+  return out;
+}
+
 /** A realistic value for a field, chosen by its name (and type hint). */
 export function valueFor(key, hint, ctx) {
   if (ctx.overrides && key in ctx.overrides) return ctx.overrides[key];
   const k = key.toLowerCase();
   const h = String(hint || "").toLowerCase();
+  // a field with a fixed list of values (the contract's hint first, then the schema's enum) gets the first allowed value
+  if (!/email|password|token/.test(k) && k !== "productid") {
+    const choices = hintChoices(hint) ?? ctx.enums?.[k];
+    if (choices?.length) return choices[0];
+  }
   if (k === "email" || k.endsWith("email")) return ctx.email;
   if (k.includes("password")) return /current|old/.test(k) ? ctx.oldPassword ?? ctx.password : ctx.password;
   if (k === "token" || k.endsWith("token")) return ctx.token;
@@ -253,7 +288,60 @@ export function valueFor(key, hint, ctx) {
   if (/date|birth|dob/.test(k) || /date/.test(h)) return "2000-01-01";
   if (/\b(number|int|integer|float|decimal)\b/.test(h)) return 1;
   if (/\bbool(ean)?\b/.test(h)) return true;
-  return "Journey test value";
+  return PLACEHOLDER;
+}
+
+const ENUM_V3 = /Invalid enum value\. Expected ((?:'[^']*'\s*\|?\s*)+), received '([^']*)'/;
+const ENUM_V4 = /expected one of ((?:"[^"]*"\s*\|?\s*)+)/i;
+
+/** Every place in a body where the tester's PLACEHOLDER was sent, as key paths. */
+export function placeholderPaths(v, path = []) {
+  if (v === PLACEHOLDER) return [path];
+  if (!v || typeof v !== "object") return [];
+  return Object.entries(v).flatMap(([k, x]) => placeholderPaths(x, [...path, k]));
+}
+
+const setPath = (obj, path, value) => {
+  const copy = structuredClone(obj);
+  let o = copy;
+  for (const k of path.slice(0, -1)) o = o[k];
+  o[path[path.length - 1]] = value;
+  return copy;
+};
+
+/**
+ * When a site refuses one of the tester's made-up values with Zod's enum message ("Invalid enum value. Expected 'PICKUP' |
+ * 'DELIVERY', received 'Journey test value'"), the body again with an allowed value in that place; otherwise null. Only the
+ * tester's own PLACEHOLDER is ever replaced, so an attack's deliberate values (role: "ADMIN", price: 1 ...) are never changed.
+ */
+export function enumRetryBody(responseText, body) {
+  const raw = String(responseText || "");
+  const text = raw.replace(/\\"/g, '"'); // the message inside a JSON answer has its quotes escaped
+  const spots = placeholderPaths(body);
+  if (!spots.length) return null;
+  const v3 = ENUM_V3.exec(text);
+  if (v3) {
+    if (v3[2] !== PLACEHOLDER) return null;
+    const allowed = [...v3[1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
+    // Zod reports the first bad field; its path (when the site returns the issues) says which one
+    const issuePath = findDeep(safeJson(raw), (o) => Array.isArray(o.path) && /enum|invalid_value/i.test(String(o.code ?? "")))?.path;
+    const spot = (issuePath && spots.find((p) => p.join(".") === issuePath.join("."))) || spots[0];
+    return allowed.length ? setPath(body, spot, allowed[0]) : null;
+  }
+  const v4 = ENUM_V4.exec(text);
+  if (v4) {
+    const allowed = [...v4[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+    return allowed.length ? setPath(body, spots[0], allowed[0]) : null;
+  }
+  return null;
+}
+
+function safeJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 const ITEM_KEYS = /^(items|lines|products|cart|orderitems)$/i;
@@ -366,11 +454,24 @@ export async function runJourneys({ base, files, admin = null, sql = null, fetch
   const spec = files.find((f) => f.path === "SRS.md")?.content ?? "";
   const schema = parsePrismaSchema(files.find((f) => f.path === "prisma/schema.prisma")?.content ?? "");
   const insertRow = rowInserter(schema, sql);
+  const enums = enumChoices(schema);
   const J = (id, title, severity, status, extra = {}) => journeys.push({ id, title, severity, status, ...extra });
   // attacks join the security probes (the gate blocks on them); group "journey" tells them apart from the anonymous probes
   const A = (id, title, severity, status, extra = {}) => attacks.push({ id, title, severity, status, group: "journey", ...extra });
 
+  /** One request; a body the site refused only because of the tester's own made-up enum value is sent again, fixed (up to 3 times). */
   async function http(actor, method, path, body) {
+    let r = await send(actor, method, path, body);
+    for (let i = 0; i < 3 && r.status === 400 && body !== undefined; i++) {
+      const fixed = enumRetryBody(r.text, body);
+      if (!fixed) break;
+      body = fixed;
+      r = await send(actor, method, path, body);
+    }
+    return { ...r, sent: body };
+  }
+
+  async function send(actor, method, path, body) {
     const headers = { Origin: base, Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (actor?.signedIn) headers.Cookie = actor.header();
@@ -393,7 +494,19 @@ export async function runJourneys({ base, files, admin = null, sql = null, fetch
   /** Body for METHOD PATH: the contract's shape filled with ctx values, or the fallback. */
   const bodyFor = (method, path, ctx, fallback) => {
     const shape = contractShape(spec, method, path);
-    return { body: shape ? fillShape(shape, ctx) : fallback, fromContract: !!shape };
+    return { body: shape ? fillShape(shape, { enums, ...ctx }) : fallback, fromContract: !!shape };
+  };
+  /**
+   * The site refused (400) a value the tester had to make up, and its message names that field: the tester cannot judge the
+   * journey (a "skip", never a false failure that sends the Fixer after correct code). The fields, or null.
+   */
+  const refusedMadeUp = (r) => {
+    if (r.status !== 400 || r.sent === undefined) return null;
+    const spots = placeholderPaths(r.sent);
+    if (!spots.length) return null;
+    const msg = `${errText(r)} ${r.text}`.toLowerCase();
+    const named = spots.filter((p) => msg.includes(String(p[p.length - 1]).toLowerCase()) || msg.includes(PLACEHOLDER.toLowerCase()));
+    return named.length ? named.map((p) => p.join(".")) : null;
   };
   const limited = (r) => r.status === 429;
   const crashed = (r) => r.status >= 500 || r.status === 0;
@@ -745,8 +858,12 @@ export async function runJourneys({ base, files, admin = null, sql = null, fetch
     // honest order: 2 units
     const honest = await placeOrder(userA, [{ productId: product.id, qty: 2 }]);
     const order = ok2(honest.status) ? orderOf(honest.json) : null;
+    if (!order && refusedMadeUp(honest)) {
+      J("checkout", "A signed-in customer can place an order", "high", "skip", { route: "/api/orders", evidence: `${describe("POST", "/api/orders", honest)}: the site refused a value the tester had to make up (${refusedMadeUp(honest).join(", ")}), so it could not judge this journey. Body: ${short(honest.sent)}.` });
+      return;
+    }
     if (!order) {
-      J("checkout", "A signed-in customer can place an order", "high", "fail", { route: "/api/orders", evidence: `${describe("POST", "/api/orders", honest)} with body ${short(orderBody([{ productId: product.id, qty: 2 }]))}${ok2(honest.status) ? " (the response contains no order with an id)" : ""}.` });
+      J("checkout", "A signed-in customer can place an order", "high", "fail", { route: "/api/orders", evidence: `${describe("POST", "/api/orders", honest)} with body ${short(honest.sent ?? orderBody([{ productId: product.id, qty: 2 }]))}${ok2(honest.status) ? " (the response contains no order with an id)" : ""}.` });
       return;
     }
     const total = await totalOf(order);
@@ -825,8 +942,12 @@ export async function runJourneys({ base, files, admin = null, sql = null, fetch
     const c = await http(adminActor, "POST", col, created);
     const made = ok2(c.status) ? findDeep(c.json, (o) => o.id !== undefined) : null;
     const sev = crashed(c) ? "high" : fromContract ? "high" : "medium";
+    if (!made && refusedMadeUp(c)) {
+      J("admin-product-create", "The administrator can add a product", sev, "skip", { route: col, evidence: `${describe("POST", col, c)}: the site refused a value the tester had to make up (${refusedMadeUp(c).join(", ")}), so it could not judge this journey. Body: ${short(c.sent)}.` });
+      return;
+    }
     if (!made) {
-      J("admin-product-create", "The administrator can add a product", sev, "fail", { route: col, evidence: `${describe("POST", col, c)} with body ${short(created)}${fromContract ? " (the body follows the contract's request shape)" : ""}.` });
+      J("admin-product-create", "The administrator can add a product", sev, "fail", { route: col, evidence: `${describe("POST", col, c)} with body ${short(c.sent ?? created)}${fromContract ? " (the body follows the contract's request shape)" : ""}.` });
       return;
     }
     const pid = String(made.id);

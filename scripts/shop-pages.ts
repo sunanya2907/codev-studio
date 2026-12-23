@@ -498,6 +498,17 @@ function otherDesign(pages: Record<string, string>): Record<string, string> {
             {note ? <p role="alert">{note}</p> : null}
             <AddToCart product={product} onAdd={size ? undefined : () => setNote("Please choose a size first.")} />\n`],
   ]);
+  // pickup or delivery: the order body has a field that only accepts fixed values (z.enum, a Prisma enum), as real shops do
+  edit("app/checkout/page.tsx", [
+    ['pincode: "" });', 'pincode: "", fulfillmentType: "PICKUP" });'],
+    ["            <p>Total {money(total)}</p>\n", `            <label className="block">Pickup or delivery
+              <select name="fulfillmentType" value={shipping.fulfillmentType} onChange={(e) => setShipping({ ...shipping, fulfillmentType: e.target.value })}>
+                <option value="PICKUP">Pickup from the shop</option>
+                <option value="DELIVERY">Home delivery</option>
+              </select>
+            </label>
+            <p>Total {money(total)}</p>\n`],
+  ]);
   edit("app/cart/page.tsx", [
     ['import { useState } from "react";', 'import { useEffect, useState } from "react";'],
     ['import { money } from "@/lib/api";', 'import { api, money, type Product } from "@/lib/api";\nimport ProductCard from "@/components/ProductCard";'],

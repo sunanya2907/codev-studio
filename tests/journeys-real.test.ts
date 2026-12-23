@@ -22,6 +22,15 @@ describe.skipIf(!enabled)("journeys on real builds with a real database", () => 
     expect(r.passed).toBeGreaterThanOrEqual(39);
   }, 300_000);
 
+  it("a shop whose order needs pickup or delivery (z.enum + Prisma enum, the contract only says string) passes: the tester sends an allowed value", async () => {
+    // before the tester read enums from the schema, this correct site failed "checkout" with the site's own (right) refusal:
+    // Invalid enum value. Expected 'PICKUP' | 'DELIVERY', received 'Journey test value' (a real Sunrise Bakery build, Dec 2026)
+    const r = await runVariant("shop-other-design");
+    expect(r.failing, JSON.stringify(r.results)).toEqual([]);
+    expect(r.skipped).toEqual([]);
+    expect(r.passed).toBeGreaterThanOrEqual(39);
+  }, 300_000);
+
   for (const v of SHOP_VARIANTS.filter((x) => x !== "shop") as Exclude<(typeof SHOP_VARIANTS)[number], "shop">[]) {
     it(`${v}: caught by ${EXPECTED_FAILURE[v].join(" + ")}, and by nothing else`, async () => {
       const r = await runVariant(v);
